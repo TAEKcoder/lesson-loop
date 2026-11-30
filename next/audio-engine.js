@@ -264,6 +264,14 @@ export class AudioEngine extends EventTarget {
     }
   }
 
+  /** Keep the original stop and its fade, but withdraw the requested replay. */
+  cancelQueuedPlay() {
+    if (!this._queuedPlay) return false;
+    this._cancelQueuedPlay();
+    this._emit('statechange');
+    return true;
+  }
+
   /** Internal transport pause retains position and can reverse its fade. */
   pause() {
     this._cancelRateChange();

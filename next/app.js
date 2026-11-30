@@ -1,3 +1,4 @@
+import { bindPlaybackSpace } from './playback-shortcut.js';
 import { createFadeMonitor } from './fade-monitor.js';
 import { createClassHome } from './class-home.js';
 import { createWaveTrim } from './wave-trim.js';
@@ -10,7 +11,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.6.8';
+import AudioEngine from './audio-engine.js?v=1.6.9';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { bindMarkerGestures } from './marker-gestures.js';
@@ -54,7 +55,7 @@ let saveChain = Promise.resolve(), saveRevision = 0, toastTimer, isImporting = f
 let firstSourceResolved=false, emptyStageKey='', emptyFileTarget=null, emptyUploadPending=false;
 let renderFrame = 0,lastWavePixel=-1;
 let warmupQueue, trimAnalysisAbort;
-let lessonResumeAt=null;
+let lessonResumeAt=null,homePlayRequest=null;
 const waveTrim=createWaveTrim({
  wave:$('waveform-wrap'),toolbar:$('playback-state').parentElement,
  async onOpen(id){
@@ -156,7 +157,11 @@ function renderView(){
  if(homeOpen)$('go-home').setAttribute('aria-current','page');else $('go-home').removeAttribute('aria-current');
 }
 function showHome(){
- if(homeOpen)return;
+ if(homeOpen){
+   if(homePlayRequest){homePlayRequest=null;++navigationId;}
+   return;
+ }
+ homePlayRequest=null;
  ++navigationId;homeOpen=true;waveTrim.cancel();closeMarkerMenu();warmupQueue.cancel();warmupQueue.invalidate();
  if(sourceSwitching){++switching;weekAction++;sourceSwitching=false;homeNeedsLoad=true;}
  homeStop=(engine.isPlaying || ['starting','stopping','pausing'].includes(engine.state)||engine.rateChanging)?
@@ -210,17 +215,19 @@ function renderControls(){
  const ready=!!activeBlob&&activeTrackId===track()?.id&&engine.duration>0;
  waveTrim.sync(ready&&!sourceSwitching?track():null,ready?engine.duration:0);
  const busy=['loading','positioning'].includes(engine.state)||sourceSwitching,stopping=engine.state==='stopping';
- const continuing=lessonResumeAt===switching || Boolean(warmupQueue?.busy);
+ const openingSong=homePlayRequest?.navigation===navigationId;
+ const continuing=lessonResumeAt===switching || Boolean(warmupQueue?.busy) || openingSong;
  const playing=engine.state==='playing'||engine.state==='starting'||engine.rateChanging||continuing;
  document.querySelectorAll('[data-week]').forEach(b=>{const song=lessonTrack(),duration=sourceDuration(song),valid=!duration||effectivePlaybackRange(song,'lesson',Number(b.dataset.week),duration).valid;b.disabled=busy||!song||isWarmup()||!valid;});
  $('play').disabled=!continuing && (!ready||busy||!plannedRange().valid);
  const positioningBlocked=!ready||busy||stopping||engine.state==='pausing'||engine.rateChanging||continuing||!plannedRange().valid;
  $('restart').disabled=$('seek-start').disabled=$('seek-end').disabled=positioningBlocked;
  $('pause-playback').disabled=positioningBlocked || !playing;
- $('play').querySelector('use').setAttribute('href',playing?'#i-stop':'#i-play');
- $('play').querySelector('span').textContent=playing?'정지':stopping?(engine.queuedPlay?'재생 대기 중':'시작점부터 재생'):'재생';
- $('play').title=playing?'볼륨을 서서히 줄이고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(engine.currentTime)}에서 볼륨을 서서히 올리며 재생 (Space)`;
- $('play').setAttribute('aria-label',playing?'페이드 정지':stopping?'정지 후 시작점부터 재생':'페이드 재생');
+ const pendingPlay=openingSong||engine.queuedPlay;
+ $('play').querySelector('use').setAttribute('href',playing||pendingPlay?'#i-stop':'#i-play');
+ $('play').querySelector('span').textContent=pendingPlay?'재생 취소':playing?'정지':stopping?'시작점부터 재생':'재생';
+ $('play').title=pendingPlay?'대기 중인 재생 취소 (Space)':playing?'볼륨을 서서히 줄이고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(engine.currentTime)}에서 볼륨을 서서히 올리며 재생 (Space)`;
+ $('play').setAttribute('aria-label',pendingPlay?'대기 중인 재생 취소':playing?'페이드 정지':stopping?'정지 후 시작점부터 재생':'페이드 재생');
  $('player-card').classList.toggle('is-playing',engine.isPlaying);
  const stopAt=currentLessonStop();
  $('add-stop-marker').disabled=!ready||busy||stopping||engine.rateChanging||isWarmup();
@@ -1121,7 +1128,7 @@ function showSettings(){
  $('import-backup').onclick=()=>{$('backup-input').value='';$('backup-input').click();};
 }
 function showHelp(){
- showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장해 두면, 왼쪽 주차 버튼으로 시작점을 고를 수 있어요. ‘주차만 재생’을 켜면 주차 끝 시간부터 설정한 시간 동안 음량이 줄어든 뒤 시작점으로 돌아갑니다. 음원이나 앞뒤 자르기의 끝에 닿으면 거기서 멈춥니다.</div></li><li><div><strong>M으로 정지할 위치를 표시하세요</strong>파형에서 위치를 고르거나 음악을 들으며 M 또는 ‘마커 추가’를 누르세요. 다음 재생부터 선택한 마커에서 멈춥니다. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 정지</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 / 준비운동 한 곡 반복</span><span><kbd>S</kbd> 1배속 / 0.8배속</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
+ showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장해 두면, 왼쪽 주차 버튼으로 시작점을 고를 수 있어요. ‘주차만 재생’을 켜면 주차 끝 시간부터 설정한 시간 동안 음량이 줄어든 뒤 시작점으로 돌아갑니다. 음원이나 앞뒤 자르기의 끝에 닿으면 거기서 멈춥니다.</div></li><li><div><strong>M으로 정지할 위치를 표시하세요</strong>파형에서 위치를 고르거나 음악을 들으며 M 또는 ‘마커 추가’를 누르세요. 다음 재생부터 선택한 마커에서 멈춥니다. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 정지 · 글 입력 중에는 띄어쓰기</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 / 준비운동 한 곡 반복</span><span><kbd>S</kbd> 1배속 / 0.8배속</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
 }
 
 async function exportBackup(includeAudio){
@@ -1267,7 +1274,37 @@ document.addEventListener('pointerdown',e=>{if(markerMenuTarget && !$('stop-mark
 $('stop-marker-menu').onfocusout=e=>{if(e.relatedTarget&&!$('stop-marker-menu').contains(e.relatedTarget))closeMarkerMenu();};
 $('stop-marker-menu').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();closeMarkerMenu(true);}};
 
-$('play').onclick=()=>{if(engine.state==='playing'||engine.state==='starting'||engine.rateChanging||warmupQueue.busy||lessonResumeAt===switching)stopPlayback();else engine.play();};
+async function togglePlayback(){
+ if(homePlayRequest && homePlayRequest.navigation!==navigationId)homePlayRequest=null;
+ if(homePlayRequest){
+   homePlayRequest=null;
+   if(homeOpen)++navigationId;
+   renderControls();return;
+ }
+ if(homeOpen){
+   const song=track();
+   if(!firstSourceResolved||restoring||isImporting)return;
+   if(!song?.hasAudio){toast('먼저 수업곡이나 준비운동곡을 연결해 주세요.');return;}
+   const request={week:library.selectedWeek,navigation:navigationId+1};
+   homePlayRequest=request;
+   try{
+     if(isWarmup())await selectWarmup(song.id);
+     else await selectTeacher(teacher().id,song.id);
+     if(homePlayRequest!==request||navigationId!==request.navigation||homeOpen||track()!==song||
+        (!isWarmup()&&library.selectedWeek!==request.week)||restoring||isImporting)return;
+   }finally{if(homePlayRequest===request){homePlayRequest=null;renderControls();}}
+ }
+ if($('play').disabled)return;
+ if(engine.queuedPlay){engine.cancelQueuedPlay();return;}
+ if(engine.state==='playing'||engine.state==='starting'||engine.rateChanging||warmupQueue.busy||lessonResumeAt===switching)
+   await stopPlayback();
+ else await engine.play();
+}
+$('play').onclick=()=>togglePlayback().catch(fail);
+bindPlaybackSpace(window,()=>{
+ if(markerMenuTarget)closeMarkerMenu(true);
+ void togglePlayback().catch(fail);
+});
 $('previous-track').onclick=()=>skipTrack(-1).catch(fail);
 $('next-track').onclick=()=>skipTrack(1).catch(fail);
 $('pause-playback').onclick=()=>{warmupQueue.cancel();engine.pause().catch(fail);};
@@ -1396,8 +1433,7 @@ window.addEventListener('keydown',e=>{
    if(!isWarmup()&&!e.repeat){e.preventDefault();captureMarker();}return;
  }
  if(/INPUT|TEXTAREA|SELECT/.test(focus?.tagName))return;
- if(e.code==='Space'){if(document.activeElement?.tagName==='BUTTON')return;e.preventDefault();if(!e.repeat&&!$('play').disabled)$('play').click();}
- else if(/^[1-4]$/.test(e.key)){e.preventDefault();selectWeek(Number(e.key)-1);}
+ if(/^[1-4]$/.test(e.key)){e.preventDefault();selectWeek(Number(e.key)-1);}
  else if(e.key.toLowerCase()==='r'){e.preventDefault();if(!$('restart').disabled)$('restart').click();}
  else if(e.key.toLowerCase()==='l'){$('loop').click();}
  else if(e.key.toLowerCase()==='s'){const rate=library.settings.rate===1?.8:1;document.querySelector(`[data-rate="${rate}"]`).click();}

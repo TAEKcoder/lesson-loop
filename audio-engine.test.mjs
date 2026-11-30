@@ -316,6 +316,39 @@ test('a play during stop waits for silence and anchor positioning instead of res
   assert.deepEqual(s.calls.at(-1), ['ramp', 0.7, 3]);
 });
 
+test('withdrawing a queued replay preserves the running fade, stop deadline and original anchor', async () => {
+  const s = setup();
+  await s.loaded();
+  const firstPlay = s.engine.play();
+  assert.equal(s.engine.cancelQueuedPlay(), false);
+  assert.equal(await firstPlay, true);
+  s.context.currentTime = 1;
+  s.audio.currentTime = 38;
+  const states = [];
+  s.engine.on('statechange', ({ state, queuedPlay }) => states.push([state, queuedPlay]));
+  const stopped = s.engine.stop(30);
+  const fade = s.engine.visualTransition;
+  s.context.currentTime = 1.3;
+  const replay = s.engine.play();
+  assert.deepEqual(states.at(-1), ['stopping', true]);
+  s.context.currentTime = 1.65;
+  assert.equal(s.engine.cancelQueuedPlay(), true);
+  assert.deepEqual(states.at(-1), ['stopping', false]);
+  assert.equal(s.engine.visualTransition, fade);
+  assert.deepEqual(s.calls.at(-1), ['ramp', 0, 2]);
+  assert.equal(s.engine.cancelQueuedPlay(), false);
+  s.context.currentTime = 2;
+  s.run(1000);
+  assert.equal(await stopped, true);
+  assert.equal(await replay, false);
+  s.run(5000);
+  assert.deepEqual(states.filter(([state]) => state === 'stopped'), [['stopped', false]]);
+  assert.deepEqual(s.audio.playPositions, [0]);
+  assert.equal(s.audio.paused, true);
+  assert.equal(s.audio.currentTime, 30);
+  s.engine.dispose();
+});
+
 test('warmup stops return to zero and an intentional paused seek can select a different start', async () => {
   const s = setup();
   await s.loaded();
