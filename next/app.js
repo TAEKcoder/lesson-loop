@@ -17,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.12';
+import AudioEngine from './audio-engine.js?v=1.7.13';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -29,20 +29,23 @@ import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibra
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
 const wallClock=$('current-clock');
+const clockHourMinute=$('clock-hour-minute'), clockSeconds=$('clock-seconds');
 let wallClockTimer;
 function updateWallClock(){
  clearTimeout(wallClockTimer);
  if(document.hidden)return;
  const now=new Date();
  const time=now.toTimeString().slice(0,8);
+ renderAuxCountdown();
  wallClock.dateTime=time;
- wallClock.textContent=time;
+ const hourMinute=time.slice(0,5);
+ if(clockHourMinute.textContent!==hourMinute)clockHourMinute.textContent=hourMinute;
+ clockSeconds.textContent=time.slice(5);
  wallClockTimer=setTimeout(updateWallClock,1000-now.getMilliseconds());
 }
 document.addEventListener('visibilitychange',updateWallClock);
 window.addEventListener('pageshow',updateWallClock);
 window.addEventListener('pagehide',()=>clearTimeout(wallClockTimer));
-updateWallClock();
 
 bindSidebarLayout(document);
 bindInteractionMotion(document);
@@ -84,6 +87,7 @@ function prepareLibrary(value){
 let library = prepareLibrary(seedLibrary());
 let engine = new AudioEngine();
 const auxStandby=createAuxStandby({onStatus:renderAuxStandbySetting,onPulse:renderAuxStandbySetting});
+updateWallClock();
 let activeTrackId = null, activeBlob = null, switching = 0, weekAction = 0, importMode = 'connect', sourceSwitching = false;
 let saveChain = Promise.resolve(), saveRevision = 0, toastTimer, isImporting = false, restoring = false, persistenceOK = true;
 let renderedSelection=null,previewingSelection=false;
@@ -393,7 +397,7 @@ function renderEmptyPlayer(){
  placeControl('open-playlist',empty&&(isWarmup()||pool.length>1)?actions:toolbar);
  placeControl('edit-teacher',empty?actions:toolbar);
  placeControl('back-to-class',empty?actions:toolbar);
- if(!homeOpen)placeControl('speaker-status',empty?actions:$('song-actions'));
+ if(!homeOpen)placeControl('speaker-status',empty?$('empty-speaker-slot'):$('song-actions'));
 }
 function renderQueueControls(){
  const navBlocked=sourceSwitching || restoring || isImporting || !!warmupQueue?.busy || engine.rateChanging ||
@@ -1311,13 +1315,19 @@ function showDeleteClass(t){
  $('delete-cancel').onclick=closeModal;
  $('confirm-delete').onclick=async()=>{await engine.pause();for(const s of t.tracks)await deleteAudio(s.id);library.teachers=library.teachers.filter(x=>x.id!==t.id);if(!library.teachers.length)library.teachers=[{id:uid(),name:'나의',schedule:'',tracks:[]}];library.selectedTeacher=library.teachers[0].id;library.selectedTrack=teacher().tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();await persist();render();closeModal();toast('수업을 삭제했습니다.');};
 }
+function renderAuxCountdown(){
+ const countdown=$('aux-standby-countdown');
+ const seconds=auxStandby.remainingSeconds;
+ const text=seconds==null?'':`다음 신호 ${formatTime(seconds)}`;
+ if(countdown.textContent!==text)countdown.textContent=text;
+}
 function renderAuxStandbySetting(){
  const button=$('aux-standby-toggle');
  const state=auxStandby.status;
  const signal='작은 80Hz 저음을 3초간 출력합니다.';
  const [badge,detail]={
   off:['끔',`켜면 음악이 멈춘 동안 10분마다 ${signal}`],
-  waiting:['켬 · 대기 중',`음악이 멈춘 동안 10분마다 ${signal}`],
+  waiting:['켬',`음악이 멈춘 동안 10분마다 ${signal}`],
   playing:['켬 · 음악 재생','재생을 준비하거나 음악이 나오는 동안에는 신호를 쉬고, 음악이 완전히 멈추면 10분을 새로 셉니다.'],
   muted:['켬 · 음소거','플레이어 볼륨이 0이라 신호도 멈췄습니다.'],
   'needs-gesture':['켬 · 중단','브라우저가 소리 출력을 중단했습니다. 이 버튼을 껐다가 다시 켜세요.'],
@@ -1326,13 +1336,15 @@ function renderAuxStandbySetting(){
  const when=auxStandby.lastPulseAt;
  const time=when==null?'':new Date(when).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  const last=$('aux-standby-last');
- last.hidden=!auxStandby.enabled;
- last.textContent=last.hidden?'':time?'마지막 출력 '+time:'아직 출력 없음';
+ last.hidden=!auxStandby.enabled||state==='waiting';
+ last.textContent=auxStandby.enabled?(time?'마지막 출력 '+time:'아직 출력 없음'):'';
  button.dataset.status=state;
  button.setAttribute('aria-pressed',String(auxStandby.enabled));
- button.title=last.hidden?detail:`${detail} 플레이어 ${last.textContent}.`;
+ button.title=time?`${detail} 마지막 출력 ${time}.`:detail;
  $('aux-standby-description').textContent=button.title;
  $('aux-standby-status').textContent=badge;
+ $('aux-standby-countdown').hidden=state!=='waiting';
+ renderAuxCountdown();
  refreshAuxPreview();
 }
 function refreshAuxPreview(){
@@ -1362,7 +1374,10 @@ function showSettings(){
  $('fade-setting').onchange=e=>{library.settings.fade=Number(e.target.value);engine.setFade(library.settings.fade);applyLoop();persist();renderControls();};
  $('output-gain-setting').onchange=e=>{library.settings.outputGainDb=Number(e.target.value);engine.setOutputGainDb(library.settings.outputGainDb);renderControls();persist();};
  $('aux-preview').onclick=()=>{
-  if(auxStandby.preview())$('aux-preview-hint').textContent='시험 신호를 시작했습니다.';
+  if(auxStandby.preview()){
+   renderAuxCountdown();
+   $('aux-preview-hint').textContent='시험 신호를 시작했습니다.';
+  }
  };
  refreshAuxPreview();
  $('bulk-connect').onclick=()=>{closeModal();chooseAudio('bulk');};

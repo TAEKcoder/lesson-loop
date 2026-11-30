@@ -11,6 +11,7 @@ export function createAuxStandby({
   setTimer = (callback, delay) => globalThis.setTimeout(callback, delay),
   clearTimer = id => globalThis.clearTimeout(id),
   now = Date.now,
+  elapsedNow = () => globalThis.performance.now(),
   onPulse = () => {},
   onStatus = () => {}
 } = {}) {
@@ -97,7 +98,8 @@ export function createAuxStandby({
   function sync() {
     const next = currentStatus();
     if (next === 'waiting' && !timer) {
-      const scheduled = {};
+      // The display and the signal share this timer, including when a background tab wakes up late.
+      const scheduled = { deadline: elapsedNow() + INTERVAL_MS };
       timer = scheduled;
       scheduled.id = setTimer(() => {
         if (timer !== scheduled) return;
@@ -167,6 +169,9 @@ export function createAuxStandby({
   return {
     get enabled() { return enabled; },
     get status() { return status; },
+    get remainingSeconds() {
+      return timer ? Math.max(0, Math.ceil((timer.deadline - elapsedNow()) / 1000)) : null;
+    },
     get lastPulseAt() { return lastPulseAt; },
     setEnabled, activate, setPlayback, preview,
     dispose: () => setEnabled(false)

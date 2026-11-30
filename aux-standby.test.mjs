@@ -50,6 +50,7 @@ function harness(createContext = () => new VirtualContext(), onPulse) {
   let now = 0;
   const unit = createAuxStandby({
     now: () => now,
+    elapsedNow: () => now,
     onPulse,
     createContext() {
       const ctx = createContext();
@@ -62,8 +63,9 @@ function harness(createContext = () => new VirtualContext(), onPulse) {
     },
     clearTimer(callback) { timers.delete(callback); }
   });
-  function advance(elapsed) {
+  function advance(elapsed, runTimers = true) {
     now += elapsed;
+    if (!runTimers) return;
     for (const [callback, deadline] of [...timers]) {
       if (deadline <= now) {
         timers.delete(callback);
@@ -73,6 +75,49 @@ function harness(createContext = () => new VirtualContext(), onPulse) {
   }
   return { unit, timers, contexts, advance };
 }
+
+test('the countdown reports the next scheduled signal and resets only when that timer changes', async () => {
+  const { unit, contexts, advance } = harness();
+  const idle = { playing:false, transportState:'stopped', volume:1 };
+  unit.setPlayback(idle);
+  assert.equal(unit.remainingSeconds, null);
+  unit.setEnabled(true);
+  assert.equal(unit.remainingSeconds, null);
+  await unit.activate();
+  assert.equal(unit.remainingSeconds, 600);
+  advance(32_400);
+  unit.setPlayback(idle);
+  assert.equal(unit.remainingSeconds, 568);
+  for (const transportState of ['playing', 'stopping']) {
+    unit.setPlayback({ ...idle, transportState });
+    assert.equal(unit.remainingSeconds, null);
+  }
+  unit.setPlayback(idle);
+  assert.equal(unit.remainingSeconds, 600);
+  advance(tenMinutes - 1);
+  assert.equal(unit.remainingSeconds, 1);
+  // The clock can redraw before a throttled pulse callback is dispatched.
+  advance(20_000, false);
+  assert.equal(unit.remainingSeconds, 0);
+  advance(0);
+  assert.equal(contexts[0].oscillators.length, 1);
+  assert.equal(unit.remainingSeconds, 600);
+  advance(3000);
+  contexts[0].oscillators[0].onended();
+  assert.equal(unit.remainingSeconds, 597);
+  assert.equal(unit.preview(), true);
+  assert.equal(unit.remainingSeconds, 600);
+  contexts[0].setState('suspended');
+  assert.equal(unit.remainingSeconds, null);
+  await unit.activate();
+  assert.equal(unit.remainingSeconds, 600);
+  unit.setPlayback({ ...idle, volume:0 });
+  assert.equal(unit.remainingSeconds, null);
+  unit.setPlayback(idle);
+  assert.equal(unit.remainingSeconds, 600);
+  unit.dispose();
+  assert.equal(unit.remainingSeconds, null);
+});
 
 test('AUX stays off until enabled and activated, then emits one softly edged 80 Hz pulse per ten idle minutes', async () => {
   const { unit, timers, contexts, advance } = harness();
