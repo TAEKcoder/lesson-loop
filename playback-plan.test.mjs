@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectivePlaybackRange, nextWarmup } from './next/playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './next/playback-plan.js';
 
 const song = () => ({id:'song',trim:{start:2,end:88},weeks:[{start:0,end:20},{start:20,end:40},{start:40,end:60},{start:60,end:null}]});
 
@@ -55,4 +55,19 @@ test('list repeat wraps, skips disconnected tracks, and intentionally repeats a 
  assert.equal(nextWarmup({warmupTracks:[{id:'a',hasAudio:true}],settings:{warmupListRepeat:false}},'a'),null);
  assert.equal(nextWarmup({warmupTracks:[]},'a'),null);
  assert.equal(nextWarmup(library,'a',0),null);
+});
+
+test('a stopping cue is opt-in per week and must fit both the week and the current trim',()=>{
+ const track={weeks:[{start:0,end:12},{start:5,end:18,stopAt:10,stopEnabled:true},{start:8,end:null,stopAt:14,stopEnabled:false}],trim:{start:7,end:16}};
+ assert.equal(effectiveLessonStop(track,0,25),null);
+ assert.equal(effectiveLessonStop(track,1,25),10);
+ assert.equal(effectiveLessonStop(track,2,25),null);
+ for(const stopAt of [undefined,NaN,'10',6,7,7.09,16.1,30]){
+   track.weeks[1].stopAt=stopAt;assert.equal(effectiveLessonStop(track,1,25),null);
+ }
+ for(const stopAt of [7.1,16]){
+   track.weeks[1].stopAt=stopAt;assert.equal(effectiveLessonStop(track,1,25),stopAt);
+ }
+ track.weeks[1].end=12;assert.equal(effectiveLessonStop(track,1,25),null);
+ track.trim.end=null;assert.equal(effectiveLessonStop(track,2,9),null);
 });

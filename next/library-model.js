@@ -23,9 +23,23 @@ export function normalizeLibrary(library) {
       if (track.trim.start === undefined) track.trim.start = 0;
       if (track.trim.end === undefined) track.trim.end = null;
     }
+    if (Array.isArray(track.weeks)) reconcileWeekStops(track);
     // Explicitly malformed stored trims remain detectable by effectivePlaybackRange.
   }
   return library;
+}
+
+/** A retained stop belongs to a playable position in this week of the original file. */
+export function reconcileWeekStops(song) {
+  for (const week of song.weeks || []) {
+    if (!week || !('stopAt' in week || week.stopEnabled)) continue;
+    const start=Math.max(week.start, song.trim?.start ?? 0);
+    const end=Math.min(week.end ?? Infinity, song.trim?.end ?? Infinity, song.duration || Infinity);
+    if (!Number.isFinite(week.stopAt) || week.stopAt-start < 0.1-1e-9 || week.stopAt>end+1e-9) {
+      delete week.stopAt;
+      delete week.stopEnabled;
+    }
+  }
 }
 
 /** Shared warmup songs participate in the same original-blob backup as lesson songs. */
@@ -74,8 +88,14 @@ export function validateBackup(value) {
     for (const week of song.weeks) {
       if (!isRecord(week) || typeof week.start !== 'number' || !Number.isFinite(week.start) ||
           week.start < 0 || (week.end !== null && (typeof week.end !== 'number' ||
-          !Number.isFinite(week.end) || week.end - week.start < 0.1))) {
+          !Number.isFinite(week.end) || week.end - week.start < 0.1 - 1e-9))) {
         throw new Error('백업의 주차 구간을 확인해 주세요.');
+      }
+      const hasPoint = week.stopAt !== undefined && week.stopAt !== null;
+      if ((week.stopEnabled !== undefined && typeof week.stopEnabled !== 'boolean') ||
+          (week.stopEnabled && !hasPoint) || (hasPoint && (!Number.isFinite(week.stopAt) ||
+          week.stopAt - week.start < 0.1 - 1e-9 || (week.end !== null && week.stopAt > week.end + 1e-9)))) {
+        throw new Error('백업의 주차별 자동 정지 시간을 확인해 주세요.');
       }
     }
   };

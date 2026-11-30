@@ -509,3 +509,36 @@ button{touch-action:manipulation}
 .schedule-time select {width:100%;min-height:42px;padding:0 6px}
 .schedule-time select:disabled {opacity:.55}
 .schedule-preview {margin:0;color:var(--muted);font-size:14px}
+
+.week-range-tools { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:5px 12px; }
+.week-stop-control {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:33px; max-width:100%; padding:5px 10px; border:1px solid #526447;
+  border-radius:6px; background:#243020; color:#d6e5cc; font-size:13px; line-height:1.5;
+}
+.week-stop-symbol { width:8px; height:8px; border:1px solid currentColor; border-radius:1px; }
+#week-stop-summary { color:#bbc8b3; font-variant-numeric:tabular-nums; }
+.week-stop-control[data-active=true] { border-color:#879d76; background:#31402a; }
+.week-stop-control[data-active=true] .week-stop-symbol { background:#b7d89b; color:#b7d89b; }
+.week-stop-control[data-active=true] #week-stop-summary { color:#dcf3cc; }
+#week-stop-form { display:grid; gap:14px; }
+#week-stop-form .week-stop-switch { display:flex; align-items:center; gap:9px; min-height:36px; font-size:15px; }
+#week-stop-enabled { width:19px; height:19px; margin:0; accent-color:var(--mint); }
+#week-stop-form .week-stop-fields { display:flex; align-items:flex-end; flex-wrap:wrap; gap:8px; }
+#week-stop-form .week-stop-fields label { flex:1 1 145px; min-width:0; margin:0; }
+#week-stop-form .week-stop-fields input { width:100%; font-variant-numeric:tabular-nums; }
+#week-stop-form .week-stop-fields button { min-height:43px; }
+#week-stop-form :is(.modal-note,.form-error,.modal-actions) { margin:0; }
+#week-stop-form .form-error:empty { display:none; }
+@media (max-width:650px) {
+  .week-stop-control { min-height:38px; }
+}
+
+.record-art .album-cover {display:none;position:absolute;left:0;top:5%;width:86%;height:90%;object-fit:cover;border-radius:3px;box-shadow:2px 1px 6px #0008}
+.player-main .record-art.has-cover {display:grid;position:relative;background:transparent;border:0}
+.record-art.has-cover .album-cover {display:block}
+.record-art.has-cover .vinyl {justify-self:end}
+.record-art.has-cover::after {display:none}
+@media(max-width:1280px){.player-main .record-art.has-cover {width:60px;height:60px}.record-art.has-cover .vinyl {width:52px;height:52px}}
+@media(max-width:900px){.player-main .record-art.has-cover {float:right;margin:0 0 6px 8px;width:50px;height:50px}.record-art.has-cover .vinyl {width:44px;height:44px}.player-main .player-top:has(.has-cover) .song-actions {clear:both}}
+@media(max-width:420px){.player-main .record-art.has-cover {width:36px;height:36px}.record-art.has-cover .vinyl {width:31px;height:31px}}

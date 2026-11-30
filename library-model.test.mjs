@@ -103,3 +103,19 @@ test('backup validation rejects malformed trim metadata without removing old bac
  const precise=legacy();precise.teachers[0].tracks[0].trim={start:5,end:5.1};
  assert.doesNotThrow(()=>validateBackup(backup(precise)),'a decimal 100ms trim should survive floating-point rounding');
 });
+
+test('weekly stop points survive backup/restore and flags are validated before saving', () => {
+ const value=backup(legacy());
+ const week=value.library.teachers[0].tracks[0].weeks[0];
+ Object.assign(week,{start:3,end:7,stopEnabled:true,stopAt:5.25});
+ assert.equal(validateBackup(value),value);
+ const saved=normalizeLibrary(structuredClone(value.library)).teachers[0].tracks[0].weeks[0];
+ assert.deepEqual(saved,week);
+ week.stopEnabled=false;
+ assert.equal(validateBackup(value),value);
+ for (const bad of [{stopEnabled:true,stopAt:null},{stopAt:3},{stopAt:8},{stopAt:'4'},{stopEnabled:'false'}]) {
+   const invalid=structuredClone(value);
+   Object.assign(invalid.library.teachers[0].tracks[0].weeks[0],bad);
+   assert.throws(()=>validateBackup(invalid),/자동 정지/);
+ }
+});

@@ -140,3 +140,13 @@ test('saving two manual edits from stale snapshots merges against the latest com
   assert.equal(saved.teachers[0].tracks[0].artist,'');
   assert.equal(secondSnapshot.teachers[0].tracks[0].title,'리듬');
 });
+
+test('manual week edits keep absolute stop cues that still fit and discard only out-of-range cues', () => {
+ const library=existingLibrary(), song=library.teachers[0].tracks[0];
+ Object.assign(song.weeks[0],{stopAt:12,stopEnabled:true});
+ Object.assign(song.weeks[1],{stopAt:23,stopEnabled:false});
+ const row={teacherId:'tue',trackId:'track',title:song.title,weeks:[{start:1,end:19},{start:25,end:42}]};
+ const result=mergeMaterialRows(library,[row],new Map()).library.teachers[0].tracks[0].weeks;
+ assert.deepEqual(result[0],{start:1,end:19,stopAt:12,stopEnabled:true});
+ assert.deepEqual(result[1],{start:25,end:42});
+});

@@ -1,6 +1,9 @@
-// Read only the metadata needed by the player. Skip artwork and encoded audio by offset.
+// Read song text or artwork separately, skipping unrequested chunks and encoded audio by offset.
 const tagTextLimit = 64 * 1024;
 const tagBudget = 2 * 1024 * 1024;
+const pictureLimit = 8 * 1024 * 1024;
+const pictureTagLimit = pictureLimit + 128 * 1024;
+const pictureCommentLimit = Math.ceil(pictureTagLimit / 3) * 4 + 64 * 1024;
 
 function fromFilename(name, teacherName) {
   let stem = String(name || '').normalize('NFC').split(/[\\/]/u).at(-1)
@@ -25,8 +28,10 @@ function fromFilename(name, teacherName) {
   return {title:stem || String(name || '').trim() || '제목 없음', artist:''};
 }
 
-function readerFor(file) {
-  let chunk = new Uint8Array(), start = 0, remaining = tagBudget, operations = 32768;
+function readerFor(file, picture=false) {
+  let chunk = new Uint8Array(), start = 0;
+  let remaining = picture ? 3 * pictureCommentLimit : tagBudget;
+  let operations = picture ? 98304 : 32768;
   return async (at, count) => {
     if (!Number.isSafeInteger(at) || at < 0 || count < 0 || count > file.size-at || --operations < 0)
       throw new RangeError('Invalid metadata range');
@@ -72,6 +77,62 @@ function unsync(bytes) {
   return bytes.filter((byte,index)=>byte!==0 || !index || bytes[index-1]!==255);
 }
 
+// Identify raster data itself: URL pictures, mislabeled SVG/HTML or unknown formats
+// must never become a remote image, even if their tags claim image/jpeg.
+function imageMime(bytes) {
+  if (bytes[0]===255 && bytes[1]===216 && bytes[2]===255) return 'image/jpeg';
+  if (bytes[0]===137 && identifier(bytes,1,3)==='PNG' && uint(bytes,4)===0x0d0a1a0a) return 'image/png';
+  if (['GIF87a','GIF89a'].includes(identifier(bytes,0,6))) return 'image/gif';
+  if (identifier(bytes,0,4)==='RIFF' && identifier(bytes,8,4)==='WEBP') return 'image/webp';
+  return null;
+}
+
+function considerPicture(art, kind, bytes) {
+  // 3 is front cover; 0 is a general illustration. Prefer full pictures over file icons.
+  const rank = kind===3 ? 4 : kind===0 ? 3 : kind===1 || kind===2 ? 1 : 2;
+  if (rank<=art.rank || bytes.length<12 || bytes.length>pictureLimit) return;
+  const type=imageMime(bytes);
+  if (type) {art.blob=new Blob([bytes],{type});art.rank=rank;}
+}
+
+function id3Picture(art, bytes, legacy) {
+  const encoding=bytes[0];
+  if (encoding>3 || bytes.length<6) return;
+  let at=4;
+  if (legacy) {
+    if (identifier(bytes,1,3)==='-->') return;
+  } else {
+    const end=bytes.indexOf(0,1);
+    if (end<1 || end+2>=bytes.length || identifier(bytes,1,Math.min(3,end-1))==='-->') return;
+    at=end+1;
+  }
+  const kind=bytes[at++];
+  const wide=encoding===1 || encoding===2;
+  while (at<bytes.length && (bytes[at]!==0 || (wide && bytes[at+1]!==0))) at+=wide?2:1;
+  at+=wide?2:1;
+  considerPicture(art,kind,bytes.subarray(at));
+}
+
+function flacPicture(art, bytes) {
+  if (bytes.length<32) return;
+  const mimeLength=uint(bytes,4);
+  if (mimeLength>bytes.length-32 || (mimeLength===3 && identifier(bytes,8,3)==='-->')) return;
+  const descriptionLength=uint(bytes,8+mimeLength);
+  const metadataEnd=12+mimeLength+descriptionLength+16;
+  if (metadataEnd+4>bytes.length) return;
+  const length=uint(bytes,metadataEnd), at=metadataEnd+4;
+  if (length<=bytes.length-at) considerPicture(art,uint(bytes,0),bytes.subarray(at,at+length));
+}
+
+function base64Picture(art, bytes) {
+  try {
+    const text=decode(bytes,'utf-8');
+    const data=typeof Uint8Array.fromBase64==='function' ? Uint8Array.fromBase64(text)
+      : Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+    flacPicture(art,data);
+  } catch { /* Ignore individual malformed pictures; a later cover may be usable. */ }
+}
+
 async function id3Tags(read, start, end, tags) {
   if (end-start < 10) return;
   const header=await read(start,10), version=header[3];
@@ -81,7 +142,7 @@ async function id3Tags(read, start, end, tags) {
   end=Math.min(end,at+size);
   if (version===2 && (header[5]&0x40)) return; // Compressed v2.2 tag.
   if (version<4 && (header[5]&0x80)) {
-    if (end-at > tagBudget/2) return;
+    if (end-at > (tags.art ? pictureCommentLimit : tagBudget/2)) return;
     const body=unsync(await read(at,end-at));
     read=async (offset,count)=>body.subarray(offset,offset+count);
     at=0;end=body.length;
@@ -93,7 +154,7 @@ async function id3Tags(read, start, end, tags) {
   }
   const frameHeader=version===2?6:10;
   const fields={TT2:'title',TIT2:'title',TP1:'artist',TPE1:'artist'};
-  while (at+frameHeader<=end && !(tags.title && tags.artist)) {
+  while (at+frameHeader<=end && !(tags.title && tags.artist) && tags.art?.rank!==4) {
     const frame=await read(at,frameHeader);
     const id=identifier(frame,0,version===2?3:4);
     if (!/^[A-Z0-9]{3,4}$/u.test(id)) return;
@@ -103,12 +164,15 @@ async function id3Tags(read, start, end, tags) {
     if (length>end-at) return;
     const field=fields[id], flags=frame[9] || 0;
     const unsupported=version===4 ? flags&0x0c : flags&0xc0;
-    if (field && !tags[field] && length>0 && length<=tagTextLimit && !unsupported) {
+    const picture=tags.art && (id==='APIC' || id==='PIC') && length<=pictureTagLimit;
+    const text=!tags.art && field && !tags[field] && length<=tagTextLimit;
+    if ((picture || text) && length>0 && !unsupported) {
       let bytes=await read(at,length);
       if (version===4 && ((flags&2) || (header[5]&0x80))) bytes=unsync(bytes);
       const grouped=(version===4 && (flags&0x40)) || (version===3 && (flags&0x20));
       const offset=(grouped ? 1 : 0)+(version===4 && (flags&1) ? 4 : 0);
-      tags[field]=textValue(id3Text(bytes.subarray(offset)));
+      if (picture) id3Picture(tags.art,bytes.subarray(offset),version===2);
+      else tags[field]=textValue(id3Text(bytes.subarray(offset)));
     }
     at+=length;
   }
@@ -122,7 +186,12 @@ function vorbisTags(bytes, tags) {
     const length=uint(bytes,at,true);
     at+=4;
     if (length>bytes.length-at) return;
-    if (length<=tagTextLimit) {
+    const prefix='METADATA_BLOCK_PICTURE=';
+    if (tags.art && length>prefix.length && length<=pictureCommentLimit &&
+        identifier(bytes,at,prefix.length).toUpperCase()===prefix) {
+      base64Picture(tags.art,bytes.subarray(at+prefix.length,at+length));
+      if (tags.art.rank===4) return;
+    } else if (!tags.art && length<=tagTextLimit) {
       const comment=decode(bytes.subarray(at,at+length));
       const divider=comment.indexOf('=');
       const name=comment.slice(0,divider).toLowerCase();
@@ -139,10 +208,13 @@ async function flacTags(read, end, tags) {
     const size=(header[1]*256+header[2])*256+header[3];
     at+=4;
     if (size>end-at) return;
-    if ((header[0]&127)===4 && size<=tagBudget/2) {
+    const kind=header[0]&127;
+    if (kind===6 && tags.art && size<=pictureTagLimit) flacPicture(tags.art,await read(at,size));
+    if (kind===4 && size<=(tags.art ? pictureCommentLimit : tagBudget/2)) {
       vorbisTags(await read(at,size),tags);
-      return;
+      if (!tags.art) return;
     }
+    if (tags.art?.rank===4) return;
     if (header[0]&128) return;
     at+=size;
   }
@@ -161,7 +233,7 @@ async function oggTags(read, end, tags) {
     for (const size of lengths) {
       if (at+size>end) return;
       if (serial===stream) {
-        if (packetSize+size>tagBudget/2) return;
+        if (packetSize+size>(tags.art ? pictureCommentLimit : tagBudget/2)) return;
         segments.push(await read(at,size));
         packetSize+=size;
         if (size<255) {
@@ -193,9 +265,14 @@ async function mp4Tags(read,start,end,tags,field='',depth=0) {
     if (size<headerSize || size>end-at) return;
     const value=at+headerSize, next=at+size;
     const key={'©nam':'title','©ART':'artist','aART':'albumArtist'}[type];
-    if (key || ['moov','udta','meta','ilst'].includes(type)) {
+    const cover=tags.art && type==='covr';
+    if (cover || (!tags.art && key) || ['moov','udta','meta','ilst'].includes(type)) {
       // QuickTime meta is a FullBox with four version/flag bytes.
-      await mp4Tags(read,value+(type==='meta'?4:0),next,tags,key || '',depth+1);
+      await mp4Tags(read,value+(type==='meta'?4:0),next,tags,cover?'cover':key || '',depth+1);
+      if (tags.art?.rank===4) return;
+    } else if (type==='data' && field==='cover' && next-value>8 && next-value-8<=pictureLimit) {
+      considerPicture(tags.art,3,await read(value+8,next-value-8));
+      if (tags.art.rank===4) return;
     } else if (type==='data' && field && !tags[field] && next-value>=8 && next-value<=tagTextLimit) {
       const data=await read(value,next-value);
       tags[field]=textValue(decode(data.subarray(8),uint(data,0)===2?'utf-16be':'utf-8'));
@@ -211,10 +288,11 @@ async function riffTags(read,start,end,tags,little=true,info=false) {
     const value=at+8, next=value+size;
     if (next>end) return;
     if (!info && /^id3 $/iu.test(type)) await id3Tags(read,value,next,tags);
-    if (!info && type==='LIST' && size>=4 && identifier(await read(value,4),0,4)==='INFO')
+    if (tags.art?.rank===4) return;
+    if (!tags.art && !info && type==='LIST' && size>=4 && identifier(await read(value,4),0,4)==='INFO')
       await riffTags(read,value+4,next,tags,little,true);
     const key=(info?{INAM:'title',IART:'artist'}:{NAME:'title',AUTH:'artist'})[type];
-    if (key && !tags[key] && size<=tagTextLimit) tags[key]=textValue(legacyText(await read(value,size)));
+    if (!tags.art && key && !tags[key] && size<=tagTextLimit) tags[key]=textValue(legacyText(await read(value,size)));
     at=next+(size%2);
   }
 }
@@ -258,19 +336,33 @@ async function webmTags(read, start, end, tags, simple, depth=0) {
   }
 }
 
+async function scanTags(read,size,tags) {
+  const head=await read(0,Math.min(12,size)), type=identifier(head,0,4);
+  if (identifier(head,0,3)==='ID3') await id3Tags(read,0,size,tags);
+  else if (type==='fLaC') await flacTags(read,size,tags);
+  else if (type==='OggS') await oggTags(read,size,tags);
+  else if (!tags.art && uint(head,0)===0x1a45dfa3) await webmTags(read,0,size,tags);
+  else if (identifier(head,4,4)==='ftyp') await mp4Tags(read,0,size,tags);
+  else if (['RIFF','RF64','RIFX','FORM'].includes(type)) await riffTags(read,12,size,tags,type==='RIFF'||type==='RF64');
+  return head;
+}
+
+/** Local embedded artwork only. The returned bitmap bytes are separate from the original file. */
+export async function readAlbumArt(file) {
+  if (!file || file.size<12) return null;
+  const art={blob:null,rank:0};
+  try {await scanTags(readerFor(file,true),file.size,{art});}
+  catch { /* Return the best cover found even if a subsequent tag is corrupt or oversized. */ }
+  return art.blob;
+}
+
 /** Resolve fresh display text for an original local file; missing tags fall back per field. */
 export async function readTrackIdentity(file, teacherName='') {
   const fallback=fromFilename(file?.name,teacherName), tags={};
   if (!file || file.size<4) return fallback;
   try {
     const read=readerFor(file);
-    const head=await read(0,Math.min(12,file.size)), type=identifier(head,0,4);
-    if (identifier(head,0,3)==='ID3') await id3Tags(read,0,file.size,tags);
-    else if (type==='fLaC') await flacTags(read,file.size,tags);
-    else if (type==='OggS') await oggTags(read,file.size,tags);
-    else if (uint(head,0)===0x1a45dfa3) await webmTags(read,0,file.size,tags);
-    else if (identifier(head,4,4)==='ftyp') await mp4Tags(read,0,file.size,tags);
-    else if (['RIFF','RF64','RIFX','FORM'].includes(type)) await riffTags(read,12,file.size,tags,type==='RIFF'||type==='RF64');
+    const head=await scanTags(read,file.size,tags);
     if ((!tags.title || !tags.artist) && file.size>=128 && (/\.mp3$/iu.test(file.name) || identifier(head,0,3)==='ID3')) {
       const v1=await read(file.size-128,128);
       if (identifier(v1,0,3)==='TAG') {

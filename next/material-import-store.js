@@ -1,3 +1,4 @@
+import { reconcileWeekStops } from './library-model.js';
 import { openDB } from './storage.js';
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
 export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false} = {}) {
@@ -38,7 +39,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
         if (i>3 || !Number.isFinite(w.start) || w.start<0 ||
             (w.end!==null && (!Number.isFinite(w.end) || w.end-w.start<0.1-1e-9)))
           throw new Error(`‘${title}’ ${i+1}주차의 시작·끝 시간을 확인해 주세요.`);
-        song.weeks[i]={start:w.start,end:w.end};
+        song.weeks[i]={...song.weeks[i],start:w.start,end:w.end};
       }
       if (!keepSavedRanges && song.duration) song.weeks.forEach((w,i)=>{
         if (w.start>=song.duration || (w.end!==null && w.end>song.duration+.01)) throw new Error(`‘${title}’ ${i+1}주차 시간이 음원 길이를 넘습니다. 구간 또는 파일을 확인해 주세요.`);
@@ -46,6 +47,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
     }
     if (!keepSavedRanges && song.duration && song.trim && (song.trim.start>=song.duration || (song.trim.end!==null && song.trim.end>song.duration+.01)))
       throw new Error(`‘${title}’의 기존 자르기 구간보다 음원이 짧습니다. 파일을 확인해 주세요.`);
+    if (!row.warmup) reconcileWeekStops(song);
     if (row.warmup && !library.selectedWarmupTrack) library.selectedWarmupTrack=song.id;
   }
   return {library,audio,touched};

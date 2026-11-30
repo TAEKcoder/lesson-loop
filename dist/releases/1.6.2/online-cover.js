@@ -1,0 +1,210 @@
+// A background lookup uses only the reviewed artist and title. No audio is read or sent.
+const coverCacheName='lesson-loop-covers-v1';
+const imageLimit=1024*1024, searchLimit=2*1024*1024;
+const recent=new Map(), pending=new Map();
+let searchGate=Promise.resolve(), nextSearch=0;
+
+const searchText=value=>typeof value==='string'?value.normalize('NFKC').replace(/[\u0000-\u001f\u007f]/gu,' ').replace(/\s+/gu,' ').trim():'';
+const comparable=value=>searchText(value).toLowerCase().replace(/[\s.'’ʻ\-‐‑–—]/gu,'');
+const quoted=value=>'"'+value.replace(/[+\-=&|><!(){}\[\]^"~*?:\\/]/gu,'\\$&')+'"';
+const uuid=value=>typeof value==='string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/iu.test(value);
+const options=signal=>({signal,credentials:'omit',referrerPolicy:'no-referrer'});
+
+function remember(key,blob,ttl=Infinity) {
+  recent.delete(key);
+  recent.set(key,{blob,expires:Date.now()+ttl});
+  if (recent.size>32) recent.delete(recent.keys().next().value);
+}
+function cacheKey(key) {
+  // This is a Cache Storage key only; it is never passed to fetch.
+  return 'https://lesson-loop.invalid/cover/'+encodeURIComponent(key);
+}
+async function storedCover(key) {
+  try {
+    const cache=await globalThis.caches.open(coverCacheName);
+    const hit=await cache.match(cacheKey(key));
+    if (hit) {
+      const blob=await hit.blob();
+      if (blob.size && blob.size<=imageLimit && ['image/jpeg','image/png','image/webp'].includes(blob.type)) return blob;
+      await cache.delete(cacheKey(key));
+    }
+  } catch { /* Private browsing and file URLs may disallow persistent cache. */ }
+  return null;
+}
+async function storeCover(key,blob) {
+  try {
+    const cache=await globalThis.caches.open(coverCacheName);
+    await cache.put(cacheKey(key),new Response(blob));
+    const keys=await cache.keys();
+    await Promise.all(keys.slice(0,Math.max(0,keys.length-120)).map(old=>cache.delete(old)));
+  } catch { /* The in-memory result is still usable if the device storage is full. */ }
+}
+
+function waitForSlot(signal) {
+  const turn=searchGate.then(async()=>{
+    if (signal.aborted) return;
+    while (!signal.aborted && nextSearch>Date.now()) await new Promise(resolve=>{
+      const finish=()=>{clearTimeout(timer);signal.removeEventListener('abort',finish);resolve();};
+      const timer=setTimeout(finish,nextSearch-Date.now());
+      signal.addEventListener('abort',finish,{once:true});
+    });
+    if (!signal.aborted) nextSearch=Date.now()+1000;
+  });
+  searchGate=turn.catch(()=>{});
+  return turn;
+}
+
+async function boundedBytes(response,limit) {
+  const length=Number(response.headers.get('Content-Length'));
+  if (!response.ok || length>limit || !response.body) { await response.body?.cancel();return null; }
+  const reader=response.body.getReader(), chunks=[];
+  let total=0;
+  while (true) {
+    const {done,value}=await reader.read();
+    if (done) break;
+    total+=value.length;
+    if (total>limit) { await reader.cancel();return null; }
+    chunks.push(value);
+  }
+  const bytes=new Uint8Array(total);
+  let at=0;
+  for (const chunk of chunks) {bytes.set(chunk,at);at+=chunk.length;}
+  return bytes;
+}
+
+function artistMatches(wanted,credits) {
+  if (!Array.isArray(credits)||!credits.length) return false;
+  const normalized=comparable(wanted);
+  const combined=field=>credits.map(c=>String(c?.[field] || c?.artist?.name || '')+(c?.joinphrase || '')).join('');
+  if (normalized===comparable(combined('name'))) return true;
+  const parts=credits.length===1?[wanted]:wanted.split(/\s*(?:,|&|;|×|\bfeat(?:uring)?\.?\s+|\bwith\s+|\band\s+|\s+x\s+)\s*/iu);
+  return parts.length===credits.length && credits.every((credit,i)=>{
+    const artist=credit?.artist;
+    const names=[credit?.name,artist?.name,artist?.['sort-name'],...(artist?.aliases || []).map(alias=>alias?.name)];
+    return names.some(value=>comparable(value)===comparable(parts[i]));
+  });
+}
+
+function coverCandidates(data,title,artist) {
+  const ranked=[];
+  for (const rec of data.recordings || []) {
+    if (comparable(rec.title)!==comparable(title) || !artistMatches(artist,rec['artist-credit'])) continue;
+    for (const release of rec.releases || []) {
+      if (release.status && release.status!=='Official') continue;
+      const group=release['release-group'] || {};
+      // Original, artist-credited issues rank ahead of collections, live versions and reissues.
+      const secondary=group['secondary-types'] || [];
+      const penalty=(release.status==='Official'?0:4) + (secondary.length?8:0)
+        + (artistMatches(artist,release['artist-credit'])?0:2)
+        + (/live|karaoke|remix|instrumental|re-record/iu.test(rec.disambiguation || '')?4:0);
+      const date=/^\d{4}(?:-\d{2}){0,2}$/u.test(release.date)?release.date:'9999';
+      ranked.push({penalty,date,group:group.id,release:release.id});
+    }
+  }
+  ranked.sort((a,b)=>a.penalty-b.penalty || a.date.localeCompare(b.date));
+  const urls=new Set();
+  for (const item of ranked) {
+    for (const [type,id] of [['release',item.release],['release-group',item.group]]) {
+      if (uuid(id)) urls.add('https://coverartarchive.org/'+type+'/'+id+'/front-250');
+    }
+    if (urls.size>=8) break;
+  }
+  return [...urls].slice(0,8);
+}
+
+function rasterType(bytes) {
+  if (bytes?.length>=4 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255) return 'image/jpeg';
+  if (bytes?.length>=8 && bytes[0]===137 && bytes[1]===80 && bytes[2]===78 && bytes[3]===71 &&
+      bytes[4]===13 && bytes[5]===10 && bytes[6]===26 && bytes[7]===10) return 'image/png';
+  if (bytes?.length>=12 && String.fromCharCode(...bytes.subarray(0,4))==='RIFF' &&
+      String.fromCharCode(...bytes.subarray(8,12))==='WEBP') return 'image/webp';
+  return '';
+}
+
+async function lookup(key,title,artist,signal) {
+  const cached=await storedCover(key);
+  if (signal.aborted) return null;
+  if (cached) {remember(key,cached);return cached;}
+  if (globalThis.navigator?.onLine===false) return null;
+  const search=new URL('https://musicbrainz.org/ws/2/recording/');
+  search.searchParams.set('query','recording:'+quoted(title)+' AND artist:'+quoted(artist));
+  search.searchParams.set('fmt','json');search.searchParams.set('limit','12');
+  let response;
+  for (let attempt=0;attempt<2;attempt++) {
+    if (nextSearch-Date.now()>4000) return null;
+    await waitForSlot(signal);
+    if (signal.aborted) return null;
+    response=await fetch(search,{...options(signal),cache:'no-store'});
+    if (![429,502,503,504].includes(response.status)) break;
+    await response.body?.cancel();
+    const retry=response.headers.get('Retry-After');
+    const delay=retry && /^\d+$/u.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now();
+    const backoff=Math.min(86400000,Math.max(2000,Number.isFinite(delay)?delay:0));
+    nextSearch=Math.max(nextSearch,Date.now()+backoff);
+    if (attempt || backoff>4000) return null;
+  }
+  const json=await boundedBytes(response,searchLimit);
+  if (!json) return null;
+  const urls=coverCandidates(JSON.parse(new TextDecoder().decode(json)),title,artist);
+  for (const url of urls) {
+    if (signal.aborted) return null;
+    const candidate=new AbortController();
+    const cancel=()=>candidate.abort();
+    signal.addEventListener('abort',cancel,{once:true});
+    const timeout=setTimeout(cancel,5000);
+    try {
+      const image=await fetch(url,options(candidate.signal));
+      const bytes=await boundedBytes(image,imageLimit);
+      const type=rasterType(bytes);
+      if (type && !signal.aborted) {
+        const blob=new Blob([bytes],{type});
+        remember(key,blob);await storeCover(key,blob);
+        return blob;
+      }
+    } catch { /* Another indexed edition may have its own front cover. */ }
+    finally {clearTimeout(timeout);signal.removeEventListener('abort',cancel);}
+  }
+  return null;
+}
+
+/** Fetch a small original-album cover in the background. Abort returns null. */
+export function findOnlineCover(title,artist,{signal}={}) {
+  title=searchText(title);artist=searchText(artist);
+  if (!comparable(title) || !comparable(artist) || title.length>220 || artist.length>220 || signal?.aborted) return Promise.resolve(null);
+  const key=JSON.stringify([title.toLowerCase(),artist.toLowerCase()]);
+  const hit=recent.get(key);
+  if (hit && hit.expires>Date.now()) return Promise.resolve(hit.blob);
+  let job=pending.get(key);
+  if (!job) {
+    const controller=new AbortController();
+    job={controller,subscribers:0};
+    pending.set(key,job);
+    const timeout=setTimeout(()=>controller.abort(),16000);
+    const canceled=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
+    job.result=Promise.race([lookup(key,title,artist,controller.signal).catch(()=>null),canceled]).then(blob=>{
+      if (!blob && job.subscribers && globalThis.navigator?.onLine!==false) remember(key,null,120000);
+      return blob;
+    }).finally(()=>{
+      clearTimeout(timeout);
+      if (pending.get(key)===job) pending.delete(key);
+    });
+  }
+  job.subscribers++;
+  return new Promise(resolve=>{
+    let active=true;
+    const finish=blob=>{
+      if (!active) return;
+      active=false;signal?.removeEventListener('abort',abort);job.subscribers--;
+      resolve(blob);
+    };
+    const abort=()=>{
+      finish(null);
+      if (!job.subscribers) {
+        job.controller.abort();
+        if (pending.get(key)===job) pending.delete(key);
+      }
+    };
+    signal?.addEventListener('abort',abort,{once:true});
+    job.result.then(finish);
+  });
+}

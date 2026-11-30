@@ -42,6 +42,15 @@ export function effectivePlaybackRange(song, mode, selectedWeek, duration) {
   return { valid: true, start, end, warning: clipped ? '다듬기 범위와 겹치는 구간만 재생합니다. 주차 시간은 원본 기준으로 유지됩니다.' : '', reason: null, trimmed, clipped };
 }
 
+/** Return a usable, explicitly enabled source-time stop for this week. */
+export function effectiveLessonStop(song, selectedWeek, duration) {
+  const week=song?.weeks?.[selectedWeek];
+  if (week?.stopEnabled!==true || !Number.isFinite(week.stopAt)) return null;
+  const range=effectivePlaybackRange(song,'lesson',selectedWeek,duration);
+  if (!range.valid || week.stopAt-range.start<MIN_RANGE-1e-9 || week.stopAt>range.end) return null;
+  return week.stopAt;
+}
+
 /**
  * Select a different connected warmup track in saved list order; null means stop.
  * connectedIds (Set or array), when supplied, is authoritative over stale hasAudio flags.

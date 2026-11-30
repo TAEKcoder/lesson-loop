@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
-  "url": "/releases/1.6.1/index.html",
-  "summary": "수업 반복 기본 꺼짐 · 캡처 글자와 주차 직접 입력 · 음원 정보 갱신 · 요일·시간 선택과 곡 목록 팝업"
+  "version": "1.6.2",
+  "url": "/releases/1.6.2/index.html",
+  "summary": "주차 안에서 원하는 시각에 자동 정지 · 곡명과 가수로 앨범 커버 자동 찾기"
 }

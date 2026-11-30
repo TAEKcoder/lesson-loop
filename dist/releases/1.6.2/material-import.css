@@ -1,0 +1,49 @@
+#modal.material-import-modal { width: min(900px, calc(100% - 24px)); max-width: none; }
+#material-import {
+  --mi-line: #3f4842;
+  --mi-muted: #afbaaf;
+  color: var(--text);
+}
+#material-import [hidden] { display:none !important; }
+#material-import .mi-drop {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  border:1px dashed #66745e; background:#252e26; border-radius:8px; padding:12px 15px;
+}
+#material-import .mi-drop p { margin:0; font-size:14px; line-height:1.55; }
+#material-import .mi-drop button { flex-shrink:0; }
+#material-import .mi-columns {
+  display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:24px;
+  align-items:start; margin-top:20px;
+}
+#material-import .mi-source, #material-import .mi-destination { min-width:0; }
+#material-import h3 { margin:0 0 10px; font-size:16px; font-weight:650; }
+#material-import .mi-hint, #mi-status, #mi-progress {
+  color:var(--mi-muted); font-size:13px; line-height:1.55; overflow-wrap:anywhere;
+}
+#material-import .mi-hint { margin:0 0 8px; }
+#material-import :is(input[type=text], textarea, select) {
+  width:100%; min-width:0; background:#161b19; color:var(--text); border:1px solid var(--mi-line);
+  border-radius:6px; padding:8px; font:inherit; font-size:14px; line-height:1.45;
+}
+#material-import :is(input,textarea,select):focus-visible { outline:2px solid var(--mint); outline-offset:1px; }
+#material-import .mi-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 10px; }
+#material-import .mi-fields label { display:grid; align-content:start; gap:4px; min-width:0; }
+#material-import .mi-fields label > span, #material-import .mi-week-heading { color:var(--mi-muted); font-size:13px; }
+#material-import .mi-wide { grid-column:1 / -1; }
+#mi-text { resize:vertical; min-height:120px; }
+#mi-progress { display:block; margin-top:4px; }
+#mi-weeks { margin-top:15px; }
+#material-import .mi-week {
+  display:grid; align-items:center; grid-template-columns:40px repeat(2,minmax(0,1fr)); gap:7px; margin-bottom:5px;
+  font-size:13px; font-variant-numeric:tabular-nums;
+}
+#material-import .mi-notice { color:#ebc89c; white-space:pre-line; overflow-wrap:anywhere; font-size:13px; }
+#mi-status:not(:empty) { margin:16px 0 0; }
+#mi-status:empty { display:none; }
+#material-import .modal-actions { margin-top:12px; }
+@media (max-width:650px) {
+  #material-import .mi-columns { grid-template-columns:minmax(0,1fr); gap:15px; }
+  #mi-text { height:150px; }
+  #material-import .mi-drop { flex-wrap:wrap; }
+  #material-import :is(input[type=text], textarea, select) { font-size:16px; }
+}

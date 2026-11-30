@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+
+const MB='https://musicbrainz.org/ws/2/recording/';
+const CAA='https://coverartarchive.org/';
+const first='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', group='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+const other='cccccccc-cccc-4ccc-cccc-cccccccccccc', collection='dddddddd-dddd-4ddd-dddd-dddddddddddd';
+const jpeg=new Uint8Array([255,216,255,224,0,1,2,3,4,255,217]);
+const jpg=()=>new Response(jpeg,{headers:{'Content-Type':'image/jpeg'}});
+const cd=n=>[{name:n,artist:{name:n}}];
+const release=(id,groupId,date='2020-01-01',credits=cd('Test Band'))=>({id,date,status:'Official','artist-credit':credits,'release-group':{id:groupId,'primary-type':'Album'}});
+const recording=(title,artist,releases)=>({title,'artist-credit':cd(artist),releases});
+const json=(...recordings)=>Response.json({recordings});
+let index=0;
+const fresh=async()=> (await import('./next/online-cover.js?unit='+ ++index)).findOnlineCover;
+
+function globalValue(t,key,value) {
+ const descriptor=Object.getOwnPropertyDescriptor(globalThis,key);
+ Object.defineProperty(globalThis,key,{value,configurable:true});
+ t.after(()=>{if(descriptor) Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];});
+}
+
+test('empty, offline or already-canceled lookups send no artist or title', async t=>{
+ const find=await fresh(), requests=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected');});
+ assert.equal(await find('Someone',''),null);
+ assert.equal(await find('','Someone'),null);
+ assert.equal(await find('Track','Someone',{signal:AbortSignal.abort()}),null);
+ globalValue(t,'navigator',{onLine:false});
+ assert.equal(await find('Track','Someone'),null);
+ assert.equal(requests.mock.callCount(),0);
+});
+
+test('query uses quoted escaped artist/title and never uses arbitrary URLs from a recording', async t=>{
+ const find=await fresh();const title='One "hit": (cut)?',artist='T & M';
+ const fetched=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  fetched.push([String(url),options]);
+  if (String(url).startsWith(MB)) return json(recording(title,artist,[release('https://elsewhere.invalid/cover',group)]));
+  return jpg();
+ });
+ const cover=await find(title,artist);
+ assert.equal(cover.type,'image/jpeg');
+ const query=new URL(fetched[0][0]);
+ assert.equal(query.searchParams.get('query'),String.raw`recording:"One \"hit\"\: \(cut\)\?" AND artist:"T \& M"`);
+ assert.deepEqual(fetched.slice(1).map(([url])=>url),[CAA+'release-group/'+group+'/front-250']);
+ assert.ok(fetched.every(([,opts])=>opts.credentials==='omit' && opts.referrerPolicy==='no-referrer'));
+});
+
+test('matches only exact title and credited artist, ranks earliest official original, then tries next available art', async t=>{
+ const find=await fresh(), requests=[];
+ const r1=release(first,group,'2014-01-01');
+ const later=release(other,null,'2020-01-01');
+ const compilation=release(collection,group,'2000-01-01');compilation['release-group']['secondary-types']=['Compilation'];
+ const live=recording('Track','Test Band',[release(collection,null,'1999-01-01')]);live.disambiguation='live at a festival';
+ t.mock.method(globalThis,'fetch',url=>{
+  url=String(url);requests.push(url);
+  if (url.startsWith(MB)) return json(live,recording('Track (remix)','Test Band',[compilation]),recording('Track','Other Artist',[compilation]),
+    recording('Track','Test Band',[compilation,later,r1,r1]));
+  return url.includes(other)?jpg():new Response('missing',{status:404});
+ });
+ assert.equal((await find('Track','Test Band')).type,'image/jpeg');
+ assert.deepEqual(requests.slice(1),[CAA+'release/'+first+'/front-250',CAA+'release-group/'+group+'/front-250',CAA+'release/'+other+'/front-250']);
+});
+
+test('recognizes exactly matching local-language performer aliases and combined credits', async t=>{
+ const find=await fresh();
+ const rec=recording('달','Bright Star',[release(first,null)]);
+ rec['artist-credit'][0].artist.aliases=[{name:'새별'}];
+ t.mock.method(globalThis,'fetch',url=>String(url).startsWith(MB)?json(rec):jpg());
+ assert.ok(await find('달','새별'));
+ const combo=await fresh();rec['artist-credit']=[
+  {name:'A',artist:{name:'A'},joinphrase:' feat. '},{name:'B',artist:{name:'B'}}
+ ];
+ assert.ok(await combo('달','A & B'));
+ const mismatch=await fresh();assert.equal(await mismatch('달','B'),null);
+});
+
+test('successful cover is cached across module loads; a different title never reuses it',async t=>{
+ const cache=new Map();
+ globalValue(t,'caches',{open:async()=>({
+  put:(key,value)=>cache.set(key,value),delete:key=>cache.delete(key),
+  match:key=>cache.get(key)?.clone(),keys:()=>[...cache.keys()]
+ })});
+ const urls=[];
+ t.mock.method(globalThis,'fetch',url=>{
+  urls.push(String(url));return String(url).startsWith(MB)?json(recording('First','Test Band',[release(first,null)])):jpg();
+ });
+ let find=await fresh();const one=await find('First','Test Band');
+ find=await fresh();const two=await find('First','Test Band');
+ assert.equal(two.size,one.size);assert.equal(urls.length,2);
+ assert.equal(await find('Second','Test Band'),null);
+ assert.equal(await find('Second','Test Band'),null);assert.equal(urls.length,3);
+});
+
+test('parallel subscribers share a request and one may leave without canceling another',async t=>{
+ const find=await fresh();const requests=[];
+ let resolveSearch;
+ t.mock.method(globalThis,'fetch',url=>{requests.push(String(url));return String(url).startsWith(MB)?new Promise(resolve=>{resolveSearch=resolve;}):jpg();});
+ const aborter=new AbortController();
+ const one=find('Track','Test Band',{signal:aborter.signal}), two=find('Track','Test Band');
+ while (!resolveSearch) await wait(1);
+ aborter.abort();assert.equal(await one,null);
+ resolveSearch(json(recording('Track','Test Band',[release(first,null)])));
+ assert.equal((await two).type,'image/jpeg');assert.equal(requests.length,2);
+});
+
+test('canceling the last subscriber aborts underlying network and permits later retry',async t=>{
+ const find=await fresh();let started=false,aborted=false;
+ t.mock.method(globalThis,'fetch',(url,{signal})=>{started=true;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{
+  aborted=true;reject(new Error('canceled'));
+ }));});
+ const caller=new AbortController(), cover=find('First','Test Band',{signal:caller.signal});
+ while (!started) await wait(1);caller.abort();
+ assert.equal(await cover,null);assert.ok(aborted);
+});
+
+test('search starts are at least one second apart; oversized and non-raster art is discarded',async t=>{
+ const find=await fresh(),starts=[];
+ t.mock.method(globalThis,'fetch',url=>{
+  url=String(url);if(url.startsWith(MB)) {starts.push(Date.now());return json(...['One','Two'].map(title=>recording(title,'Test Band',[release(first,group)])));}
+  return url.includes(first)?new Response(jpeg,{headers:{'Content-Length':String(10*1024*1024)}}):new Response('<svg/>',{headers:{'Content-Type':'image/svg+xml'}});
+ });
+ const [one,two]=await Promise.all([find('One','Test Band'),find('Two','Test Band')]);
+ assert.equal(one,null);assert.equal(two,null);assert.ok(starts[1]-starts[0]>=995);
+});
+
+test('a transient busy search is retried once and long Retry-After is respected',async t=>{
+ let calls=0;
+ const find=await fresh();
+ t.mock.method(globalThis,'fetch',url=>{
+   if (!String(url).startsWith(MB)) return jpg();
+   if (++calls===1) return new Response('',{status:503,headers:{'Retry-After':'1'}});
+   return json(recording('Track','Test Band',[release(first,null)]));
+ });
+ assert.ok(await find('Track','Test Band'));assert.equal(calls,2);
+ const otherFind=await fresh();t.mock.method(globalThis,'fetch',()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'300'}});});
+ assert.equal(await otherFind('Track','Test Band'),null);assert.equal(calls,3);
+});

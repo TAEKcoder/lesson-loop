@@ -559,7 +559,7 @@ export class AudioEngine extends EventTarget {
   /** Non-destructive source-time trim. Looping takes priority over auto ending. */
   setPlaybackRange(start, end, options = {}) {
     const from = Number(start), to = Number(end), fade = Number(options.fadeOutSeconds ?? this._fade);
-    const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 && (!this.duration || to <= this.duration + .01) && Number.isFinite(fade) && fade >= 0 && fade <= 10;
+    const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 - 1e-9 && (!this.duration || to <= this.duration + .01) && Number.isFinite(fade) && fade >= 0 && fade <= 10;
     if (!valid) return false;
     const ending = Boolean(this._rangeRequest);
     this._cancelRangeEnd();
@@ -580,7 +580,7 @@ export class AudioEngine extends EventTarget {
 
   setLoop(start, end, enabled = true) {
     const from = Number(start), to = Number(end);
-    const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.1 && (!this.duration || to <= this.duration + 0.01);
+    const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 - 1e-9 && (!this.duration || to <= this.duration + 0.01);
     this._loop = { start: valid ? from : 0, end: valid ? Math.min(to, this.duration || to) : 0, enabled: Boolean(enabled && valid) };
     this._loopSeeking = false;
     if (this._loop.enabled && this._rangeRequest) { this._cancelRangeEnd(); if (this._intent && this.isPlaying) this._rampTo(this._volume, .04); }

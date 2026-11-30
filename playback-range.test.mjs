@@ -119,3 +119,21 @@ test('source load/disposal cancels a pending trim completion and preprepared PCM
   await s.load({prepared});assert.equal(s.preparations,count);assert.equal(s.engine.sourcePreparation.mode,'decoded-pcm');assert.equal(s.engine.playbackRange.enabled,false);s.advance(2000);assert.equal(events,0);
   s.engine.setPlaybackRange(2,10,{fadeOutSeconds:1});await s.engine.preparePosition(2);await s.engine.play();s.advance(7200);s.engine.dispose();s.advance(10000);assert.equal(events,0);
 });
+
+test('a per-week end cue fades at both classroom rates and remains parked at its week start',async()=>{
+ for(const rate of [1,.8]){
+  const s=setup(), start=3.2, end=6.4;
+  await s.ready(start,end,.4);s.engine.setRate(rate);
+  let reset, ends=0;
+  s.engine.on('segmentend',()=>{ends++;reset=s.engine.stop(start);});
+  await s.engine.play();
+  s.advance(((end-start)/rate-.2)*1000);
+  assert.equal(s.engine.segmentEnding,true);assert.ok(s.audio.volume>0 && s.audio.volume<.8);
+  s.advance(205);
+  assert.equal(await reset,true);assert.equal(ends,1);
+  assert.equal(s.audio.paused,true);close(s.engine.currentTime,start);
+  s.advance(5000);assert.equal(ends,1);assert.equal(s.audio.plays,1);close(s.engine.currentTime,start);
+  assert.equal(s.engine.setPlaybackRange(7,7.1,{fadeOutSeconds:.3}),true,'a decimal 0.1-second cue must be representable');
+  s.engine.dispose();
+ }
+});
