@@ -1,3 +1,4 @@
+import { createPlayerModeMotion } from './player-mode-motion.js';
 import { createShortcutFeedback } from './shortcut-feedback.js';
 import { bindPlaybackSpace, bindLessonShortcuts } from './playback-shortcut.js';
 import { createFadeMonitor } from './fade-monitor.js';
@@ -12,7 +13,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.0';
+import AudioEngine from './audio-engine.js?v=1.7.1';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { bindMarkerGestures } from './marker-gestures.js';
@@ -22,6 +23,7 @@ import { WarmupQueue } from './warmup-controller.js';
 import { normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
+const modeMotion=createPlayerModeMotion($('player-card'));
 const showShortcut=createShortcutFeedback($('shortcut-feedback'));
 let shortcutRevision=0,rateChoice=0,weekSelection=null;
 function clearShortcut(){++shortcutRevision;showShortcut('');}
@@ -56,6 +58,7 @@ let library = prepareLibrary(seedLibrary());
 let engine = new AudioEngine();
 let activeTrackId = null, activeBlob = null, switching = 0, weekAction = 0, importMode = 'connect', sourceSwitching = false;
 let saveChain = Promise.resolve(), saveRevision = 0, toastTimer, isImporting = false, restoring = false, persistenceOK = true;
+let renderedMode=null,previewingMode=false;
 let firstSourceResolved=false, emptyStageKey='', emptyFileTarget=null, emptyUploadPending=false;
 let renderFrame = 0,lastWavePixel=-1,seekPointer=null;
 let warmupQueue, trimAnalysisAbort;
@@ -166,7 +169,7 @@ function showHome(){
    return;
  }
  homePlayRequest=null;
- clearShortcut();++navigationId;homeOpen=true;waveTrim.cancel();closeMarkerMenu();warmupQueue.cancel();warmupQueue.invalidate();
+ modeMotion.cancel();previewingMode=false;clearShortcut();++navigationId;homeOpen=true;waveTrim.cancel();closeMarkerMenu();warmupQueue.cancel();warmupQueue.invalidate();
  if(sourceSwitching){++switching;weekAction++;sourceSwitching=false;homeNeedsLoad=true;}
  homeStop=(engine.isPlaying || ['starting','stopping','pausing'].includes(engine.state)||engine.rateChanging)?
    stopPlayback().catch(fail):Promise.resolve();
@@ -174,7 +177,8 @@ function showHome(){
 }
 function render(){
   renderView();
-  if(homeOpen){renderSidebar();classHome.render(library.teachers,audioRevisions);return;}
+  if(homeOpen){renderedMode=null;renderSidebar();classHome.render(library.teachers,audioRevisions);return;}
+  renderedMode=library.playbackMode;
   const t=teacher(), song=track();
   lyrics.update(song,activeTrackId===song?.id ? activeBlob : null,isWarmup()?'':t?.name,engine.duration);
   albumCover.update(song,coverSource?.id===song?.id ? coverSource?.blob : null,isWarmup()?'':t?.name);
@@ -191,7 +195,7 @@ function render(){
   $('track-label').textContent=isWarmup()?'WARMUP TRACK':'CLASS TRACK';
   const info=song?.audioInfo;
   $('quality-badge').textContent=info?.format||'원본 음원';
-  $('file-meta').textContent=activeBlob&&activeTrackId===song?.id ? [info?.sampleRate?`${info.sampleRate/1000} kHz`:null,info?.bitDepth?`${info.bitDepth} bit`:null,`${(activeBlob.size/1048576).toFixed(1)} MB`,'원본 재생'].filter(Boolean).join(' · '):'음원을 연결해 주세요';
+  $('file-meta').textContent=activeBlob&&activeTrackId===song?.id ? [info?.sampleRate?`${info.sampleRate/1000} kHz`:null,info?.bitDepth?`${info.bitDepth} bit`:null,`${(activeBlob.size/1048576).toFixed(1)} MB`,'원본 재생'].filter(Boolean).join(' · '):previewingMode&&song?.hasAudio?'음원 준비 중':'음원을 연결해 주세요';
   $('connect-label').textContent=song?.hasAudio?'음원 변경':'음원 연결';
   $('connect-audio').setAttribute('aria-label',song?.hasAudio?'음원 변경':'음원 연결');
   $('song-count').textContent=`${t.tracks.length} TRACK${t.tracks.length===1?'':'S'}`;
@@ -218,21 +222,21 @@ function renderControls(){
  renderEmptyPlayer();
  const ready=!!activeBlob&&activeTrackId===track()?.id&&engine.duration>0;
  waveTrim.sync(ready&&!sourceSwitching?track():null,ready?engine.duration:0);
- const busy=['loading','positioning'].includes(engine.state)||sourceSwitching,stopping=engine.state==='stopping';
+ const busy=['loading','positioning'].includes(engine.state)||sourceSwitching,stopping=!previewingMode&&engine.state==='stopping';
  const openingSong=homePlayRequest?.navigation===navigationId;
  const continuing=lessonResumeAt===switching || Boolean(warmupQueue?.busy) || openingSong;
- const playing=engine.state==='playing'||engine.state==='starting'||engine.rateChanging||continuing;
+ const playing=!previewingMode&&(engine.state==='playing'||engine.state==='starting'||engine.rateChanging||continuing);
  document.querySelectorAll('[data-week]').forEach(b=>{const song=lessonTrack(),duration=sourceDuration(song),valid=!duration||effectivePlaybackRange(song,'lesson',Number(b.dataset.week),duration).valid;b.disabled=busy||!song||isWarmup()||!valid;});
  $('play').disabled=!continuing && (!ready||busy||!plannedRange().valid);
  const positioningBlocked=!ready||busy||stopping||engine.state==='pausing'||engine.rateChanging||continuing||!plannedRange().valid;
  $('restart').disabled=$('seek-start').disabled=$('seek-end').disabled=positioningBlocked;
  $('pause-playback').disabled=positioningBlocked || !playing;
- const pendingPlay=openingSong||engine.queuedPlay;
+ const pendingPlay=!previewingMode&&(openingSong||engine.queuedPlay);
  $('play').querySelector('use').setAttribute('href',playing||pendingPlay?'#i-stop':'#i-play');
  $('play').querySelector('span').textContent=pendingPlay?'재생 취소':playing?'정지':stopping?'시작점부터 재생':'재생';
- $('play').title=pendingPlay?'대기 중인 재생 취소 (Space)':playing?'볼륨을 서서히 줄이고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(engine.currentTime)}에서 볼륨을 서서히 올리며 재생 (Space)`;
+ $('play').title=pendingPlay?'대기 중인 재생 취소 (Space)':playing?'볼륨을 서서히 줄이고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(displayPosition())}에서 볼륨을 서서히 올리며 재생 (Space)`;
  $('play').setAttribute('aria-label',pendingPlay?'대기 중인 재생 취소':playing?'페이드 정지':stopping?'정지 후 시작점부터 재생':'페이드 재생');
- $('player-card').classList.toggle('is-playing',engine.isPlaying);
+ $('player-card').classList.toggle('is-playing',!previewingMode&&engine.isPlaying);
  const stopAt=currentLessonStop();
  $('add-stop-marker').disabled=!ready||busy||stopping||engine.rateChanging||isWarmup();
  const modeButton=$('loop'),warm=isWarmup(),bounded=weekOnlyEnabled();
@@ -264,8 +268,10 @@ function renderControls(){
  if(ready&&!plannedRange().valid)$('playback-state').textContent=plannedRange().warning;
  if(engine.rateChanging)$('playback-state').textContent='배속 전환 중 · 현재 위치에서 이어 재생';
  if(warmupQueue?.busy)$('playback-state').textContent='다음 준비운동곡 준비 중';
- $('seek').disabled=!ready||stopping||busy||engine.rateChanging||!!warmupQueue?.busy; $('seek').max=engine.duration||100;
- $('duration').textContent=ready?formatTime(engine.duration):'--:--';
+ if(previewingMode)$('playback-state').textContent=track()?.hasAudio?'음원 준비 중':'음원 연결 대기';
+ const duration=previewingMode?sourceDuration():ready?engine.duration:0;
+ $('seek').disabled=!ready||stopping||busy||engine.rateChanging||!!warmupQueue?.busy; $('seek').max=duration||100;
+ $('duration').textContent=duration?formatTime(duration):'--:--';
  $('restart').title=isWarmup()?'곡 처음부터 재생 (R)':'선택한 주차 시작부터 재생 (R)';
  $('restart').setAttribute('aria-label',isWarmup()?'곡 처음부터 재생':'주차 시작부터 재생');
  renderQueueControls();
@@ -277,7 +283,7 @@ function emptyTargetKey(){
 function renderEmptyPlayer(){
  const panel=$('empty-upload-panel'),button=$('player-empty-drop');
  button.disabled=sourceSwitching||emptyUploadPending||!firstSourceResolved;
- if(sourceSwitching||!firstSourceResolved)return;
+ if((sourceSwitching||!firstSourceResolved)&&!previewingMode)return;
  const song=track();
  const connected=song && (song.hasAudio || (coverSource?.id===song.id && coverSource.blob));
  const empty=!connected, key=emptyTargetKey();
@@ -315,15 +321,19 @@ function renderQueueControls(){
  $('warmup-auto-next').setAttribute('aria-pressed',String(library.settings.warmupAutoNext));
  $('warmup-list-repeat').setAttribute('aria-pressed',String(library.settings.warmupListRepeat));
 }
+function displayPosition(){
+ return previewingMode ? week().start : engine.currentTime;
+}
 function updateTime(){
- lyrics.highlight(engine.currentTime,true);
- const text=formatTime(engine.currentTime);if($('current-time').textContent!==text)$('current-time').textContent=text;
- if(engine.state==='stopped'||seekPointer===null)$('seek').value=engine.currentTime;
+ const position=displayPosition();
+ lyrics.highlight(position,true);
+ const text=formatTime(position);if($('current-time').textContent!==text)$('current-time').textContent=text;
+ if(previewingMode||engine.state==='stopped'||seekPointer===null)$('seek').value=position;
  if(!renderFrame)renderFrame=requestAnimationFrame(()=>{
    renderFrame=0;
    renderFadeMonitor();
-   const duration=engine.duration;
-   const pixel=duration?Math.round(engine.currentTime/duration*$('waveform').width):0;
+   const duration=previewingMode?sourceDuration():engine.duration;
+   const pixel=duration?Math.round(displayPosition()/duration*$('waveform').width):0;
    if(pixel!==lastWavePixel)drawWaveform();
  });
 }
@@ -350,13 +360,22 @@ function applyLoop(){
 }
 async function loadCurrent(options={}){
  if(homeOpen){homeNeedsLoad=true;return;}
- homeNeedsLoad=false;clearShortcut();
- waveTrim.cancel();
- deferredMarker=false;closeMarkerMenu();
- if(!options.fromQueue){warmupQueue?.cancel();if(!isWarmup())warmupQueue?.invalidate();}
- const request=++switching;weekAction++;
- if(coverSource?.id!==track()?.id){coverSource=null;albumCover.clear();lyrics.clear();}
- sourceSwitching=true;renderControls();
+ homeNeedsLoad=false;
+ const request=++switching,modeChanged=renderedMode!==null && renderedMode!==library.playbackMode;
+ ++weekAction;
+ sourceSwitching=true;
+ previewingMode=renderedMode===null || modeChanged || previewingMode;
+ function renderSelection(){
+   if(previewingMode&&options.resetRate!==false)library.settings.rate=1;
+   clearShortcut();waveTrim.cancel();deferredMarker=false;closeMarkerMenu();
+   if(!options.fromQueue){warmupQueue?.cancel();if(!isWarmup())warmupQueue?.invalidate();}
+   if(modeChanged || coverSource?.id!==track()?.id){
+     coverSource=null;lyrics.clear();
+     if(modeChanged)albumCover.beginModeChange(track());else albumCover.clear();
+   }
+   if(previewingMode)render();else renderControls();
+ }
+ if(modeChanged)modeMotion.change(renderSelection);else renderSelection();
  try{
  await engine.pause();if(request!==switching)return;
  engine.clearPlaybackRange();
@@ -383,8 +402,8 @@ async function loadCurrent(options={}){
   const positioned=await engine.preparePosition(fileRange.valid?fileRange.start:0);if(request!==switching)return;
   if(!positioned){activeBlob=null;render();return;}
   song.hasAudio=true;analyzeWaveform(song,blob);applyLoop();render();
- }catch(error){if(error.name!=='AbortError')fail(error);if(request===switching){activeBlob=null;render();}}
- }finally{if(request===switching){sourceSwitching=false;firstSourceResolved=true;renderControls();if(isWarmup())prefetchWarmup();}}
+ }catch(error){if(error.name!=='AbortError')fail(error);if(request===switching){activeBlob=null;if(!coverSource)albumCover.clear();render();}}
+ }finally{if(request===switching){sourceSwitching=false;previewingMode=false;firstSourceResolved=true;renderControls();if(isWarmup())prefetchWarmup();}}
 }
 function prefetchWarmup(){
  if(homeOpen||!warmupQueue||!isWarmup()||!library.settings.warmupAutoNext||!track())return;
@@ -484,19 +503,21 @@ function waveColors(){
  };
 }
 function drawWaveform(){
- const canvas=$('waveform'), rect=canvas.getBoundingClientRect();if(!rect.width)return;
- const dpr=window.devicePixelRatio||1,w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);
+ const canvas=$('waveform'),width=canvas.clientWidth,height=canvas.clientHeight;
+ if(!width||!height)return;
+ // Keep the bitmap at its destination resolution while the deck animates its visual width.
+ const dpr=window.devicePixelRatio||1,w=Math.round(width*dpr),h=Math.round(height*dpr);
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
  const c=canvas.getContext('2d');c.clearRect(0,0,w,h);
- const song=track(),dur=activeTrackId===song?.id?engine.duration:0,range=waveTrim.range || week();
+ const song=track(),dur=previewingMode?sourceDuration(song):activeTrackId===song?.id?engine.duration:0,range=waveTrim.range || week();
  const xstart=dur?Math.min(w,range.start/dur*w):0,xend=dur?Math.min(w,(range.end??dur)/dur*w):w*.28;
- const playhead=dur?Math.max(0,Math.min(w,engine.currentTime/dur*w)):0;
+ const playhead=dur?Math.max(0,Math.min(w,displayPosition()/dur*w)):0;
  lastWavePixel=Math.round(playhead);
  const colors=waveColors();
  c.fillStyle=colors.accent;c.globalAlpha=dur ? .11 : .03;c.fillRect(xstart,0,xend-xstart,h);c.globalAlpha=1;
  const peaks=song?.peaks;
- $('waveform-empty').classList.toggle('hidden',!!(activeBlob&&activeTrackId===song?.id));
- const bars=Math.max(50,Math.floor(rect.width/4.5)),barWidth=Math.max(1,dpr*2),mid=h*.51;
+ $('waveform-empty').classList.toggle('hidden',Boolean((activeBlob&&activeTrackId===song?.id)||(previewingMode&&song?.hasAudio)));
+ const bars=Math.max(50,Math.floor(width/4.5)),barWidth=Math.max(1,dpr*2),mid=h*.51;
  for(let i=0;i<bars;i++){
   const x=i/bars*w,peak=peaks?.length?peaks[Math.floor(i/bars*peaks.length)]:.035;
   const height=Math.max(2*dpr,Math.min(.85,peak)*h*.88);
@@ -569,7 +590,11 @@ async function selectTeacher(id,chosenSong){
  if(!fromHome&&!changed&&!wasWarmup)return;
  library.playbackMode='lesson';library.selectedTeacher=id;library.selectedTrack=next?.id||null;
  if(changed)library.selectedWeek=0;
- if(homeNeedsLoad||wasWarmup||changed||!fromHome||activeTrackId!==next?.id){renderSidebar();await loadCurrent({resetRate:!fromHome||changed||wasWarmup});}
+ if(homeNeedsLoad||wasWarmup||changed||!fromHome||activeTrackId!==next?.id){
+   const request=switching+1;
+   await loadCurrent({resetRate:!fromHome||changed||wasWarmup});
+   if(request!==switching||homeOpen)return;
+ }
  render();await persist();
 }
 async function selectTrack(id){
@@ -583,7 +608,11 @@ async function selectWarmup(id){
  const unchanged=isWarmup()&&next?.id===track()?.id;
  if(unchanged&&!fromHome)return;
  library.playbackMode='warmup';library.selectedWarmupTrack=next?.id||null;
- if(!unchanged||homeNeedsLoad||activeTrackId!==next?.id)await loadCurrent({resetRate:!unchanged});
+ if(!unchanged||homeNeedsLoad||activeTrackId!==next?.id){
+   const request=switching+1;
+   await loadCurrent({resetRate:!unchanged});
+   if(request!==switching||homeOpen)return;
+ }
  render();await persist();
 }
 function chooseAudio(mode){if(isImporting||restoring){toast('진행 중인 음원 작업이 끝나면 파일을 선택해 주세요.');return;}importMode=mode;$('audio-input').value='';$('audio-input').click();}
@@ -1601,7 +1630,7 @@ window.addEventListener('drop',event=>{
    else toast('음원을 넣을 선생님 카드나 준비운동곡 버튼에 놓아 주세요.');
  }else showMaterials(files);
 });
-window.addEventListener('beforeunload',()=>{classHome.reset();albumCover.clear();lyrics.clear();warmupQueue.cancel();warmupQueue.invalidate();trimAnalysisAbort?.abort();engine.dispose();});
+window.addEventListener('beforeunload',()=>{modeMotion.cancel();classHome.reset();albumCover.clear();lyrics.clear();warmupQueue.cancel();warmupQueue.invalidate();trimAnalysisAbort?.abort();engine.dispose();});
 async function init(){
  try{const stored=await readLibrary(repairFilenameTitles);if(stored?.version===1&&stored.teachers?.length)library=stored;else await saveLibrary(library);}
  catch(error){persistenceOK=false;fail(error);}

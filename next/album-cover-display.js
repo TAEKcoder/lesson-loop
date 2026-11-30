@@ -17,6 +17,8 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   }
   let current=null;
   let objectUrl='';
+  let modeTarget=null;
+  let reveals=[];
 
   function setCoverButton(manual) {
     const label=manual?'커버 관리':'커버 새로고침';
@@ -24,9 +26,12 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     button.title='앨범 '+label;
     button.setAttribute('aria-label',button.title);
   }
-  function clear(notify=true) {
+  function clear(notify=true, nextModeId=null) {
     current?.controller.abort();
     current=null;
+    modeTarget=nextModeId;
+    for (const animation of reveals) animation.cancel();
+    reveals=[];
     if (notify) onReviewChange?.(null);
     container.classList.remove('has-cover');
     container.removeAttribute('data-cover-source');
@@ -37,11 +42,25 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     image.removeAttribute('src');
     background.removeAttribute('src');
     card.classList.remove('has-album-backdrop');
-    resetAlbumPalette();
-    repaint();
+    if (!modeTarget) {
+      resetAlbumPalette();
+      repaint();
+    }
     image.alt='';
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl='';
+  }
+
+  // Only anonymous colors carry over while the new song's own artwork is pending.
+  function beginModeChange(song) {
+    clear(true,song?.hasAudio ? song.id : null);
+  }
+
+  function finishLookup(request) {
+    if (current!==request || modeTarget!==request.id) return;
+    modeTarget=null;
+    resetAlbumPalette();
+    repaint();
   }
 
   async function show(blob, source, request) {
@@ -68,6 +87,13 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       container.classList.add('has-cover');
       applyAlbumPalette(probe);
       repaint();
+      if (modeTarget===request.id) {
+        modeTarget=null;
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && image.animate) {
+          reveals=[image,background].map(node=>node.animate(
+            [{opacity:0},{opacity:1}],{duration:210,easing:'ease-out'}));
+        }
+      }
       onReviewChange?.(request);
       return true;
     } catch { return false; }
@@ -79,6 +105,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       const shown=await show(manualCoverBlob(request.manualCover),'manual',request);
       if (current===request) {
         request.status=shown?'manual':'manual-missing';
+        finishLookup(request);
         onReviewChange?.(request);
       }
       return;
@@ -91,12 +118,16 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     const [,result]=await Promise.allSettled([embedded,online]);
     if (current===request) {
       request.status=result.value?'found':navigator.onLine===false?'offline':'missing';
+      finishLookup(request);
       onReviewChange?.(request);
     }
   }
 
   function update(song,blob,teacherName='') {
-    if (!song || !blob) { if (current) clear(); return; }
+    if (!song || !blob) {
+      if (current || (modeTarget && (modeTarget!==song?.id || !song.hasAudio))) clear();
+      return;
+    }
     const filename=song.fileName || blob.name || '';
     teacherName=song.fileTeacher || teacherName;
     const identity=artworkIdentity(song,filename,teacherName);
@@ -105,7 +136,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     if (sameSource && current.teacherName===teacherName && current.identity.title===identity.title &&
         current.identity.artist===identity.artist && current.manualCover?.stamp===manualCover?.stamp &&
         current.manualCover?.url===manualCover?.url && current.manualCover?.data===manualCover?.data) return;
-    clear(!sameSource);
+    clear(!sameSource,modeTarget===song.id ? song.id : null);
     current={id:song.id,blob,filename,teacherName,identity,manualCover,title:identity.title || '음원',
       controller:new AbortController(),status:manualCover?'manual-loading':'searching',source:null,credit:null};
     setCoverButton(Boolean(manualCover));
@@ -122,8 +153,9 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     button.disabled=true;
     button.setAttribute('aria-busy','true');
     onReviewChange?.(request);
+    const embedded=objectUrl ? null : readEmbedded(request.blob,request.identity)
+      .then(cover=>show(cover,'file',request)).catch(()=>false);
     try {
-      if (!objectUrl) void readEmbedded(request.blob,request.identity).then(cover=>show(cover,'file',request)).catch(()=>{});
       if (navigator.onLine===false) {
         request.status='offline';
         return '인터넷에 연결한 뒤 커버를 다시 검색해 주세요.';
@@ -142,8 +174,11 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
         return '앨범 커버를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
       }
     } finally {
-      if (current===request) {button.disabled=false;button.removeAttribute('aria-busy');onReviewChange?.(request);}
+      if (current===request) {
+        button.disabled=false;button.removeAttribute('aria-busy');onReviewChange?.(request);
+        if (modeTarget===request.id) void Promise.resolve(embedded).then(()=>finishLookup(request));
+      }
     }
   }
-  return {update,clear,refresh};
+  return {update,clear,beginModeChange,refresh};
 }

@@ -305,7 +305,7 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #player-card .week-card .week-times { font-size:clamp(16px,4.15vw,21px); }
   #player-card .week-card .week-card-bottom { font-size:10px; }
   #player-card .player-top { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px 10px; padding:14px var(--edge); height:auto; min-height:0; }
-  #player-card .player-top .record-art { --sleeve:clamp(49px,12vw,85px); grid-column:1; grid-row:1; border-radius:8px; }
+  #player-card .player-top .record-art { --sleeve:clamp(56px,15vw,105px); grid-column:1; grid-row:1; border-radius:8px; }
   #player-card .song-heading { grid-column:2; grid-row:1; min-width:0; }
   #player-card .track-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:5px; }
   #player-card .player-main .mini-label { display:none; }
@@ -333,7 +333,6 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 @media (max-width:410px) {
   #player-card { --edge:10px; }
   #player-card .player-top { column-gap:7px; }
-  #player-card .player-top .record-art { --sleeve:43px; }
   #player-card .record-art.has-cover .album-cover { border-radius:5px; }
   #player-card .song-heading h2 { font-size:19px; }
   #player-card .quality-row #file-meta { display:none; }
@@ -376,7 +375,6 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 #class-manager .manage-tabs,#class-manager .manage-leave,.modal-actions { border-color:var(--hairline); }
 #class-manager .manage-tools .text-button,#class-manager #import-materials { padding:6px 10px; }
 @media(max-width:800px) {
-  #player-card .player-top .record-art.has-cover { --sleeve:clamp(56px,15vw,105px); }
   #player-card .player-weeksrail .week-times i { display:block; height:9px; font-size:9px; line-height:8px; margin:0; }
 }
 

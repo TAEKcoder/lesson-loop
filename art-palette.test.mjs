@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyAlbumPalette, resetAlbumPalette } from './next/art-palette.js';
+import { createAlbumCoverDisplay } from './next/album-cover-display.js';
 
 function pageTarget() {
   const values=new Map(), attributes=new Map();
@@ -97,4 +98,88 @@ test('unavailable, transparent and unreadable covers clear only the previous art
   }
   resetAlbumPalette(target);
   assert.equal(target.values.size,1);
+});
+
+test('mode changes carry colors, release old sleeves, and accept only the current artwork lookup', async t=>{
+  const root=pageTarget(), reviews=[], revoked=[], reveals=[], lookups=new Map();
+  const pixels=new Map();
+  let reduced=false;
+  function element() {
+    return {
+      dataset:{}, classList:{add(){},remove(){}}, setAttribute(){},
+      removeAttribute(key){delete this[key];},
+      animate(){
+        const effect={cancel(){this.canceled=true;}};
+        reveals.push(effect);
+        return effect;
+      }
+    };
+  }
+  const sleeve=element(), background=element(), button=element(), container=element(), card=element();
+  button.querySelector=()=>({});
+  container.closest=()=>card;
+  card.querySelector=()=>background;
+  container.querySelector=s=>s==='img'?sleeve:button;
+  function global(key,value) {
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
+  }
+  global('document',{documentElement:root,querySelector:()=>null});
+  global('window',{matchMedia:()=>({matches:reduced})});
+  global('Image',class {
+    naturalWidth=20;
+    naturalHeight=20;
+    get pixels(){return [pixels.get(this.src)];}
+    async decode(){}
+  });
+  t.mock.method(URL,'createObjectURL',blob=>{
+    const url='blob:test-'+pixels.size;
+    pixels.set(url,blob.color);
+    return url;
+  });
+  t.mock.method(URL,'revokeObjectURL',url=>revoked.push(url));
+  const display=createAlbumCoverDisplay(container,async()=>null,(title,artist,{signal})=>{
+    const lookup=Promise.withResolvers();
+    lookups.set(title,{...lookup,signal});
+    return lookup.promise;
+  },null,review=>reviews.push(review?.id));
+  const song=id=>({id,title:id,artist:'Artist',titleEdited:true,hasAudio:true});
+  const tint=()=>root.values.get('--album-accent');
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  display.update(song('A'),{});
+  lookups.get('A').resolve({color:[255,30,16,255]});
+  await settle();
+  const firstTint=tint(), firstSleeve=sleeve.src;
+  assert.ok(firstTint && firstSleeve);
+  display.beginModeChange(song('B'));
+  display.update(song('B'),null);
+  assert.equal(tint(),firstTint);
+  assert.equal(sleeve.src,undefined);assert.equal(background.src,undefined);
+  assert.deepEqual(revoked,[firstSleeve]);assert.equal(reviews.at(-1),undefined);
+  display.update(song('B'),{});
+  display.beginModeChange(song('C'));
+  assert.equal(lookups.get('B').signal.aborted,true);
+  display.update(song('C'),{});
+  lookups.get('B').resolve({color:[10,240,20,255]});
+  await settle();
+  assert.equal(tint(),firstTint);assert.equal(sleeve.src,undefined);assert.equal(reviews.at(-1),'C');
+  lookups.get('C').resolve({color:[20,30,240,255]});
+  await settle();
+  assert.notEqual(tint(),firstTint);
+  assert.equal(sleeve.alt,'C 앨범 커버');assert.equal(reveals.length,2);
+  reduced=true;
+  display.beginModeChange(song('D'));
+  assert.ok(reveals.every(x=>x.canceled));
+  display.update(song('D'),{});
+  lookups.get('D').resolve({color:[240,20,150,255]});
+  await settle();
+  assert.equal(sleeve.alt,'D 앨범 커버');assert.equal(reveals.length,2);
+  display.beginModeChange(song('E'));
+  display.update(song('E'),{});
+  assert.ok(tint());
+  lookups.get('E').resolve(null);
+  await settle();
+  assert.equal(tint(),undefined);assert.equal(sleeve.src,undefined);
+  assert.equal(new Set(revoked).size,pixels.size);
 });
