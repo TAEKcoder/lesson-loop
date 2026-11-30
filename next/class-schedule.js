@@ -81,6 +81,18 @@ export function compareClassSchedules(left,right) {
   return incomplete?'unknown':'same';
 }
 
+/** Suggested controls for editing. Always retain the original free-form value until a control changes. */
+export function schedulePickerValues(value) {
+  const slots=daySlots(scheduleText(value));
+  const weekdays=days.filter(day=>slots.has(day));
+  const times=[...slots.values()].flat();
+  const first=times[0];
+  const common=first && times.every(slot=>slot && slot.sortMinute===first.sortMinute);
+  const clock=common ? first.sortMinute : null;
+  return {weekdays, hour:clock===null ? '' : String(Math.floor(clock/60)%12 || 12),
+    minute:clock===null ? 0 : clock%60, period:clock!==null && clock<720 ? '오전' : '오후'};
+}
+
 export function groupClassesByDay(teachers) {
   const groups = new Map([...days,''].map(day=>[day,[]]));
   for (const teacher of teachers) {

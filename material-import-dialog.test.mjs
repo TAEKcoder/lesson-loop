@@ -1,39 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeMaterialDrafts } from './next/material-import-dialog.js';
-import { parseLessonText } from './next/classify-materials.js';
+import { readManualWeeks } from './next/material-import-dialog.js';
 
-const header='누리 화요일 7시\n마루 - Slow Dance\n';
-const first=header+'1주차 0:00~0:10\n2주차 0:09~0:20';
-const second=header+'3주차 0:18~0:28\n4주차 0:27~0:40';
-
-test('partial and repeated screenshots of one class merge without duplicating the song',()=>{
-  const drafts=[];
-  mergeMaterialDrafts(drafts,parseLessonText(first));
-  mergeMaterialDrafts(drafts,parseLessonText(second));
-  mergeMaterialDrafts(drafts,parseLessonText(first+'\n'+second));
-  assert.equal(drafts.length,1);
-  assert.deepEqual(drafts[0].weeks.map(w=>[w.start,w.end]),[
-    ['00:00','00:10'],['00:09','00:20'],['00:18','00:28'],['00:27','00:40']
+test('manual week entry accepts overlapping ranges and the end of the track', () => {
+  const fields = [
+    {start:'0:00',end:'0:18'}, {start:'0:13.125',end:'0:35'},
+    {start:'52',end:''}, {start:'',end:''}
+  ];
+  assert.deepEqual(readManualWeeks(fields), [
+    {start:0,end:18}, {start:13.125,end:35}, {start:52,end:null}, {start:0,end:null}
   ]);
-  assert.equal(drafts[0].conflicts.size,0);
 });
 
-test('conflicting weeks keep every candidate for review while complementary weeks are retained',()=>{
-  const drafts=[];
-  mergeMaterialDrafts(drafts,parseLessonText(first));
-  mergeMaterialDrafts(drafts,parseLessonText(header+'2주차 0:13~0:23\n3주차 0:23~0:33'));
-  mergeMaterialDrafts(drafts,parseLessonText(header+'2주차 0:13~0:23\n4주차 0:33~0:41'));
-  assert.equal(drafts.length,1);
-  assert.deepEqual(drafts[0].conflicts.get(1),[{start:'00:09',end:'00:20'},{start:'00:13',end:'00:23'}]);
-  assert.deepEqual(drafts[0].weeks.map(w=>[w.start,w.end]),[
-    ['00:00','00:10'],['',''],['00:23','00:33'],['00:33','00:41']
-  ]);
-  assert.equal(drafts[0].expanded,true);
+test('saving another field preserves untouched source times including sub-millisecond precision', () => {
+  const original = [{start:0.12345,end:1.98765}, {start:68,end:null}];
+  assert.deepEqual(readManualWeeks([
+    {start:'00:00.123',end:'00:01.988'}, {start:'01:08',end:''}
+  ],original),original);
 });
 
-test('different teachers or class schedules with the same title remain separate',()=>{
-  const drafts=[];
-  mergeMaterialDrafts(drafts,parseLessonText(first+'\n'+second.replace('누리','자람')+'\n'+second.replace('7시','8시')));
-  assert.equal(drafts.length,3);
+test('a partially entered or invalid interval identifies the week that needs attention', () => {
+  for (const range of [{start:'',end:'0:20'},{start:'0:61',end:''},{start:'0:10',end:'0:09'},{start:'0:10',end:'later'}]) {
+    assert.throws(() => readManualWeeks([{start:'0',end:''},range]), /2주차/);
+  }
 });

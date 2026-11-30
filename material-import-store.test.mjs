@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeMaterialRows } from './next/material-import-store.js';
+import { mergeMaterialRows, commitMaterialImport } from './next/material-import-store.js';
 
 function existingLibrary() {
   return {
@@ -19,103 +19,124 @@ function existingLibrary() {
   };
 }
 
-test('an image-only partial update preserves original audio metadata, other weeks, selections and other classes', () => {
-  const library=existingLibrary();
-  const expected=structuredClone(library);
-  expected.teachers[0].tracks[0].weeks[1]={start:15.25,end:38.5};
-  const result=mergeMaterialRows(library,[{
-    teacher:'수빈', title:'리듬', weeks:[null,{start:15.25,end:38.5},null,null]
-  }],new Map());
+const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
+
+test('changing one week by teacher and track ID leaves every other record and the original file intact', () => {
+  const library=existingLibrary(), expected=structuredClone(library);
+  expected.teachers[0].tracks[0].weeks[1]={start:15.25,end:null};
+  const result=mergeMaterialRows(library,[{...chosen,weeks:[null,{start:15.25,end:null}]}],new Map());
   assert.deepEqual(result.library,expected);
   assert.deepEqual([...result.touched],['track']);
   assert.deepEqual(result.audio,[]);
 });
 
-test('importing the same reviewed audio and screenshot twice updates the original IDs and carries the original file', () => {
-  const file=new File(['fixture'],'금요일-새벽.wav',{type:'audio/wav'});
-  const metadata={duration:45,audioInfo:{sampleRate:96000,channels:2}};
-  const media=new Map([[file,metadata]]);
-  const row={teacher:'수빈', schedule:'금요일 20:00', artist:'새벽단', title:'새벽',
-    weeks:[{start:0,end:15},null,{start:28,end:44},null], file};
-  const first=mergeMaterialRows({teachers:[]},[row],media);
-  const expected=structuredClone(first.library);
-  const id=first.library.teachers[0].tracks[0].id;
-  assert.deepEqual(first.library.teachers[0].tracks[0].audioInfo,metadata.audioInfo);
-  assert.equal(first.library.teachers[0].tracks[0].duration,45);
-  assert.deepEqual(first.library.teachers[0].tracks[0].weeks,[{start:0,end:15},{start:0,end:null},{start:28,end:44},{start:0,end:null}]);
-  const again=mergeMaterialRows(first.library,[row],media);
-  assert.deepEqual(again.library,expected);
-  assert.deepEqual([...again.touched],[id]);
-  assert.equal(again.audio.length,1);
-  assert.equal(again.audio[0].id,id);
-  assert.equal(again.audio[0].blob,file);
-});
-
-test('same teacher name with a new schedule creates a separate class and re-import matches that specific class', () => {
+test('a matching name, schedule, song title or filename cannot substitute for the selected IDs', () => {
   const library=existingLibrary();
-  const originals=structuredClone(library.teachers);
-  const row={teacher:'수빈',schedule:'목요일 19:00',title:'리듬',weeks:[{start:1,end:9}]};
-  const first=mergeMaterialRows(library,[row],new Map());
-  assert.equal(first.library.teachers.length,3);
-  assert.deepEqual(first.library.teachers.slice(0,2),originals);
-  const thursday=first.library.teachers[2];
-  assert.equal(thursday.name,'수빈');
-  assert.equal(thursday.schedule,'목요일 19:00');
-  assert.notEqual(thursday.id,'tue');
-  assert.notEqual(thursday.tracks[0].id,'track');
-  const expected=structuredClone(first.library);
-  const second=mergeMaterialRows(first.library,[row],new Map());
-  assert.deepEqual(second.library,expected);
-  assert.deepEqual([...second.touched],[thursday.tracks[0].id]);
+  library.teachers.push({id:'another',name:'수빈',schedule:'화요일 19:00',tracks:[]});
+  const names={teacher:'수빈',schedule:'화요일 19:00',title:'리듬',file:new File(['test'],'리듬.wav')};
+  for (const owner of [undefined,'missing']) {
+    assert.throws(()=>mergeMaterialRows(structuredClone(library),[{...names,teacherId:owner,trackId:'track'}],new Map()),/선생님/);
+  }
+  for (const target of [{teacherId:'tue'},{teacherId:'tue',trackId:'missing'},{teacherId:'another',trackId:'track'}]) {
+    assert.throws(()=>mergeMaterialRows(structuredClone(library),[{...names,...target}],new Map()),/곡을 다시 선택/);
+  }
+  assert.throws(()=>mergeMaterialRows(library,[{...names,createNew:true}],new Map()),/선생님/);
 });
 
-test('a warm-up-only import adds one queue item, leaves the selected class and warm-up intact, and reuses its track ID', () => {
+test('adding a new same-named song twice creates separate tracks only in the selected class', () => {
   const library=existingLibrary();
   const before=structuredClone(library);
-  const file=new File(['fixture'],'warm-up.wav',{type:'audio/wav'});
-  const media=new Map([[file,{duration:63,audioInfo:{channels:2}}]]);
-  const row={title:'아침',warmup:true,file};
-  const first=mergeMaterialRows(library,[row],media);
-  const id=first.library.warmupTracks[1].id;
-  assert.deepEqual(first.library.teachers,before.teachers);
-  assert.deepEqual(first.library.warmupTracks[0],before.warmupTracks[0]);
-  assert.equal(first.library.selectedWarmupTrack,'warm');
-  assert.equal(first.library.warmupTracks[1].weeks,undefined);
-  const second=mergeMaterialRows(first.library,[row],media);
-  assert.deepEqual(second.library.warmupTracks.map(track=>track.id),['warm',id]);
+  const row={teacherId:'tue',createNew:true,title:'리듬',artist:'밴드',weeks:[{start:1,end:20}]};
+  const first=mergeMaterialRows(library,[row],new Map());
+  const [id]=first.touched;
+  const second=mergeMaterialRows(first.library,[row],new Map());
+  const [otherId]=second.touched;
+  assert.equal(second.library.teachers[0].tracks.length,4);
+  assert.deepEqual(second.library.teachers[0].tracks.map(t=>t.id),['track','other-song',id,otherId]);
+  assert.equal(new Set(['track',id,otherId]).size,3);
+  assert.deepEqual(second.library.teachers[0].tracks.slice(0,2),before.teachers[0].tracks);
+  assert.deepEqual(second.library.teachers.slice(1),before.teachers.slice(1));
+  assert.deepEqual(second.library.teachers[0].tracks[2].weeks,[{start:1,end:20},...Array.from({length:3},()=>({start:0,end:null}))]);
 });
 
-test('equivalent time notation resolves a class, and a different hour on the same day gets a new ID', () => {
-  const row={teacher:'수빈',title:'리듬',schedule:'화요일 오후 7시'};
-  const existing=mergeMaterialRows(existingLibrary(),[row],new Map());
-  assert.equal(existing.library.teachers.length,2);
-  assert.deepEqual([...existing.touched],['track']);
-  const second=mergeMaterialRows(existing.library,[{...row,schedule:'화요일 20:00'}],new Map());
-  assert.equal(second.library.teachers.length,3);
-  assert.notEqual(second.library.teachers[2].id,'tue');
-  assert.equal(second.library.teachers[2].schedule,'화요일 20:00');
+test('reconnecting by stable track ID applies the new original file, title and explicitly blank artist', () => {
+  const library=existingLibrary(), before=structuredClone(library);
+  const file=new File(['new original'],'다른 곡.flac');
+  const info={duration:105,audioInfo:{format:'FLAC',sampleRate:192000}};
+  const row={...chosen,teacher:'무관',title:' 다른 곡 ',artist:' ',file};
+  const media=new Map([[file,info]]);
+  const result=mergeMaterialRows(library,[row],media);
+  const expected={...before.teachers[0].tracks[0],title:'다른 곡',artist:'',fileName:file.name,
+    expectedFile:file.name,duration:info.duration,audioInfo:info.audioInfo};
+  delete expected.peaks;
+  before.teachers[0].tracks[0]=expected;
+  assert.deepEqual(result.library,before);
+  assert.deepEqual([...result.touched],['track']);
+  assert.equal(result.audio[0].id,'track');
+  assert.equal(result.audio[0].blob,file);
+  assert.deepEqual(mergeMaterialRows(result.library,[row],media).library,before);
 });
 
-test('two reviewed rows cannot independently replace the same song', () => {
-  const first={teacherId:'tue',teacher:'수빈',trackId:'track',title:'리듬',weeks:[{start:2,end:8}]};
-  const second={teacher:'수빈',title:'리듬',weeks:[null,{start:8,end:20}]};
-  assert.throws(()=>mergeMaterialRows(existingLibrary(),[first,second],new Map()),/두 번/);
+test('warmup tracks are explicitly added or replaced without touching classroom music or its selection', () => {
+  const library=existingLibrary(), original=structuredClone(library);
+  assert.throws(()=>mergeMaterialRows(library,[{warmup:true,title:'스트레칭'}],new Map()),/곡을 다시 선택/);
+  const created=mergeMaterialRows(library,[{warmup:true,createNew:true,title:'아침',artist:'새벽'}],new Map());
+  const [id]=created.touched;
+  const updated=mergeMaterialRows(library,[{warmup:true,trackId:id,title:'새 아침',artist:''}],new Map());
+  assert.deepEqual(updated.library.teachers,original.teachers);
+  assert.equal(updated.library.selectedWarmupTrack,'warm');
+  assert.deepEqual(updated.library.warmupTracks.map(song=>song.id),['warm',id]);
+  assert.deepEqual(updated.library.warmupTracks[1],{id,title:'새 아침',artist:'',trim:{start:0,end:null}});
 });
 
-test('a replacement audio file cannot truncate a saved week or an existing trim', () => {
-  const file=new File(['fixture'],'short.wav',{type:'audio/wav'});
-  const row={teacherId:'tue',teacher:'수빈',trackId:'track',title:'리듬',file};
-  const apply=duration=>mergeMaterialRows(existingLibrary(),[row],new Map([[file,{duration,audioInfo:{}}]]));
-  assert.throws(()=>apply(70),/4주차/);
-  assert.throws(()=>apply(86),/자르기/);
-});
-
-test('rejects ambiguous saved matches and invalid time ranges during merge', () => {
-  const library=existingLibrary();
-  library.teachers.push({...library.teachers[0],id:'fri',schedule:'금요일 19:00',tracks:[]});
-  const row={teacher:'수빈',title:'리듬'};
-  assert.throws(()=>mergeMaterialRows(library,[row],new Map()),/여러 개/);
-  for (const invalid of [{start:20,end:10},{start:2,end:2.01},{start:-1,end:15},{start:0,end:120}]){
-    assert.throws(()=>mergeMaterialRows(existingLibrary(),[{...row,weeks:[invalid]}],new Map()),/1주차/);
+test('rejects duplicate explicit update targets in a batch, absent file metadata, and invalid partial ranges', () => {
+  assert.throws(()=>mergeMaterialRows(existingLibrary(),[chosen,chosen],new Map()),/두 번/);
+  assert.throws(()=>mergeMaterialRows(existingLibrary(),[{...chosen,file:new File(['?'],'unknown.mp3')}],new Map()),/파일을 다시 선택/);
+  for(const range of [{start:-1,end:null},{start:0,end:96},{start:95,end:null},{start:10,end:9},{start:2,end:2.01},{start:NaN,end:20}]){
+    assert.throws(()=>mergeMaterialRows(existingLibrary(),[{...chosen,weeks:[null,null,range]}],new Map()),/3주차/);
   }
+});
+
+test('manual entry checks saved boundaries, while direct audio replacement can keep saved weeks and trim', () => {
+  const file=new File(['original'],'short.wav'), row={...chosen,file,title:'짧은 곡',artist:'새 가수'};
+  const withDuration=duration=>new Map([[file,{duration,audioInfo:{}}]]);
+  assert.throws(()=>mergeMaterialRows(existingLibrary(),[row],withDuration(70)),/4주차/);
+  assert.throws(()=>mergeMaterialRows(existingLibrary(),[row],withDuration(86)),/자르기/);
+  const library=existingLibrary(), original=structuredClone(library.teachers[0].tracks[0]);
+  const result=mergeMaterialRows(library,[row],withDuration(9),{keepSavedRanges:true});
+  const song=result.library.teachers[0].tracks[0];
+  assert.deepEqual(song.weeks,original.weeks);
+  assert.deepEqual(song.trim,original.trim);
+  assert.deepEqual([song.title,song.artist,song.duration],['짧은 곡','새 가수',9]);
+  assert.throws(()=>mergeMaterialRows(existingLibrary(),[{...row,weeks:[{start:12,end:8}]}],withDuration(9),{keepSavedRanges:true}),/1주차/);
+});
+
+test('saving two manual edits from stale snapshots merges against the latest committed class library', async t => {
+  const originalDB=globalThis.indexedDB;
+  t.after(()=>{globalThis.indexedDB=originalDB;});
+  let saved=existingLibrary();
+  const firstSnapshot=structuredClone(saved), secondSnapshot=structuredClone(saved);
+  globalThis.indexedDB={open(){
+    const request={result:{transaction(names,mode){
+      assert.deepEqual(names,['library','audio']);
+      assert.equal(mode,'readwrite');
+      const tx={objectStore(){
+        return {get(){
+          const read={result:structuredClone(saved)};
+          queueMicrotask(()=>read.onsuccess());
+          return read;
+        },put(library){
+          queueMicrotask(()=>{saved=structuredClone(library);tx.oncomplete();});
+        }};
+      }};
+      return tx;
+    }}};
+    queueMicrotask(()=>request.onsuccess());
+    return request;
+  }};
+  await commitMaterialImport(firstSnapshot,[{...chosen,title:'첫째 곡',artist:''}],new Map());
+  await commitMaterialImport(secondSnapshot,[{teacherId:'tue',trackId:'other-song',title:'둘째 곡'}],new Map());
+  assert.deepEqual(saved.teachers[0].tracks.map(track=>track.title),['첫째 곡','둘째 곡']);
+  assert.equal(saved.teachers[0].tracks[0].artist,'');
+  assert.equal(secondSnapshot.teachers[0].tracks[0].title,'리듬');
 });

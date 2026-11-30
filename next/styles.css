@@ -484,3 +484,28 @@ button{touch-action:manipulation}
  .class-day-entries{display:flex}
  .topbar .heading-actions{flex-wrap:wrap}
 }
+
+.track-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.track-toolbar .mini-label{margin:0}
+.open-playlist{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 9px;border:1px solid #42513c;border-radius:6px;background:#222c21;color:#d0dfc6;font-size:13px;line-height:1.25;white-space:nowrap}
+.open-playlist:hover{border-color:#93ac7d;background:#2b3828}
+.open-playlist svg{width:15px;height:15px}
+#playlist-dialog{width:min(830px,calc(100vw - 24px));padding:clamp(15px,3vw,26px)}
+#playlist-dialog .warmup-library,#playlist-dialog .track-library{margin:0;padding:0;border:none;background:none}
+#playlist-dialog .section-heading{margin-top:0}
+.playlist-dialog-footer{display:flex;justify-content:flex-end;padding-top:16px}
+
+#schedule-picker {margin-block:18px 22px}
+#schedule-picker fieldset {padding:0;border:0;min-width:0;margin:0 0 16px}
+#schedule-picker legend {font-size:14px;color:var(--text);margin-bottom:8px;padding:0}
+.schedule-days>div {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.schedule-days label {position:relative}
+.schedule-days input {position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.schedule-days span,.schedule-time select {display:block;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:6px;font:inherit}
+.schedule-days span {text-align:center;line-height:40px}
+.schedule-days input:checked+span {color:var(--mint);background:var(--mint-dark);border-color:var(--mint)}
+.schedule-days input:focus-visible+span {outline:2px solid var(--mint);outline-offset:2px}
+.schedule-time>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.schedule-time select {width:100%;min-height:42px;padding:0 6px}
+.schedule-time select:disabled {opacity:.55}
+.schedule-preview {margin:0;color:var(--muted);font-size:14px}

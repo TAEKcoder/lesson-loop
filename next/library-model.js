@@ -13,6 +13,8 @@ export function normalizeLibrary(library) {
   library.settings.outputGainDb = [0, 1, 2, 3].includes(outputGain) ? outputGain : 0;
   // Speed changes are session controls: reopening or restoring always starts at original speed.
   library.settings.rate = 1;
+  // A previous class or backup must never enable the next lesson’s week loop.
+  library.settings.repeat = false;
   // Trims use original-source timestamps. In particular, never subtract the head trim from weeks.
   for (const track of allLibraryTracks(library)) {
     if (!isRecord(track)) continue;

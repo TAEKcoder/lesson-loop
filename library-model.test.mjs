@@ -15,9 +15,22 @@ test('legacy migration preserves lesson references, ranges and preferences while
  assert.equal(library.teachers[0].tracks[0],track);
  assert.deepEqual(track.weeks,weeks);
  assert.equal(library.selectedTrack,'song');assert.equal(library.selectedWeek,2);
- assert.deepEqual(library.settings,{rate:1,volume:0,fade:2,repeat:true,warmupRepeat:false,warmupAutoNext:true,warmupListRepeat:false,outputGainDb:0});
+ assert.deepEqual(library.settings,{rate:1,volume:0,fade:2,repeat:false,warmupRepeat:false,warmupAutoNext:true,warmupListRepeat:false,outputGainDb:0});
  assert.deepEqual(track.trim,{start:0,end:null});
  assert.deepEqual(library.warmupTracks,[]);assert.equal(library.selectedWarmupTrack,null);assert.equal(library.playbackMode,'lesson');
+});
+
+test('opening or restoring a class defaults to playing through its weekly end without changing warmup preferences',()=>{
+ for (const previous of [undefined,false,true]) {
+  const saved=legacy();
+  saved.settings.repeat=previous;
+  saved.settings.warmupRepeat=true;
+  saved.settings.warmupAutoNext=false;
+  const library=normalizeLibrary(validateBackup(backup(saved)).library);
+  assert.equal(library.settings.repeat,false);
+  assert.equal(library.settings.warmupRepeat,true);
+  assert.equal(library.settings.warmupAutoNext,false);
+ }
 });
 
 test('warmup selection and repeat survive migration but reopening resets a saved slow speed', () => {

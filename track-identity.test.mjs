@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readTrackIdentity } from './next/track-identity.js';
+
+const ascii = (s) => Buffer.from(s,'latin1');
+const utf8 = (s) => Buffer.from(s,'utf8');
+const concat = (...data) => Buffer.concat(data);
+function number(value, little=false) {
+  const out=Buffer.alloc(4);
+  if (little) out.writeUInt32LE(value); else out.writeUInt32BE(value);
+  return out;
+}
+function syncNumber(value) {
+  return Buffer.from([value>>>21&127,value>>>14&127,value>>>7&127,value&127]);
+}
+const file = (name,...parts) => new File(parts,name);
+
+test('parse explicit artist and song separators, remove only a matching teacher prefix, preserve title hyphens', async () => {
+  for (const [name,teacher,title,artist] of [
+    ['하늘-달빛 밴드 - 별의 길.flac','하늘','별의 길','달빛 밴드'],
+    ['해솔-CITY-COLLECTIVE-MOON.mp3','해솔','MOON','CITY COLLECTIVE'],
+    ['CITY-SUN-KISS.mp3','','SUN-KISS','CITY'], ['새 연습곡.m4a','해솔','새 연습곡',''],
+    ['MOON – A-B.wav','해솔','A-B','MOON'], ['해솔-맞춤 수업.wav','해솔','맞춤 수업',''],
+    ['해솔빛 - 주말.m4a','해솔','주말','해솔빛'],
+    ['리듬 수업.wav'.normalize('NFD'),'은솔','리듬 수업','']
+  ]) {
+    assert.deepEqual(await readTrackIdentity(file(name),teacher),{title,artist},name);
+  }
+});
+
+function frame(name,body,version=3,flags=0) {
+  if (version===2) return concat(ascii(name),number(body.length).subarray(1),body);
+  return concat(ascii(name),version===4?syncNumber(body.length):number(body.length),Buffer.from([0,flags]),body);
+}
+function id3(version,...frames) {
+  const body=concat(...frames);
+  return concat(ascii('ID3'),Buffer.from([version,0,0]),syncNumber(body.length),body);
+}
+test('ID3v2.2, v2.3, v2.4 prefer Korean title and artist tags over the filename', async () => {
+  for (const version of [2,3,4]) {
+    const artist=concat(Buffer.from([1,0xff,0xfe]),Buffer.from('별빛 밴드\0','utf16le'));
+    const tagged=id3(version,frame(version===2?'TT2':'TIT2',concat(Buffer.from([3]),utf8('별의 길')),version),
+      frame(version===2?'TP1':'TPE1',artist,version));
+    assert.deepEqual(await readTrackIdentity(file('Wrong - Song.mp3',tagged)),{title:'별의 길',artist:'별빛 밴드'});
+  }
+});
+test('missing ID3v2 fields fall back per field to ID3v1, then filename; never use previous track data',async()=>{
+  const v2=id3(3,frame('TIT2',concat(Buffer.from([0]),ascii('new title'))));
+  const v1=Buffer.alloc(128);v1.write('TAGold title');v1.write('trailing artist',33);
+  assert.deepEqual(await readTrackIdentity(file('prefix - name.mp3',v2,v1)),{title:'new title',artist:'trailing artist'});
+  assert.deepEqual(await readTrackIdentity(file('prefix - name.mp3',v2)),{title:'new title',artist:'prefix'});
+  assert.deepEqual(await readTrackIdentity(file('name.mp3',v2)),{title:'new title',artist:''});
+});
+test('reads only small slices when tags follow a large cover image or MP4 media atom',async()=>{
+  const count=3*1024*1024;
+  const cover=frame('APIC',Buffer.alloc(count)), tagged=id3(3,cover,frame('TIT2',concat(Buffer.from([3]),utf8('Late title'))));
+  for (const original of [file('singer - wrong.mp3',tagged),file('singer - wrong.m4a',atom('ftyp',ascii('M4A ')),atom('mdat',Buffer.alloc(count)),mp4('Late title','singer'))]) {
+    let read=0;
+    const tracked={name:original.name,size:original.size,slice(a,b){read+=b-a;return original.slice(a,b);}};
+    assert.deepEqual(await readTrackIdentity(tracked),{title:'Late title',artist:'singer'});
+    assert.ok(read<32768,'Skipped embedded artwork/audio bytes');
+  }
+});
+function comments(title,artist) {
+  const vendor=ascii('unit'), fields=[utf8('TITLE='+title),utf8('ARTIST='+artist)];
+  return concat(number(vendor.length,true),vendor,number(fields.length,true),
+    ...fields.flatMap(field=>[number(field.length,true),field]));
+}
+test('native FLAC and Ogg (including continued Vorbis and Opus comment packets) decode UTF-8 comments',async()=>{
+  const title='파란 새',artist='초록 밴드', metadata=comments(title,artist);
+  const flac=concat(ascii('fLaC'),Buffer.from([0,0,0,34]),Buffer.alloc(34),Buffer.from([132]),number(metadata.length).subarray(1),metadata);
+  const cases=[file('wrong.flac',flac)];
+  for (const [magic,tag] of [[concat(Buffer.from([1]),ascii('vorbis')),concat(Buffer.from([3]),ascii('vorbis'))],[ascii('OpusHead'),ascii('OpusTags')]]) {
+    const vendor=ascii('X'.repeat(252));
+    const body=concat(tag,number(vendor.length,true),vendor,metadata.subarray(8));
+    function page(parts,sizes,flags) {
+      const header=Buffer.alloc(27);header.write('OggS');header[5]=flags;header[26]=sizes.length;
+      return concat(header,Buffer.from(sizes),...parts);
+    }
+    cases.push(file('wrong.ogg',page([magic],[magic.length],2),page([body.subarray(0,255)],[255],0),
+      page([body.subarray(255)],[body.length-255],1)));
+  }
+  for (const sample of cases) assert.deepEqual(await readTrackIdentity(sample),{title,artist});
+});
+function atom(name,...parts) {
+  const bytes=concat(...parts);
+  return concat(number(8+bytes.length),ascii(name),bytes);
+}
+function mp4(title,artist) {
+  const field=(name,value)=>atom(name,atom('data',number(1),number(0),utf8(value)));
+  return atom('moov',atom('udta',atom('meta',number(0),
+    atom('ilst',field('aART','앨범 이름'),field('©nam',title),field('©ART',artist)))));
+}
+test('Apple M4A metadata prefers performing artist to album artist', async()=>{
+  const media=file('wrong.m4a',atom('ftyp',ascii('M4A ')),mp4('달','경음악단'));
+  assert.deepEqual(await readTrackIdentity(media),{title:'달',artist:'경음악단'});
+});
+test('RIFF INFO, embedded WAV ID3, and AIFF text chunks are found even after audio data',async()=>{
+  const chunk=(name,body,little=true)=>concat(ascii(name),number(body.length,little),body,Buffer.alloc(body.length%2));
+  const riff=(name,data,little=true)=>concat(ascii(name),number(data.length,little),data);
+  const pcm=Buffer.alloc(444), title='Sky', artist='Band';
+  const info=chunk('LIST',concat(ascii('INFO'),chunk('INAM',utf8(title)),chunk('IART',utf8(artist))));
+  const embedded=chunk('id3 ',id3(3,frame('TIT2',concat(Buffer.from([3]),utf8(title))),frame('TPE1',concat(Buffer.from([3]),utf8(artist)))));
+  const aiff=riff('FORM',concat(ascii('AIFF'),chunk('SSND',pcm,false),chunk('NAME',utf8(title),false),chunk('AUTH',utf8(artist),false)),false);
+  for (const media of [file('unknown.aiff',aiff),...[info,embedded].map(tag=>file('unknown.wav',riff('RIFF',concat(ascii('WAVE'),chunk('data',pcm),tag))))]) {
+    assert.deepEqual(await readTrackIdentity(media),{title,artist});
+  }
+});
+test('malformed length fields and unreadable files still provide the new filename',async()=>{
+  const name='밴드 - 강물.m4a';
+  for (const media of [file(name,number(0xffffffff),ascii('ftyp')),file(name,ascii('fLaC'),Buffer.from([132,0,0,4]),number(0xffffffff,true)),
+    {name,size:9999,slice(){throw new Error('unreadable')}}]) {
+    assert.deepEqual(await readTrackIdentity(media),{title:'강물',artist:'밴드'});
+  }
+});
+
+test('WebM segment title and Matroska text tags can name a local track',async()=>{
+  const element=(id,...parts)=>{
+    const bytes=concat(...parts);
+    assert.ok(bytes.length<127);
+    return concat(Buffer.from(id,'hex'),Buffer.from([128+bytes.length]),bytes);
+  };
+  const info=element('1549a966',element('7ba9',utf8('커튼콜')));
+  const artist=element('67c8',element('45a3',ascii('ARTIST')),element('4487',utf8('테스트 밴드')));
+  const tags=element('1254c367',element('7373',artist));
+  const sample=file('wrong.webm',element('1a45dfa3'),element('18538067',info,tags));
+  assert.deepEqual(await readTrackIdentity(sample),{title:'커튼콜',artist:'테스트 밴드'});
+});
