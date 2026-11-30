@@ -1,5 +1,6 @@
 // Audio is kept as its original Blob. Nothing is transcoded or uploaded.
 const DB_NAME = 'classroom-player-v1';
+export const pendingRepeatKey=DB_NAME+':pending-repeat:';
 let dbPromise;
 
 function storageError(error) {

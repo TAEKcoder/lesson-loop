@@ -128,14 +128,17 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
     const file = selectedAudio(), song = selectedTrack();
     readingTags = !!file && !!trackSelect.value;
     artist.disabled = readingTags;
-    title.value = title.defaultValue = file ? trackFileTitle(file.name) : song?.title || '';
-    artist.value = file ? '' : song?.artist || '';
+    const teacherName=selectedTeacher()?.name || '';
+    title.value = title.defaultValue = file ? trackFileTitle(file.name,teacherName) : song?.title || '';
+    artist.value = artist.defaultValue = file ? '' : song?.artist || '';
     updateSave();
     if (!readingTags) return;
     try {
-      const info = await readTrackIdentity(file, selectedTeacher()?.name || '');
+      const info = await readTrackIdentity(file,teacherName);
       if (closed || version !== metadataVersion) return;
-      artist.value = info.artist || '';
+      if (title.value===title.defaultValue) title.value=info.title;
+      title.defaultValue=info.title;
+      artist.value=artist.defaultValue=info.artist || '';
     } catch {
       // The filename remains editable even when the file's tags cannot be read.
     } finally {
@@ -229,6 +232,8 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
         weeks:isWarmup() ? [] : readManualWeeks(weeks.map(fields => ({start:fields.start.value,end:fields.end.value})), song?.weeks)};
       const titleChanged = row.title !== title.defaultValue.trim();
       if (file || titleChanged) row.titleEdited = titleChanged;
+      const artistChanged=row.artist!==artist.defaultValue.trim();
+      if (file || artistChanged) row.artistEdited=artistChanged;
       saving = true;
       close.disabled = panel.inert = true;
       updateSave();

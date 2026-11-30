@@ -1,11 +1,11 @@
+import { reconcileWeekMarkers, validWeekMarkers } from './week-markers.js';
 import { trackFileTitle, coverFileIdentity } from './track-identity.js';
 
 // A teacher prefix is a filing convention, not an artist. Remember it if a class is later renamed.
 export function rememberFileTeacher(song, teacherName) {
   if (!teacherName || song.fileTeacher || !song.fileName) return;
-  const label=teacherName.normalize('NFC').trim().toLowerCase();
-  const stem=trackFileTitle(song.fileName).normalize('NFC').toLowerCase();
-  if (label && stem.startsWith(label) && /^\s*[-_–—]/u.test(stem.slice(label.length))) song.fileTeacher=teacherName;
+  const raw=trackFileTitle(song.fileName);
+  if (raw!==trackFileTitle(song.fileName,teacherName)) song.fileTeacher=teacherName;
 }
 
 /** Update file-based display names from older libraries without changing original blobs. */
@@ -13,13 +13,19 @@ export function useFilenameTitles(library) {
   function update(song,owner) {
     if (!song?.fileName) return;
     rememberFileTeacher(song,owner);
-    if (song.titleEdited === true) return;
-    const title=trackFileTitle(song.fileName);
-    if (!title || song.title===title) return;
-    song.title=title;
-    // Repair the artist when converting an old tag-based title. Subsequent explicit edits survive.
-    const {artist}=coverFileIdentity(song.fileName,song.fileTeacher || owner);
-    if (artist) song.artist=artist;
+    const raw=trackFileTitle(song.fileName);
+    const teacher=song.fileTeacher || owner;
+    const title=trackFileTitle(song.fileName,teacher);
+    if (!title) return;
+    const oldTitle=song.title;
+    const wasRaw=oldTitle===raw;
+    if (song.titleEdited!==true) song.title=title;
+    const {artist}=coverFileIdentity(song.fileName,teacher);
+    if (!artist || song.artistEdited===true || song.artist===artist) return;
+    // 1.6.3 could save unmarked artist edits. Preserve nonempty custom names when upgrading its literal titles.
+    const priorGuess=coverFileIdentity(song.fileName).artist;
+    const migratingOldTags=oldTitle!==title && !wasRaw && !song.titleEdited;
+    if (!song.artist || migratingOldTags || (wasRaw && song.artist===priorGuess)) song.artist=artist;
   }
   for (const teacher of library.teachers || []) {
     for (const song of teacher.tracks || []) update(song,teacher.name);
@@ -43,7 +49,7 @@ export function normalizeLibrary(library) {
   library.settings.outputGainDb = [0, 1, 2, 3].includes(outputGain) ? outputGain : 0;
   // Speed changes are session controls: reopening or restoring always starts at original speed.
   library.settings.rate = 1;
-  // A previous class or backup must never enable the next lesson’s week loop.
+  // Older builds shared one global flag. Only a teacher’s own weekRepeat preference applies.
   library.settings.repeat = false;
   // Trims use original-source timestamps. In particular, never subtract the head trim from weeks.
   for (const track of allLibraryTracks(library)) {
@@ -61,15 +67,7 @@ export function normalizeLibrary(library) {
 
 /** A retained stop belongs to a playable position in this week of the original file. */
 export function reconcileWeekStops(song) {
-  for (const week of song.weeks || []) {
-    if (!week || !('stopAt' in week || week.stopEnabled)) continue;
-    const start=Math.max(week.start, song.trim?.start ?? 0);
-    const end=Math.min(week.end ?? Infinity, song.trim?.end ?? Infinity, song.duration || Infinity);
-    if (!Number.isFinite(week.stopAt) || week.stopAt-start < 0.1-1e-9 || week.stopAt>end+1e-9) {
-      delete week.stopAt;
-      delete week.stopEnabled;
-    }
-  }
+  reconcileWeekMarkers(song);
 }
 
 /** Shared warmup songs participate in the same original-blob backup as lesson songs. */
@@ -121,16 +119,12 @@ export function validateBackup(value) {
           !Number.isFinite(week.end) || week.end - week.start < 0.1 - 1e-9))) {
         throw new Error('백업의 주차 구간을 확인해 주세요.');
       }
-      const hasPoint = week.stopAt !== undefined && week.stopAt !== null;
-      if ((week.stopEnabled !== undefined && typeof week.stopEnabled !== 'boolean') ||
-          (week.stopEnabled && !hasPoint) || (hasPoint && (!Number.isFinite(week.stopAt) ||
-          week.stopAt - week.start < 0.1 - 1e-9 || (week.end !== null && week.stopAt > week.end + 1e-9)))) {
-        throw new Error('백업의 주차별 자동 정지 시간을 확인해 주세요.');
-      }
+      if (!validWeekMarkers(week)) throw new Error('백업의 주차별 자동 정지 시간을 확인해 주세요.');
     }
   };
   for (const teacher of value.library.teachers) {
     if (!isRecord(teacher) || typeof teacher.name !== 'string' || !optionalText(teacher.schedule) ||
+        (teacher.weekRepeat!==undefined && typeof teacher.weekRepeat!=='boolean') ||
         !Array.isArray(teacher.tracks) || teacher.tracks.length > 500) {
       throw new Error('백업의 수업 정보를 확인해 주세요.');
     }

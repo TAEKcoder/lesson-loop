@@ -46,9 +46,10 @@ export function effectivePlaybackRange(song, mode, selectedWeek, duration) {
 export function effectiveLessonStop(song, selectedWeek, duration) {
   const week=song?.weeks?.[selectedWeek];
   if (week?.stopEnabled!==true || !Number.isFinite(week.stopAt)) return null;
+  if (week.stopMarkers!==undefined && (!Array.isArray(week.stopMarkers) || !week.stopMarkers.includes(week.stopAt))) return null;
   const range=effectivePlaybackRange(song,'lesson',selectedWeek,duration);
-  if (!range.valid || week.stopAt-range.start<MIN_RANGE-1e-9 || week.stopAt>range.end) return null;
-  return week.stopAt;
+  if (!range.valid || week.stopAt-range.start<MIN_RANGE-1e-9 || week.stopAt>range.end+1e-9) return null;
+  return Math.min(week.stopAt,range.end);
 }
 
 /**

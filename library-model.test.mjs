@@ -110,7 +110,7 @@ test('weekly stop points survive backup/restore and flags are validated before s
  Object.assign(week,{start:3,end:7,stopEnabled:true,stopAt:5.25});
  assert.equal(validateBackup(value),value);
  const saved=normalizeLibrary(structuredClone(value.library)).teachers[0].tracks[0].weeks[0];
- assert.deepEqual(saved,week);
+ assert.deepEqual(saved,{...week,stopMarkers:[5.25]});
  week.stopEnabled=false;
  assert.equal(validateBackup(value),value);
  for (const bad of [{stopEnabled:true,stopAt:null},{stopAt:3},{stopAt:8},{stopAt:'4'},{stopEnabled:'false'}]) {
@@ -128,4 +128,40 @@ test('older connected songs and warmups display the original filename while deli
  assert.equal(song.title,'차분한 곡 - First Mix.V2');assert.equal(library.warmupTracks[0].title,'WARM UP');
  song.title='직접 입력';song.titleEdited=true;
  assert.equal(normalizeLibrary(library).teachers[0].tracks[0].title,'직접 입력');
+});
+
+test('1.6.3 teacher-prefixed literal stems migrate on reopen and survive subsequent teacher renames',()=>{
+ const library=legacy(),teacher=library.teachers[0],song=teacher.tracks[0];
+ teacher.name='다슬';song.fileName='다슬 달빛프로젝트 새벽노래.wav';song.title='다슬 달빛프로젝트 새벽노래';song.artist='';
+ normalizeLibrary(library);
+ assert.equal(song.title,'새벽노래');assert.equal(song.artist,'달빛프로젝트');assert.equal(song.fileTeacher,'다슬');
+ teacher.name='다슬 댄스';normalizeLibrary(library);
+ assert.equal(song.title,'새벽노래');assert.equal(song.artist,'달빛프로젝트');assert.equal(song.fileName,'다슬 달빛프로젝트 새벽노래.wav');
+});
+
+test('a migration preserves manual artist/title, including silent blank overrides and 1.6.3 artist-only edits',()=>{
+ const library=legacy(),teacher=library.teachers[0];teacher.name='바다';const filename='바다 새벽밴드 은빛길.mp3';
+ const songs=teacher.tracks=[
+  {...lesson(),title:'바다 새벽밴드 은빛길',artist:'직접 쓴 가수',fileName:filename},
+  {...lesson(),title:'바다 새벽밴드 은빛길',artist:'',artistEdited:true,fileName:filename},
+  {...lesson(),title:'연습용 이름',titleEdited:true,artist:'내 가수',artistEdited:true,fileName:filename},
+  {...lesson(),title:'바다 달빛 밴드 - 강',artist:'바다 달빛 밴드',fileName:'바다 달빛 밴드 - 강.mp3'}
+ ];
+ normalizeLibrary(library);normalizeLibrary(library);
+ assert.deepEqual(songs.map(s=>[s.title,s.artist]),[['은빛길','직접 쓴 가수'],['은빛길',''],['연습용 이름','내 가수'],['강','달빛 밴드']]);
+});
+
+test('teacher repeat choices and warmup repeat settings survive backup and reopening independently',()=>{
+ const library=legacy(), other={id:'other-teacher',name:'다른 수업',schedule:'',tracks:[]};
+ library.teachers[0].weekRepeat=true;
+ library.teachers.push(other);
+ library.settings.warmupListRepeat=true;library.settings.warmupAutoNext=true;
+ const restored=normalizeLibrary(validateBackup(backup(structuredClone(library))).library);
+ assert.equal(restored.teachers[0].weekRepeat,true);
+ assert.equal(restored.teachers[1].weekRepeat===true,false);
+ assert.equal(restored.settings.warmupListRepeat,true);
+ restored.teachers[0].weekRepeat=false;
+ assert.equal(normalizeLibrary(restored).teachers[0].weekRepeat,false);
+ other.weekRepeat='yes';
+ assert.throws(()=>validateBackup(backup(library)));
 });

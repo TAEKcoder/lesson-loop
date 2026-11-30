@@ -203,3 +203,27 @@ test('canceling a title-only search does not suppress a fresh request for that f
  await started;aborter.abort();assert.equal(await canceled,null);
  assert.ok(await find(title,''));assert.equal(attempts,2);
 });
+
+test('manual refresh fetches again after a missed or cached cover, retaining a working cover when the service fails',async t=>{
+  const find=await fresh(),title='Update this artwork',artist='Test Band';
+  let available=false, searches=0, images=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(String(url).startsWith(MB)){
+      searches++;
+      return available ? json(recording(title,artist,[release(first,group)])) : json();
+    }
+    images++;
+    assert.equal(options.cache,'reload');
+    return jpg();
+  });
+  assert.equal(await find(title,artist),null);
+  available=true;
+  assert.equal(await find(title,artist),null);
+  const cover=await find(title,artist,{refresh:true});
+  assert.equal(cover.type,'image/jpeg');
+  assert.equal(await find(title,artist),cover);
+  available=false;
+  assert.equal(await find(title,artist,{refresh:true}),null);
+  assert.equal(await find(title,artist),cover);
+  assert.equal(searches,3);assert.equal(images,1);
+});

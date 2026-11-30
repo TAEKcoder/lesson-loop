@@ -1,4 +1,4 @@
-import { trackFileTitle } from './track-identity.js';
+import { trackFileTitle, coverFileIdentity } from './track-identity.js';
 import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher } from './library-model.js';
 import { openDB } from './storage.js';
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
@@ -26,26 +26,38 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
     const teacher = row.warmup ? null : library.teachers.find(item => item.id === row.teacherId);
     if (!row.warmup && !teacher) throw new Error('저장할 선생님을 선택해 주세요.');
     const tracks = row.warmup ? library.warmupTracks : teacher.tracks;
-    let song;
-    if (row.createNew === true && !row.trackId) {
+    let song = row.trackId ? tracks.find(item => item.id === row.trackId) : null;
+    // A second tab may have filled the empty slot while these files were being inspected.
+    const occupied = row.fillIfEmpty === true && song?.hasAudio === true;
+    if (occupied || (row.createNew === true && !row.trackId)) {
       song = {id:crypto.randomUUID(), title, artist:'', trim:{start:0,end:null}};
       if (!row.warmup) song.weeks=Array.from({length:4},()=>({start:0,end:null}));
       tracks.push(song);
     } else {
-      song = tracks.find(item => item.id === row.trackId);
       if (!song) throw new Error('선택한 곡을 찾을 수 없습니다. 곡을 다시 선택해 주세요.');
     }
     if (touched.has(song.id)) throw new Error(`‘${title}’ 곡이 두 번 선택됐습니다. 같은 곡의 자료를 한 항목에 모아 주세요.`);
     touched.add(song.id);
-    const sourceTitle=trackFileTitle(row.file?.name || song.fileName);
+    const filename=row.file?.name || song.fileName;
+    const fileTeacher=row.file ? teacher?.name : song.fileTeacher || teacher?.name;
+    const sourceTitle=trackFileTitle(filename,fileTeacher);
     if (sourceTitle && (row.file || typeof row.titleEdited==='boolean' || title!==song.title.trim())) {
-      // Reconnecting an audio file defaults to its exact original spelling. Explicit edits remain editable.
+      // Reconnecting resets old overrides; form-only edits keep their independent provenance.
       const edited=row.titleEdited ?? (title!==sourceTitle.trim());
       if (edited && title!==sourceTitle.trim()) song.titleEdited=true;
       else delete song.titleEdited;
     }
     song.title=sourceTitle && !song.titleEdited ? sourceTitle : title;
-    if (typeof row.artist === 'string') song.artist=row.artist.trim();
+    if (typeof row.artist === 'string') {
+      const artist=row.artist.trim();
+      if (filename && (row.file || typeof row.artistEdited==='boolean' || artist!==(song.artist || ''))) {
+        const fileArtist=coverFileIdentity(filename,fileTeacher).artist;
+        const edited=row.artistEdited ?? (!row.file && artist!==song.artist);
+        if (edited && (artist!==fileArtist || !fileArtist)) song.artistEdited=true;
+        else delete song.artistEdited;
+      }
+      song.artist=artist;
+    }
     if (row.file) {
       const info=media.get(row.file);
       if (!info) throw new Error(`‘${row.file.name}’ 파일을 다시 선택해 주세요.`);

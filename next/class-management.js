@@ -10,7 +10,7 @@ function weekText(seconds) {
 }
 
 /** The three panels share one form. Tab and track switches preserve every unsaved draft. */
-export function openClassManager({classProfile, warmup, tracks, songId, initialTab, initSchedulePicker, save, openTool}) {
+export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, initSchedulePicker, save, openTool}) {
   const get=id=>document.getElementById(id);
   const dialog=get('class-manager'), body=get('manager-body');
   const creating=classProfile?.createNew===true;
@@ -21,7 +21,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   function draftFor(id) {
     if (!drafts.has(id)) {
       const song=tracks.find(item=>item.id===id);
-      drafts.set(id,{song,title:song?.title||'',artist:song?.artist||'',file:null,
+      drafts.set(id,{song,title:song?.title||'',artist:song?.artist||'',file:null,fileIdentity:null,
         fields:Array.from({length:4},(_,i)=>({start:weekText(song?.weeks?.[i]?.start),end:weekText(song?.weeks?.[i]?.end)}))});
     }
     return drafts.get(id);
@@ -122,7 +122,14 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
         }
         const row={teacherId:classProfile?.id,trackId:d.song?.id,createNew:!d.song,warmup,
           title:d.title,artist:d.artist,file:d.file,weeks};
-        if(d.file||d.title!==(d.song?.title||''))row.titleEdited=d.title!==trackFileTitle(d.file?.name||d.song?.fileName||'').trim();
+        if (d.file) {
+          row.titleEdited=d.title!==d.fileIdentity.title.trim();
+          row.artistEdited=d.artist!==d.fileIdentity.artist.trim();
+        } else {
+          const fileTitle=trackFileTitle(d.song?.fileName,d.song?.fileTeacher || nameField?.value);
+          if (d.title!==(d.song?.title||'')) row.titleEdited=d.title!==fileTitle.trim();
+          if (d.artist!==(d.song?.artist||'')) row.artistEdited=true;
+        }
         rows.push(row);
       }
       busyUI(true);
@@ -156,7 +163,11 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     const file=event.target.files[0];event.target.value='';
     if(!file||busy)return;
     const d=draftFor(key);readFields();busyUI(true);
-    try{const identity=await readTrackIdentity(file,nameField?.value||'');d.file=file;d.title=trackFileTitle(file.name);d.artist=identity.artist;showDraft();}
+    try{
+      const identity=await readTrackIdentity(file,nameField?.value||'');
+      d.file=file;d.fileIdentity=identity;d.title=identity.title;d.artist=identity.artist;
+      showDraft();
+    }
     catch(e){error.textContent=e.message||'파일 정보를 읽지 못했습니다.';}
     finally{busyUI(false);if(dialog.open)get('manage-connect').focus();}
   };
@@ -170,4 +181,8 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   dialog.oncancel=e=>{if(busy)e.preventDefault();};
   form.onsubmit=e=>{e.preventDefault();void saveAll();};
   showDraft();showPage(tab,true);
+  if (tab==='weeks' && Number.isInteger(focusWeek) && focusWeek>=0 && focusWeek<4) {
+    const start=get('week-start-'+focusWeek);
+    start.focus();start.select();
+  }
 }

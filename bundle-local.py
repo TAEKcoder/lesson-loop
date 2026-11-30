@@ -63,15 +63,19 @@ modules = [
     inline_module('native-output.js'),
     inline_module('audio-engine.js'),
     inline_module('storage.js'),
+    scoped_module('wave-trim.js', ['createWaveTrim']),
+    scoped_module('week-markers.js', ['getWeekStopMarkers','selectWeekStopMarker','removeWeekStopMarker','reconcileWeekMarkers','validWeekMarkers']),
     inline_module('library-model.js'),
     scoped_module('class-schedule.js', ['groupClassesByDay','schedulePickerValues']),
     scoped_module('track-identity.js', ['readTrackIdentity','readAlbumArt','trackFileTitle','coverFileIdentity','readEmbeddedLyrics']),
     scoped_module('track-lyrics.js', ['createLyricsDisplay']),
-    scoped_module('online-cover.js', ['findOnlineCover']),
+    scoped_module('online-cover.js', ['findOnlineCover','readCachedOnlineCover']),
+    scoped_module('art-palette.js', ['applyAlbumPalette','resetAlbumPalette']),
     scoped_module('album-cover-display.js', ['createAlbumCoverDisplay']),
     scoped_module('image-ocr.js', ['recognizeLessonImages']),
     scoped_module('material-import-store.js', ['commitMaterialImport']),
     scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks']),
+    scoped_module('class-home.js', ['createClassHome']),
     scoped_module('class-management.js', ['openClassManager']),
     'const { effectivePlaybackRange, effectiveLessonStop, nextWarmup } = (() => {\n' + inline_module('playback-plan.js') + '\nreturn { effectivePlaybackRange, effectiveLessonStop, nextWarmup }; })();',
     'const { analyzeSilence } = (() => {\n' + inline_module('silence-analysis.js') + '\nreturn { analyzeSilence }; })();',
@@ -98,7 +102,7 @@ ocr_pack = {name:base64.b64encode((ocr_dir / name).read_bytes()).decode('ascii')
 for name in ('LICENSE.txt','worker.min.js.LICENSE.txt','SOURCES.txt'):
     ocr_pack[name] = (ocr_dir / name).read_text()
 ocr_markup = '<script type="application/json" id="lesson-ocr-assets">' + json.dumps(ocr_pack).replace('</', '<\\/') + '</script>'
-for stylesheet in ('material-import.css', 'player-theme.css'):
+for stylesheet in ('material-import.css', 'player-theme.css', 'wave-trim.css', 'class-home.css'):
     html = html.replace(f'<link rel="stylesheet" href="{stylesheet}">', '<style>' + (source / stylesheet).read_text() + '</style>')
 icon = base64.b64encode((source / 'icon.svg').read_bytes()).decode('ascii')
 html, asset_count = re.subn(

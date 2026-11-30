@@ -5,38 +5,54 @@ const pictureLimit = 8 * 1024 * 1024;
 const pictureTagLimit = pictureLimit + 128 * 1024;
 const pictureCommentLimit = Math.ceil(pictureTagLimit / 3) * 4 + 64 * 1024;
 
-// Preserve the exact spelling selected in the file picker, including decomposed Korean.
-export function trackFileTitle(filename) {
+// Unprefixed files keep the spelling selected in the file picker, including decomposed Korean.
+function literalFileStem(filename) {
   const name=String(filename ?? '').split('/').at(-1);
   const stem=/^(?:[A-Za-z]:\\|\\\\)/u.test(name) ? name.split('\\').at(-1) : name;
   const dot=stem.lastIndexOf('.');
   return dot>0 && dot<stem.length-1 ? stem.slice(0,dot) : stem;
 }
 
-/** Artist/title hints for cover search are derived only from the connected filename. */
-export function coverFileIdentity(filename, teacherName='') {
-  let stem=trackFileTitle(filename).normalize('NFC').trim();
-  const teacher = String(teacherName || '').normalize('NFC').trim();
-  const prefix = stem.slice(0, teacher.length);
-  const remainder = stem.slice(teacher.length);
-  const teacherPrefix = teacher && prefix.toLowerCase() === teacher.toLowerCase() && /^\s*[-_–—]/u.test(remainder);
-  if (teacherPrefix) stem = remainder.replace(/^\s*[-_–—]\s*/u, '').trim();
-  const spaced = /\s+[-–—]\s+|\s*[–—]\s*/u.exec(stem);
-  let at = spaced ? spaced.index : -1;
-  if (!spaced) {
-    // For compact teacher-artist-title records the last component names the track.
-    // Without a teacher prefix, preserve hyphens in the track (Artist-Sun-Kiss).
-    at = teacherPrefix ? stem.lastIndexOf('-') : stem.indexOf('-');
+function parseFileName(filename,teacherName) {
+  const literal=literalFileStem(filename);
+  let stem=literal.normalize('NFC').trim();
+  const teacher=String(teacherName || '').normalize('NFC').trim();
+  let prefix='';
+  if (teacher && stem.slice(0,teacher.length).toLowerCase()===teacher.toLowerCase()) {
+    prefix=/^(?:\s*[-_–—]+\s*|\s+)/u.exec(stem.slice(teacher.length))?.[0] || '';
+    const rest=stem.slice(teacher.length+prefix.length).trim();
+    if (prefix && rest) stem=rest;
+    else prefix='';
   }
-  if (at > 0) {
-    const artist = stem.slice(0, at).trim();
-    const title = stem.slice(at + (spaced?.[0].length || 1)).trim();
-    if (/^\d+$/u.test(artist)) return {title:title || stem,artist:''};
-    // A trailing recording/take number alone is too ambiguous to identify an artist.
-    if (artist && title && (spaced || !/^\d+$/u.test(title)))
-      return {title, artist:teacherPrefix && !spaced ? artist.replace(/-/gu, ' ') : artist};
+  // A spaced separator, tab or double space preserves multi-word artists and titles.
+  // In a compact teacher-artist-title name the last dash precedes the title.
+  const separator=/\s+[-–—]\s+|\s*[–—]\s*/u.exec(stem) ||
+    (prefix ? /\s*_+\s*|\s{2,}|\t/u.exec(stem) : null);
+  // A whitespace teacher prefix establishes the single-space "teacher artist title" form.
+  // Once the artist ends at that space, any hyphens in the remaining song title are literal.
+  const space=prefix && !prefix.trim() ? stem.search(/\s/u) : -1;
+  const at=separator?separator.index:space>=0?space:prefix?stem.lastIndexOf('-'):stem.indexOf('-');
+  let title=stem,artist='';
+  if (at>0) {
+    const before=stem.slice(0,at).trim();
+    const after=stem.slice(at+(separator?.[0].length || 1)).trim();
+    if (/^\d+$/u.test(before)) title=after || stem;
+    else if (before && after && (separator || !/^\d+$/u.test(after))) {
+      title=after;
+      artist=prefix && !separator && stem[at]==='-' ? before.replace(/-/gu,' ') : before;
+    }
   }
-  return {title:stem, artist:''};
+  return {title,artist,displayTitle:prefix ? title : literal};
+}
+
+export function trackFileTitle(filename,teacherName='') {
+  return parseFileName(filename,teacherName).displayTitle;
+}
+
+/** Request artwork using the artist and song identified within the filename. */
+export function coverFileIdentity(filename,teacherName='') {
+  const {title,artist}=parseFileName(filename,teacherName);
+  return {title,artist};
 }
 
 function readerFor(file, picture=false) {
@@ -428,8 +444,8 @@ export async function readAlbumArt(file, filenameIdentity) {
 
 // A tagged artist is useful for a title-only filename, but a tag never renames the file.
 export async function readTrackIdentity(file, teacherName='') {
-  const title=trackFileTitle(file?.name) || '제목 없음';
-  const fromName=coverFileIdentity(file?.name,teacherName).artist;
+  const {displayTitle,artist:fromName}=parseFileName(file?.name,teacherName);
+  const title=displayTitle || '제목 없음';
   if (fromName || !file || file.size<4) return {title,artist:fromName};
   const tags={title};
   try {

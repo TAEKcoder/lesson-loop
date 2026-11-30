@@ -155,8 +155,8 @@ function rasterType(bytes) {
   return '';
 }
 
-async function lookup(key,title,artist,signal) {
-  const cached=await storedCover(key);
+async function lookup(key,title,artist,signal,refresh) {
+  const cached=refresh ? null : await storedCover(key);
   if (signal.aborted) return null;
   if (cached) {remember(key,cached);return cached;}
   if (globalThis.navigator?.onLine===false) return null;
@@ -187,7 +187,7 @@ async function lookup(key,title,artist,signal) {
     signal.addEventListener('abort',cancel,{once:true});
     const timeout=setTimeout(cancel,5000);
     try {
-      const image=await fetch(url,options(candidate.signal));
+      const image=await fetch(url,{...options(candidate.signal),cache:refresh?'reload':'default'});
       const bytes=await boundedBytes(image,imageLimit);
       const type=rasterType(bytes);
       if (type && !signal.aborted) {
@@ -201,26 +201,35 @@ async function lookup(key,title,artist,signal) {
   return null;
 }
 
+/** Thumbnails on the class home use local cache entries only. */
+export async function readCachedOnlineCover(title,artist) {
+  title=searchText(title);artist=searchText(artist);
+  if (!searchable(title,artist)) return null;
+  const key=JSON.stringify([title.toLowerCase(),artist.toLowerCase()]);
+  return recent.get(key)?.blob || await storedCover(key);
+}
+
 /** Fetch a small original-album cover in the background. Abort returns null. */
-export function findOnlineCover(title,artist,{signal}={}) {
+export function findOnlineCover(title,artist,{signal,refresh=false}={}) {
   title=searchText(title);artist=searchText(artist);
   if (!searchable(title,artist) || signal?.aborted) return Promise.resolve(null);
   const key=JSON.stringify([title.toLowerCase(),artist.toLowerCase()]);
   const hit=recent.get(key);
-  if (hit && hit.expires>Date.now()) return Promise.resolve(hit.blob);
-  let job=pending.get(key);
+  if (!refresh && hit && hit.expires>Date.now()) return Promise.resolve(hit.blob);
+  const jobKey=(refresh?'refresh:':'normal:')+key;
+  let job=pending.get(jobKey);
   if (!job) {
     const controller=new AbortController();
     job={controller,subscribers:0};
-    pending.set(key,job);
+    pending.set(jobKey,job);
     const timeout=setTimeout(()=>controller.abort(),16000);
     const canceled=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
-    job.result=Promise.race([lookup(key,title,artist,controller.signal).catch(()=>null),canceled]).then(blob=>{
-      if (!blob && !controller.signal.aborted && job.subscribers && globalThis.navigator?.onLine!==false) remember(key,null,120000);
+    job.result=Promise.race([lookup(key,title,artist,controller.signal,refresh).catch(()=>null),canceled]).then(blob=>{
+      if (!refresh && !blob && !controller.signal.aborted && job.subscribers && globalThis.navigator?.onLine!==false) remember(key,null,120000);
       return blob;
     }).finally(()=>{
       clearTimeout(timeout);
-      if (pending.get(key)===job) pending.delete(key);
+      if (pending.get(jobKey)===job) pending.delete(jobKey);
     });
   }
   job.subscribers++;
@@ -235,7 +244,7 @@ export function findOnlineCover(title,artist,{signal}={}) {
       finish(null);
       if (!job.subscribers) {
         job.controller.abort();
-        if (pending.get(key)===job) pending.delete(key);
+        if (pending.get(jobKey)===job) pending.delete(jobKey);
       }
     };
     signal?.addEventListener('abort',abort,{once:true});

@@ -147,7 +147,7 @@ test('manual week edits keep absolute stop cues that still fit and discard only 
  Object.assign(song.weeks[1],{stopAt:23,stopEnabled:false});
  const row={teacherId:'tue',trackId:'track',title:song.title,weeks:[{start:1,end:19},{start:25,end:42}]};
  const result=mergeMaterialRows(library,[row],new Map()).library.teachers[0].tracks[0].weeks;
- assert.deepEqual(result[0],{start:1,end:19,stopAt:12,stopEnabled:true});
+ assert.deepEqual(result[0],{start:1,end:19,stopAt:12,stopEnabled:true,stopMarkers:[12]});
  assert.deepEqual(result[1],{start:25,end:42});
 });
 
@@ -174,4 +174,35 @@ test('an explicit filename reconnect resets a display override, and later manual
  assert.equal(apply({teacherId:'tue',trackId:'track',title:'수업용 이름',weeks:[]}).title,'수업용 이름');
  assert.equal(apply(row).titleEdited,undefined);
  assert.equal(library.teachers[0].tracks[0].title,'Storm - SKY-2');
+});
+
+test('teacher-prefixed audio uses the clean title while artist and title overrides persist independently',()=>{
+ const library=existingLibrary(),teacher=library.teachers[0],file=new File(['audio'],teacher.name+' 음악밴드 강의 노래.mp3');
+ const media=new Map([[file,{duration:100,audioInfo:{}}]]),trackId=teacher.tracks[0].id;
+ const connect={teacherId:teacher.id,trackId,title:'강의 노래',artist:'음악밴드',titleEdited:false,artistEdited:false,file};
+ const apply=row=>mergeMaterialRows(library,[row],media).library.teachers[0].tracks[0];
+ const song=apply(connect);
+ assert.equal(song.fileName,file.name);assert.equal(song.title,'강의 노래');assert.equal(song.artist,'음악밴드');
+ apply({teacherId:teacher.id,trackId,title:'직접 이름',artist:'',titleEdited:true,artistEdited:true});
+ apply({teacherId:teacher.id,trackId,title:'직접 이름',weeks:[]});
+ assert.equal(song.title,'직접 이름');assert.equal(song.artist,'');assert.equal(song.artistEdited,true);
+ apply({teacherId:teacher.id,trackId,title:'강의 노래',artist:'음악밴드',titleEdited:false,artistEdited:false});
+ assert.equal(song.titleEdited,undefined);assert.equal(song.artistEdited,undefined);
+ apply({teacherId:teacher.id,trackId,title:'강의 노래',artist:'내 가수'});
+ apply({teacherId:teacher.id,trackId,title:'강의 노래',weeks:[]});
+ assert.equal(song.artist,'내 가수');assert.equal(song.artistEdited,true);
+ apply(connect);assert.equal(song.artist,'음악밴드');assert.equal(song.artistEdited,undefined);
+});
+
+test('an empty-slot drop appends when another tab has since connected that slot', () => {
+  const library=existingLibrary(),original=structuredClone(library.teachers[0].tracks[0]);
+  const file=new File(['new audio'],'Drop.webm',{type:'video/webm'});
+  const row={teacherId:'tue',trackId:'track',fillIfEmpty:true,title:'Drop',file};
+  const result=mergeMaterialRows(library,[row],new Map([[file,{duration:15,audioInfo:{}}]]),{keepSavedRanges:true});
+  const songs=result.library.teachers[0].tracks;
+  assert.equal(songs[0].fileName,original.fileName);
+  assert.deepEqual(songs[0].weeks,original.weeks);
+  assert.equal(songs[2].id,result.audio[0].id);
+  assert.notEqual(songs[2].id,'track');
+  assert.equal(songs[2].fileName,'Drop.webm');
 });

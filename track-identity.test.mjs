@@ -15,7 +15,7 @@ function syncNumber(value) {
 }
 const file = (name,...parts) => new File(parts,name);
 
-test('cover search uses only the source filename; player titles retain the complete literal stem', async () => {
+test('a matched teacher prefix yields a clean title for display and lookup; unprefixed display names keep their literal spelling', async () => {
   for (const [name,teacher,title,artist] of [
     ['하늘-달빛 밴드 - 별의 길.flac','하늘','별의 길','달빛 밴드'],
     ['해솔-CITY-COLLECTIVE-MOON.mp3','해솔','MOON','CITY COLLECTIVE'],
@@ -28,7 +28,11 @@ test('cover search uses only the source filename; player titles retain the compl
     ['리듬 수업.wav'.normalize('NFD'),'은솔','리듬 수업','']
   ]) {
     assert.deepEqual(coverFileIdentity(name,teacher),{title,artist},name);
-    assert.deepEqual(await readTrackIdentity(file(name),teacher),{title:name.slice(0,name.lastIndexOf('.')),artist},name);
+    const prefixed=teacher && name.normalize('NFC').startsWith(teacher+'-');
+    const displayTitle=prefixed?title:name.slice(0,name.lastIndexOf('.'));
+    assert.deepEqual(await readTrackIdentity(file(name),teacher),{title:displayTitle,artist},name);
+    assert.equal(trackFileTitle(name,teacher),displayTitle);
+
   }
 });
 
@@ -143,4 +147,21 @@ test('WebM segment title and Matroska text tags can name a local track',async()=
   const tags=element('1254c367',element('7373',artist));
   const sample=file('wrong.webm',element('1a45dfa3'),element('18538067',info,tags));
   assert.deepEqual(await readTrackIdentity(sample),{title:'wrong',artist:'테스트 밴드'});
+});
+
+test('space-separated teacher artist and title names work with Korean text, compound artists and hyphenated song titles',async()=>{
+ for (const [name,owner,title,artist] of [
+   ['바다 새벽프로젝트 붉은노을.mp3','바다','붉은노을','새벽프로젝트'],
+   ['바다 새벽밴드 달의 뒷면.wav','바다','달의 뒷면','새벽밴드'],
+   ['바다 Daybreak Sun-Kiss.mp3','바다','Sun-Kiss','Daybreak'],
+   ['바다 Bright Midnight  On My Mind.flac','바다','On My Mind','Bright Midnight'],
+   ['바다 Bright Midnight - On My Mind.flac','바다','On My Mind','Bright Midnight'],
+   ['바다_Bright Midnight_On My Mind.flac','바다','On My Mind','Bright Midnight'],
+   ['해솔 반 새벽길.mp3','해솔 반','새벽길',''],
+   ['바다빛 새벽프로젝트 붉은노을.mp3','바다','바다빛 새벽프로젝트 붉은노을',''],
+   ['바다 - 민트 밴드 - 별 헤는 밤.m4a','바다','별 헤는 밤','민트 밴드']
+ ]) {
+   assert.deepEqual(await readTrackIdentity(file(name),owner),{title,artist},name);
+   assert.deepEqual(coverFileIdentity(name,owner),{title,artist},name);
+ }
 });
