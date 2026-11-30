@@ -8,7 +8,7 @@ import { readTrackIdentity, readAlbumArt } from './track-identity.js';
 import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.6.5';
+import AudioEngine from './audio-engine.js?v=1.6.6';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playback-plan.js';

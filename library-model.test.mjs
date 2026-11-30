@@ -161,12 +161,14 @@ test('repairs 1.6.4 compact artist/title pairs on reopen while retaining media, 
   structuredClone(previous),
   {...structuredClone(previous),title:'안무 연습',titleEdited:true},
   {...structuredClone(previous),artist:'내가 입력한 가수',artistEdited:true},
-  {...structuredClone(previous),fileName:undefined,expectedFile:fileName}
+  {...structuredClone(previous),fileName:undefined,expectedFile:fileName},
+  {...structuredClone(previous),fileTeacher:teacher.name,artist:'보존할 가수'}
  ];
  assert.equal(repairFilenameTitles(library),true);
  assert.deepEqual(songs.map(s=>[s.title,s.artist]),[
   ['DO IT LIKE THIS','ALLDAY PROJECT'],['안무 연습','ALLDAY PROJECT'],
-  ['DO IT LIKE THIS','내가 입력한 가수'],['DO IT LIKE THIS','ALLDAY PROJECT']
+  ['DO IT LIKE THIS','내가 입력한 가수'],['DO IT LIKE THIS','ALLDAY PROJECT'],
+  ['DO IT LIKE THIS','보존할 가수']
  ]);
  assert.ok(songs.every(s=>s.id===previous.id && s.fileName===fileName && s.hasAudio));
  assert.deepEqual(songs[0].weeks,previous.weeks);

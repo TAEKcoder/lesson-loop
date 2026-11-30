@@ -1,0 +1,91 @@
+import { groupClassesByDay } from './class-schedule.js';
+import { getAudio } from './storage.js';
+import { readAlbumArt, artworkIdentity } from './track-identity.js';
+import { readCachedOnlineCover } from './online-cover.js';
+
+const escapeHomeText=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const homeIcon=name=>`<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+export function createClassHome(container,openTeacher){
+ const groups=container.querySelector('#class-home-groups');
+ let generation=0,signature='',pending=[],workers=0;
+ const sources=new Map(),visibleImages=new Map(),objectUrls=new Set();
+
+ function reset(){
+   generation++;signature='';observer?.disconnect();pending=[];sources.clear();visibleImages.clear();
+   for(const url of objectUrls)URL.revokeObjectURL(url);
+   objectUrls.clear();
+ }
+ async function loadCover(item){
+   // Only read tag slices for a visible track. This never creates an audio player or starts a network lookup.
+   const {song,teacherName}=item;
+   let original=null;
+   if(!song.fileName)original=await getAudio(song.id);
+   const identity=artworkIdentity(song,song.fileName||original?.name||'',teacherName);
+   if(identity.title){
+     const cached=await readCachedOnlineCover(identity.title,identity.artist).catch(()=>null);
+     if(cached)return {blob:cached,source:'cache'};
+   }
+   original??=await getAudio(song.id);
+   const embedded=original?await readAlbumArt(original,identity):null;
+   return embedded?{blob:embedded,source:'file'}:null;
+ }
+ function pump(){
+   while(workers<2 && pending.length){
+     const item=pending.shift(),stamp=generation;
+     workers++;
+     loadCover(item).then(result=>{
+       if(stamp!==generation||!result)return;
+       const url=URL.createObjectURL(result.blob);objectUrls.add(url);
+       for(const image of visibleImages.get(item.song.id)||[]){
+         image.onload=()=>{if(stamp===generation){image.hidden=false;image.parentElement.dataset.coverSource=result.source;}};
+         image.onerror=()=>{image.hidden=true;};
+         image.src=url;
+       }
+     }).catch(()=>{}).finally(()=>{workers--;pump();});
+   }
+ }
+ function queue(image){
+   const songId=image.dataset.homeArt,item=sources.get(songId);
+   if(!item || item.queued)return;
+   item.queued=true;pending.push(item);pump();
+ }
+ const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+   for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);queue(entry.target.querySelector('img'));}
+ },{rootMargin:'96px'}):null;
+
+ function render(teachers,revisions){
+   const next=JSON.stringify(teachers.map(t=>[t.id,t.name,t.schedule,t.tracks.filter(song=>song.hasAudio).map(song=>[song.id,song.title,song.artist,song.fileName,revisions.get(song.id)||0])]));
+   if(next===signature)return;
+   const focus=groups.contains(document.activeElement)?[document.activeElement.dataset.homeTeacher,document.activeElement.dataset.homeSong]:null;
+   reset();signature=next;
+   groups.innerHTML=groupClassesByDay(teachers).map(group=>`<section class="home-day"><h2>${escapeHomeText(group.label)}</h2><div class="home-classes">${group.teachers.map(teacher=>{
+     const owner=escapeHomeText(teacher.id),connected=teacher.tracks.filter(song=>song.hasAudio);
+     const songs=connected.map(song=>{
+       sources.set(song.id,{song,teacherName:teacher.name});
+       return `<button type="button" class="home-song" data-home-song="${escapeHomeText(song.id)}" data-song-owner="${owner}"><span class="home-sleeve">${homeIcon('music')}<img hidden alt="" decoding="async" data-home-art="${escapeHomeText(song.id)}"></span><span class="home-song-info"><strong>${escapeHomeText(song.title)}</strong>${song.artist?`<small>${escapeHomeText(song.artist)}</small>`:''}</span></button>`;
+     }).join('');
+     return `<article class="home-class" data-drop-teacher="${owner}"><button type="button" class="home-class-open" data-home-teacher="${owner}"><span><strong>${escapeHomeText(teacher.name)} 선생님</strong><small>${escapeHomeText(teacher.schedule||'일정 미정')}</small></span>${homeIcon('chevron')}</button><div class="home-class-songs">${songs||'<span class="home-unconnected">음원 연결 전</span>'}</div></article>`;
+   }).join('')}</div></section>`).join('');
+   const images=groups.querySelectorAll('[data-home-art]');
+   for(const image of images){
+     const id=image.dataset.homeArt;
+     if(!visibleImages.has(id))visibleImages.set(id,[]);
+     visibleImages.get(id).push(image);
+   }
+   for(const image of images){
+     const sleeve=image.parentElement;
+     if(observer)observer.observe(sleeve);else if(sleeve.getBoundingClientRect().top<innerHeight+100)queue(image);
+   }
+   if(focus){
+     const [teacher,song]=focus;
+     const selector=teacher?`[data-home-teacher="${CSS.escape(teacher)}"]`:song?`[data-home-song="${CSS.escape(song)}"]`:'';
+     if(selector)groups.querySelector(selector)?.focus({preventScroll:true});
+   }
+ }
+ groups.onclick=event=>{
+   const button=event.target.closest('button');
+   if(button)openTeacher(button.dataset.homeTeacher||button.dataset.songOwner,button.dataset.homeSong);
+ };
+ return {render,reset};
+}
