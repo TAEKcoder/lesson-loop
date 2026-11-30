@@ -66,7 +66,16 @@ async function transaction(storeName, mode, operation) {
   });
 }
 
-export const readLibrary = () => transaction('library', 'readonly', store => store.get('main'));
+export function readLibrary(repair) {
+  return transaction('library', repair ? 'readwrite' : 'readonly', store => {
+    const request=store.get('main');
+    if (repair) request.onsuccess=()=>{
+      const library=request.result;
+      if (library?.version===1 && Array.isArray(library.teachers) && repair(library)) store.put(library,'main');
+    };
+    return request;
+  });
+}
 export const saveLibrary = library => transaction('library', 'readwrite', store => store.put(library, 'main'));
 export const putAudio = (id, blob) => transaction('audio', 'readwrite', store => store.put(blob, id));
 export const getAudio = id => transaction('audio', 'readonly', store => store.get(id));

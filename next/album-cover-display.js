@@ -1,8 +1,9 @@
 import { applyAlbumPalette, resetAlbumPalette } from './art-palette.js';
-import { coverFileIdentity } from './track-identity.js';
+import { artworkIdentity } from './track-identity.js';
+import { getCoverCredit } from './online-cover.js';
 
 // Covers are optional. Keep network and image decoding outside the audio transport.
-export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onAppearanceChange) {
+export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onAppearanceChange, onReviewChange) {
   const image=container.querySelector('img');
   const button=container.querySelector('#refresh-cover');
   const card=container.closest('#player-card');
@@ -19,6 +20,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   function clear() {
     current?.controller.abort();
     current=null;
+    onReviewChange?.(null);
     container.classList.remove('has-cover');
     container.removeAttribute('data-cover-source');
     container.removeAttribute('title');
@@ -51,10 +53,14 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       if (previous) URL.revokeObjectURL(previous);
       container.removeAttribute('aria-hidden');
       container.dataset.coverSource=source;
-      container.title=source==='file' ? '음원에 포함된 앨범 커버' : '앨범 커버 · Cover Art Archive';
+      request.credit=source==='online' ? getCoverCredit(blob) : null;
+      request.source=source;
+      container.title=source==='file' ? '음원에 포함된 앨범 커버' : request.credit ?
+        request.credit.artist+' · '+request.credit.title : '온라인 앨범 커버';
       container.classList.add('has-cover');
       applyAlbumPalette(probe);
       repaint();
+      onReviewChange?.(request);
       return true;
     } catch { return false; }
     finally { if (url!==objectUrl) URL.revokeObjectURL(url); }
@@ -65,39 +71,56 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     const embedded=readEmbedded(request.blob,request.identity)
       .then(cover=>show(cover,'file',request));
     const {title,artist}=request.identity;
-    const online=title ? findOnline(title,artist,{signal}).then(cover=>show(cover,'online',request)) : null;
-    await Promise.allSettled([embedded,online]);
+    const online=title ? findOnline(title,artist,{signal}).then(cover=>show(cover,'online',request)) : false;
+    const [,result]=await Promise.allSettled([embedded,online]);
+    if (current===request) {
+      request.status=result.value?'found':navigator.onLine===false?'offline':'missing';
+      onReviewChange?.(request);
+    }
   }
 
   function update(song,blob,teacherName='') {
     if (!song || !blob) { if (current) clear(); return; }
     const filename=song.fileName || blob.name || '';
     teacherName=song.fileTeacher || teacherName;
-    if (current?.id===song.id && current.blob===blob && current.filename===filename && current.teacherName===teacherName) return;
+    const identity=artworkIdentity(song,filename,teacherName);
+    if (current?.id===song.id && current.blob===blob && current.filename===filename && current.teacherName===teacherName &&
+        current.identity.title===identity.title && current.identity.artist===identity.artist) return;
     clear();
-    const identity=coverFileIdentity(filename,teacherName);
-    current={id:song.id,blob,filename,teacherName,identity,title:identity.title || '음원',controller:new AbortController()};
+    current={id:song.id,blob,filename,teacherName,identity,title:identity.title || '음원',controller:new AbortController(),status:'searching',source:null,credit:null};
     button.disabled=false;
+    onReviewChange?.(current);
     void load(current);
   }
   async function refresh() {
     if (!current || button.disabled) return;
     current.controller.abort();
-    const request={...current,controller:new AbortController()};
+    const request={...current,status:'refreshing',controller:new AbortController()};
     current=request;
     button.disabled=true;
     button.setAttribute('aria-busy','true');
+    onReviewChange?.(request);
     try {
       if (!objectUrl) void readEmbedded(request.blob,request.identity).then(cover=>show(cover,'file',request)).catch(()=>{});
-      if (navigator.onLine===false) return '인터넷에 연결한 뒤 커버를 다시 검색해 주세요.';
+      if (navigator.onLine===false) {
+        request.status='offline';
+        return '인터넷에 연결한 뒤 커버를 다시 검색해 주세요.';
+      }
       const {title,artist}=request.identity;
       const cover=await findOnline(title,artist,{signal:request.controller.signal,refresh:true});
       const shown=await show(cover,'online',request);
-      if (current===request) return shown?'앨범 커버와 배경을 업데이트했습니다.':'일치하는 새 앨범 커버를 찾지 못했어요.';
+      if (current===request) {
+        request.status=shown?'found':'missing';
+        if (shown && request.credit && artist) return request.credit.artist+' · '+request.credit.title+' 확인. 앨범 커버를 업데이트했습니다.';
+        return shown?'앨범 커버를 업데이트했습니다.':'일치하는 커버를 찾지 못했어요. 곡 정보 확인에서 가수와 곡명을 확인해 주세요.';
+      }
     } catch {
-      if (current===request) return '앨범 커버를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+      if (current===request) {
+        request.status='missing';
+        return '앨범 커버를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+      }
     } finally {
-      if (current===request) {button.disabled=false;button.removeAttribute('aria-busy');}
+      if (current===request) {button.disabled=false;button.removeAttribute('aria-busy');onReviewChange?.(request);}
     }
   }
   return {update,clear,refresh};

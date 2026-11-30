@@ -8,16 +8,16 @@ import { readTrackIdentity, readAlbumArt } from './track-identity.js';
 import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.6.4';
+import AudioEngine from './audio-engine.js?v=1.6.5';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
-import { normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops } from './library-model.js';
+import { normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
-const albumCover=createAlbumCoverDisplay($('record-art'),readAlbumArt,findOnlineCover,drawWaveform);
+const albumCover=createAlbumCoverDisplay($('record-art'),readAlbumArt,findOnlineCover,drawWaveform,updateCoverReview);
 const lyrics=createLyricsDisplay({button:$('open-lyrics'),showModal,position:()=>engine.currentTime});
 let homeOpen=true,homeNeedsLoad=true,homeStop=Promise.resolve(),navigationId=0;
 const classHome=createClassHome($('class-home'),(owner,id)=>selectTeacher(owner,id).catch(fail));
@@ -327,6 +327,11 @@ async function loadCurrent(options={}){
  try{
   const entry=options.entry?.id===song.id?options.entry:null;
   const blob=entry?.blob||await getAudio(song.id);if(request!==switching)return;
+  if (!song.fileName && blob?.name) {
+    song.fileName=blob.name;
+    updateFilenameTitle(song,isWarmup()?'':teacher()?.name);
+    void persist();
+  }
   coverSource=blob ? {id:song.id,blob} : null;
   albumCover.update(song,blob,isWarmup()?'':teacher()?.name);
   if(!blob){song.hasAudio=false;engine.dispose();engine=new AudioEngine();wireEngine();applySettings();render();return;}
@@ -988,6 +993,10 @@ async function importBackup(file){
     await engine.pause();
     // Validate all embedded payloads before mutating the current library.
     const blobs=(value.audio||[]).map(a=>{const raw=atob(a.data.split(',')[1]);return {id:a.id,blob:new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))],{type:a.type||'audio/mpeg'})};});
+    const savedNames=new Map((value.audio||[]).filter(a=>a.name && a.name!=='audio').map(a=>[a.id,a.name]));
+    for(const song of allLibraryTracks(value.library)) {
+      if(!song.fileName && savedNames.has(song.id)) song.fileName=savedNames.get(song.id);
+    }
     const nextLibrary=prepareLibrary(value.library);
     nextLibrary.settings={rate:1,volume:Number.isFinite(Number(nextLibrary.settings?.volume))?Math.max(0,Math.min(1,Number(nextLibrary.settings?.volume))):.8,fade:[.3,.5,1,1.5,2,3,5].includes(nextLibrary.settings?.fade)?nextLibrary.settings.fade:1,repeat:false,warmupRepeat:nextLibrary.settings?.warmupRepeat===true,warmupAutoNext:nextLibrary.settings?.warmupAutoNext!==false,warmupListRepeat:nextLibrary.settings?.warmupListRepeat===true,outputGainDb:[0,1,2,3].includes(nextLibrary.settings?.outputGainDb)?nextLibrary.settings.outputGainDb:0};
     const nextTeacher=nextLibrary.teachers.find(t=>t.id===nextLibrary.selectedTeacher)||nextLibrary.teachers[0];
@@ -1036,7 +1045,33 @@ $('week-grid').onclick=e=>{
  const button=e.target.closest('[data-week]');
  if(button)selectWeek(Number(button.dataset.week)).catch(fail);
 };
-$('refresh-cover').onclick=async()=>{const message=await albumCover.refresh();if(message)toast(message);};
+function updateCoverReview(review){
+ const dialog=$('cover-review');
+ $('review-cover').disabled=!review;
+ if(!review){if(dialog.open)dialog.close();return;}
+ const {identity,credit,status,source,filename}=review;
+ $('cover-query-artist').textContent=identity.artist||'미등록';
+ $('cover-query-title').textContent=identity.title||'미등록';
+ $('cover-credit-artist').textContent=credit?.artist||'—';
+ $('cover-credit-title').textContent=credit?.title||'—';
+ $('credit-source').textContent=credit?.source||'음반 정보';
+ $('cover-review-filename').textContent=filename||'이름 없음';
+ $('cover-review-search').disabled=status==='refreshing';
+ let message;
+ if(status==='refreshing'||status==='searching')message='음반 목록에서 가수와 곡명을 확인하고 있어요.';
+ else if(status==='offline')message=credit?'기기에 저장한 음반 정보입니다.':'인터넷에 연결하면 음반 정보와 대조할 수 있어요.';
+ else if(status==='missing'&&credit)message='이전에 연결한 음반 정보입니다. 이번 검색에서 새 표지를 찾지 못했어요.';
+ else if(credit)message=identity.artist?'가수와 곡명이 모두 일치합니다.':'곡명과 일치하는 음반입니다. 가수를 입력하면 두 항목을 함께 확인할 수 있어요.';
+ else if(source==='file')message='음원에 포함된 표지입니다. 가수와 곡명을 확인할 온라인 음반 정보를 찾지 못했어요.';
+ else if(source==='online')message='기기에 저장한 표지입니다. 다시 검색하면 가수와 곡명을 확인할 수 있어요.';
+ else message='일치하는 표지를 찾지 못했어요. 검색에 사용한 가수와 곡명을 확인해 주세요.';
+ $('cover-review-status').textContent=message;
+}
+async function refreshCurrentCover(){const message=await albumCover.refresh();if(message)toast(message);}
+$('refresh-cover').onclick=$('cover-review-search').onclick=refreshCurrentCover;
+$('review-cover').onclick=()=>$('cover-review').showModal();
+$('cover-review-close').onclick=()=>$('cover-review').close();
+$('cover-review-edit').onclick=()=>{$('cover-review').close();manageClass({tab:'song',songId:track()?.id});};
 $('edit-week-stop').onclick=editWeekStop;
 $('add-stop-marker').onclick=captureMarker;
 $('stop-marker-layer').onclick=e=>{
@@ -1256,7 +1291,7 @@ window.addEventListener('drop',event=>{
 });
 window.addEventListener('beforeunload',()=>{classHome.reset();albumCover.clear();lyrics.clear();warmupQueue.cancel();warmupQueue.invalidate();trimAnalysisAbort?.abort();engine.dispose();});
 async function init(){
- try{const stored=await readLibrary();if(stored?.version===1&&stored.teachers?.length)library=stored;else await saveLibrary(library);}
+ try{const stored=await readLibrary(repairFilenameTitles);if(stored?.version===1&&stored.teachers?.length)library=stored;else await saveLibrary(library);}
  catch(error){persistenceOK=false;fail(error);}
  const priorWarmups=library.warmupTracks?.length||0;
  library=prepareLibrary(library);

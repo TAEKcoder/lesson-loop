@@ -1,7 +1,7 @@
 import { readEmbeddedLyrics, coverFileIdentity } from './track-identity.js';
 
 const cacheName='lesson-loop-lyrics-v1';
-const client='Lesson Loop 1.6.4 (https://github.com/TAEKcoder/lesson-loop)';
+const client='Lesson Loop 1.6.5 (https://github.com/TAEKcoder/lesson-loop)';
 const memory=new Map();
 let nextLookupAt=0, lookupQueue=Promise.resolve();
 const keyText=text=>String(text || '').normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
@@ -103,7 +103,7 @@ export async function resolveTrackLyrics(song,blob,teacherName,duration,signal) 
     const parsed=parseLyricText(local.text);
     return {status:'ready',source:'음원 파일',text:parsed.text,lines:local.lines.length?local.lines:parsed.lines};
   }
-  const identity=coverFileIdentity(song.fileName || blob.name,song.fileTeacher || teacherName);
+  const identity=coverFileIdentity(song.fileName || blob.name,song.fileTeacher || teacherName,song.fileTags);
   const artist=identity.artist || local.artist;
   if (!artist || !identity.title || !duration || [artist,identity.title].some(part=>part.length>220 || /[\\/\u0000-\u001f]/u.test(part)))
     return {status:'missing'};

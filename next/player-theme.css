@@ -427,6 +427,19 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #player-card .week-edit-shortcut { width:25px; height:25px; top:1px; right:1px; padding:5px; }
 }
 @media (prefers-reduced-motion:reduce) { #player-card #refresh-cover[aria-busy=true] svg { animation:none; } }
+
+#cover-review { width:min(520px,calc(100% - 24px)); max-height:90dvh; padding:0; overflow:auto; border:1px solid var(--hairline,#4b454d); border-radius:16px; color:var(--text,#f3edf0); background:var(--panel,#29272c); }
+#cover-review::backdrop { background:rgb(10 9 12 / 69%); }
+#cover-review .modal-header { padding:20px 22px 14px; }
+.cover-review-body { display:grid; gap:18px; padding:0 22px 22px; }
+.cover-review-body p { margin:0; font-size:14px; line-height:1.55; }
+.cover-review-body table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:14px; }
+.cover-review-body th,.cover-review-body td { padding:9px 7px; vertical-align:top; border-bottom:1px solid var(--hairline,#4b454d); overflow-wrap:anywhere; }
+.cover-review-body th:first-child { width:48px; padding-left:0; }
+.cover-review-body thead th { color:var(--muted,#c7bdc7); font-size:12px; }
+.cover-review-filename { color:var(--muted,#c7bdc7); overflow-wrap:anywhere; }
+.cover-review-filename span { display:block; }
+.cover-review-body .modal-actions { margin:0; }
 #class-manager .week-edit-row:focus-within { background:#aa758420; border-radius:7px; }
 
 @media (max-width:520px) {

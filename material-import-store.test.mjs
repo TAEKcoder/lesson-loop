@@ -21,6 +21,23 @@ function existingLibrary() {
 
 const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
 
+test('source-confirmed tag boundaries survive edits and reset on a different original file',()=>{
+  const library=existingLibrary(), song=library.teachers[0].tracks[1];
+  const file=new File(['original'],'수빈-NORTH-STUDIO-THE-FIRST-FLIGHT.mp3');
+  const fileTags={artist:'NORTH STUDIO',title:'THE FIRST FLIGHT'};
+  const row={teacherId:'tue',trackId:song.id,file,...fileTags,fileTags,titleEdited:false,artistEdited:false};
+  const info={duration:100,audioInfo:{}};
+  mergeMaterialRows(library,[row],new Map([[file,info]]));
+  assert.deepEqual(song.fileTags,fileTags);
+  assert.deepEqual([song.artist,song.title],[fileTags.artist,fileTags.title]);
+  mergeMaterialRows(library,[{teacherId:'tue',trackId:song.id,title:'연습용',titleEdited:true,artist:song.artist}],new Map());
+  assert.deepEqual(song.fileTags,fileTags);assert.equal(song.title,'연습용');
+  const replacement=new File(['replacement'],'수빈-ALLDAY-PROJECT-DO-IT-LIKE-THIS.mp3');
+  mergeMaterialRows(library,[{...row,file:replacement,artist:'ALLDAY PROJECT',title:'DO IT LIKE THIS'}],new Map([[replacement,info]]));
+  assert.equal(song.fileTags,undefined);assert.equal(song.titleEdited,undefined);
+  assert.deepEqual([song.artist,song.title],['ALLDAY PROJECT','DO IT LIKE THIS']);
+});
+
 test('changing one week by teacher and track ID leaves every other record and the original file intact', () => {
   const library=existingLibrary(), expected=structuredClone(library);
   expected.teachers[0].tracks[0].weeks[1]={start:15.25,end:null};

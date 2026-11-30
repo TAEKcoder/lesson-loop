@@ -5,7 +5,7 @@ const pictureLimit = 8 * 1024 * 1024;
 const pictureTagLimit = pictureLimit + 128 * 1024;
 const pictureCommentLimit = Math.ceil(pictureTagLimit / 3) * 4 + 64 * 1024;
 
-// Unprefixed files keep the spelling selected in the file picker, including decomposed Korean.
+// Preserve the exact file-picker spelling for a literal title, including decomposed Korean.
 function literalFileStem(filename) {
   const name=String(filename ?? '').split('/').at(-1);
   const stem=/^(?:[A-Za-z]:\\|\\\\)/u.test(name) ? name.split('\\').at(-1) : name;
@@ -13,7 +13,32 @@ function literalFileStem(filename) {
   return dot>0 && dot<stem.length-1 ? stem.slice(0,dot) : stem;
 }
 
-function parseFileName(filename,teacherName) {
+// Some class files encode every space with a dash. A known artist's full name
+// establishes the boundary even in an untagged file, independently of its song.
+function knownFileArtist(stem,allowFilingLabel) {
+  const artistAndSong=/^(allday[\s_-]*project|올데이[\s_-]*프로젝트)(\s*[-_–—]+\s*|\s+)(.+)$/iu;
+  const match=artistAndSong.exec(stem) || (allowFilingLabel &&
+    artistAndSong.exec(stem.replace(/^[^\s_-]+[-_]/u,'')));
+  if (!match) return null;
+  const [,artist,boundary,song]=match;
+  const wordSeparator=/[-_]/u.test(artist) && /^[-_]$/u.test(boundary);
+  return {artist:artist.replace(/[-_]+/gu,' '),title:(wordSeparator?song.replace(/[-_]+/gu,' '):song).trim()};
+}
+
+function compactTagSplit(stem,candidate) {
+  if (!candidate || typeof candidate.artist!=='string' || typeof candidate.title!=='string' ||
+      candidate.artist.length>300 || candidate.title.length>300) return null;
+  const key=value=>value.normalize('NFKC').toLowerCase().replace(/[\s_-]/gu,'');
+  const artist=key(candidate.artist),title=key(candidate.title),words=stem.split('-');
+  if (!artist || !title || key(stem)!==artist+title) return null;
+  for (let i=1;i<words.length;i++) {
+    const before=words.slice(0,i).join(' '),after=words.slice(i).join(' ');
+    if (key(before)===artist && key(after)===title) return {artist:before,title:after};
+  }
+  return null;
+}
+
+function parseFileName(filename,teacherName,candidate) {
   const literal=literalFileStem(filename);
   let stem=literal.normalize('NFC').trim();
   const teacher=String(teacherName || '').normalize('NFC').trim();
@@ -24,6 +49,11 @@ function parseFileName(filename,teacherName) {
     if (prefix && rest) stem=rest;
     else prefix='';
   }
+  const known=knownFileArtist(stem,!prefix);
+  if (known) return {...known,displayTitle:teacher?known.title:literal};
+  const ambiguous=Boolean(prefix && /^[^\s_-]+(?:-[^\s_-]+){2,}$/u.test(stem));
+  const matched=ambiguous && compactTagSplit(stem,candidate);
+  if (matched) return {...matched,displayTitle:matched.title,matched};
   // A spaced separator, tab or double space preserves multi-word artists and titles.
   // In a compact teacher-artist-title name the last dash precedes the title.
   const separator=/\s+[-–—]\s+|\s*[–—]\s*/u.exec(stem) ||
@@ -42,17 +72,31 @@ function parseFileName(filename,teacherName) {
       artist=prefix && !separator && stem[at]==='-' ? before.replace(/-/gu,' ') : before;
     }
   }
-  return {title,artist,displayTitle:prefix ? title : literal};
+  return {title,artist,displayTitle:prefix ? title : literal,ambiguous};
 }
 
-export function trackFileTitle(filename,teacherName='') {
-  return parseFileName(filename,teacherName).displayTitle;
+export function trackFileTitle(filename,teacherName='',fileTags) {
+  return parseFileName(filename,teacherName,fileTags).displayTitle;
 }
 
 /** Request artwork using the artist and song identified within the filename. */
-export function coverFileIdentity(filename,teacherName='') {
-  const {title,artist}=parseFileName(filename,teacherName);
+export function coverFileIdentity(filename,teacherName='',fileTags) {
+  const {title,artist}=parseFileName(filename,teacherName,fileTags);
   return {title,artist};
+}
+
+export function matchedFilenameTags(filename,teacherName,candidate) {
+  return parseFileName(filename,teacherName,candidate).matched || null;
+}
+
+/** The player and home screen must query the same recording after an edit. */
+export function artworkIdentity(song, filename, teacherName='') {
+  const identity=coverFileIdentity(filename, song?.fileTeacher || teacherName, song?.fileTags);
+  const title=song?.title?.trim() || '', artist=song?.artist?.trim() || '';
+  return {
+    title:song?.titleEdited===true ? title : identity.title || title,
+    artist:song?.artistEdited===true ? artist : identity.artist || artist
+  };
 }
 
 function readerFor(file, picture=false) {
@@ -442,19 +486,28 @@ export async function readAlbumArt(file, filenameIdentity) {
   return art.blob;
 }
 
-// A tagged artist is useful for a title-only filename, but a tag never renames the file.
+// Tags can supply a missing artist or confirm which filename words belong to the song.
 export async function readTrackIdentity(file, teacherName='') {
-  const {displayTitle,artist:fromName}=parseFileName(file?.name,teacherName);
+  const {displayTitle,artist:fromName,ambiguous}=parseFileName(file?.name,teacherName);
   const title=displayTitle || '제목 없음';
-  if (fromName || !file || file.size<4) return {title,artist:fromName};
-  const tags={title};
+  if ((fromName && !ambiguous) || !file || file.size<4) return {title,artist:fromName};
+  const tags=ambiguous?{}:{title};
   try {
     const read=readerFor(file);
     const head=await scanTags(read,file.size,tags);
-    if (!tags.artist && file.size>=128 && (/\.mp3$/iu.test(file.name) || identifier(head,0,3)==='ID3')) {
+    if ((!tags.artist || (ambiguous && !tags.title)) && file.size>=128 &&
+        (/\.mp3$/iu.test(file.name) || identifier(head,0,3)==='ID3')) {
       const v1=await read(file.size-128,128);
-      if (identifier(v1,0,3)==='TAG') tags.artist=textValue(legacyText(v1.subarray(33,63)));
+      if (identifier(v1,0,3)==='TAG') {
+        tags.artist ||= textValue(legacyText(v1.subarray(33,63)));
+        if (ambiguous) tags.title ||= textValue(legacyText(v1.subarray(3,33)));
+      }
     }
   } catch { /* Damaged optional tags must never block linking playable audio. */ }
-  return {title,artist:tags.artist || tags.albumArtist || ''};
+  if (ambiguous) {
+    const fileTags={title:tags.title,artist:tags.artist || tags.albumArtist};
+    const matched=matchedFilenameTags(file.name,teacherName,fileTags);
+    if (matched) return {...matched,fileTags};
+  }
+  return {title,artist:fromName || tags.artist || tags.albumArtist || ''};
 }

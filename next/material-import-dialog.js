@@ -88,6 +88,7 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
   const audio = [], images = [], seenImages = new Set();
   const lifetime = new AbortController(), events = {signal:lifetime.signal};
   let reading = false, saving = false, closed = false, metadataVersion = 0, readingTags = false;
+  let fileTags=null;
   modal.classList.add('material-import-modal');
 
   function isWarmup() { return owner.value === '@warmup'; }
@@ -125,6 +126,7 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
   }
   async function fillSongInfo() {
     const version = ++metadataVersion;
+    fileTags=null;
     const file = selectedAudio(), song = selectedTrack();
     readingTags = !!file && !!trackSelect.value;
     artist.disabled = readingTags;
@@ -136,6 +138,7 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
     try {
       const info = await readTrackIdentity(file,teacherName);
       if (closed || version !== metadataVersion) return;
+      fileTags=info.fileTags || null;
       if (title.value===title.defaultValue) title.value=info.title;
       title.defaultValue=info.title;
       artist.value=artist.defaultValue=info.artist || '';
@@ -231,6 +234,7 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
         warmup:isWarmup(), createNew:trackSelect.value === '@new', title:title.value.trim(), artist:artist.value.trim(), file,
         weeks:isWarmup() ? [] : readManualWeeks(weeks.map(fields => ({start:fields.start.value,end:fields.end.value})), song?.weeks)};
       const titleChanged = row.title !== title.defaultValue.trim();
+      if (file && fileTags) row.fileTags=fileTags;
       if (file || titleChanged) row.titleEdited = titleChanged;
       const artistChanged=row.artist!==artist.defaultValue.trim();
       if (file || artistChanged) row.artistEdited=artistChanged;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readTrackIdentity, trackFileTitle, coverFileIdentity } from './next/track-identity.js';
+import { readTrackIdentity, trackFileTitle, coverFileIdentity, matchedFilenameTags } from './next/track-identity.js';
 
 const ascii = (s) => Buffer.from(s,'latin1');
 const utf8 = (s) => Buffer.from(s,'utf8');
@@ -54,6 +54,44 @@ function id3(version,...frames) {
   const body=concat(...frames);
   return concat(ascii('ID3'),Buffer.from([version,0,0]),syncNumber(body.length),body);
 }
+test('a known compound artist keeps every word of the song in compact class filenames', async()=>{
+  const name='가온-ALLDAY-PROJECT-DO-IT-LIKE-THIS.mp3';
+  const expected={artist:'ALLDAY PROJECT',title:'DO IT LIKE THIS'};
+  for (const teacher of ['가온','다른 반']) {
+    assert.deepEqual(await readTrackIdentity(file(name),teacher),expected);
+    assert.equal(trackFileTitle(name,teacher),expected.title);
+    assert.deepEqual(coverFileIdentity(name,teacher),expected);
+    assert.deepEqual(coverFileIdentity(name,teacher,{artist:'ALLDAY PROJECT DO IT LIKE',title:'THIS'}),expected);
+  }
+  assert.deepEqual(coverFileIdentity(name),expected);
+  assert.equal(trackFileTitle(name),name.slice(0,-4));
+  for (const [stem,artist,title] of [
+    ['가온 올데이 프로젝트-두잇라잇디스','올데이 프로젝트','두잇라잇디스'],
+    ['가온 올데이프로젝트 두 잇 라이크 디스','올데이프로젝트','두 잇 라이크 디스'],
+    ['올데이 프로젝트-두잇라잇디스','올데이 프로젝트','두잇라잇디스'],
+    ['가온 - ALLDAY PROJECT - Side-B','ALLDAY PROJECT','Side-B'],
+    ['가온-ALLDAY-PROJECT-ONE-MORE-TIME','ALLDAY PROJECT','ONE MORE TIME']
+  ]) {
+    assert.deepEqual(await readTrackIdentity(file(stem+'.wav'),'가온'),{artist,title});
+    assert.deepEqual(coverFileIdentity(stem+'.wav','가온'),{artist,title});
+  }
+});
+
+test('ambiguous compact filenames accept a tag-informed boundary only when the full artist and song match',async()=>{
+  const name='가온-NIGHT-ORBIT-INTO-THE-SEA.mp3', owner='가온';
+  const makeTagged=(artist,title)=>file(name,id3(3,
+    frame('TIT2',concat(Buffer.from([3]),utf8(title))),
+    frame('TPE1',concat(Buffer.from([3]),utf8(artist)))));
+  const fileTags={artist:'Night Orbit',title:'Into the Sea'};
+  const pair={artist:'NIGHT ORBIT',title:'INTO THE SEA'};
+  assert.deepEqual(await readTrackIdentity(makeTagged(fileTags.artist,fileTags.title),owner),{...pair,fileTags});
+  assert.equal(trackFileTitle(name,owner,fileTags),pair.title);
+  assert.deepEqual(coverFileIdentity(name,owner,fileTags),pair);
+  assert.equal(matchedFilenameTags(name,owner,{artist:'Ni',title:'ght Orbit Into the Sea'}),null);
+  assert.equal(matchedFilenameTags(name,'다른 반',fileTags),null);
+  assert.deepEqual(await readTrackIdentity(makeTagged('Different band','Into the Sea'),owner),{artist:'NIGHT ORBIT INTO THE',title:'SEA'});
+  assert.deepEqual(await readTrackIdentity(makeTagged('Night Orbit','Into the Sea (remix)'),owner),{artist:'NIGHT ORBIT INTO THE',title:'SEA'});
+});
 test('ID3v2.2, v2.3, v2.4 supply the Korean artist only when the filename leaves it unclear', async () => {
   for (const version of [2,3,4]) {
     const artist=concat(Buffer.from([1,0xff,0xfe]),Buffer.from('별빛 밴드\0','utf16le'));

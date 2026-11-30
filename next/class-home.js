@@ -1,6 +1,6 @@
 import { groupClassesByDay } from './class-schedule.js';
 import { getAudio } from './storage.js';
-import { readAlbumArt, coverFileIdentity } from './track-identity.js';
+import { readAlbumArt, artworkIdentity } from './track-identity.js';
 import { readCachedOnlineCover } from './online-cover.js';
 
 const escapeHomeText=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -21,7 +21,7 @@ export function createClassHome(container,openTeacher){
    const {song,teacherName}=item;
    let original=null;
    if(!song.fileName)original=await getAudio(song.id);
-   const identity=coverFileIdentity(song.fileName||original?.name||'',song.fileTeacher||teacherName);
+   const identity=artworkIdentity(song,song.fileName||original?.name||'',teacherName);
    if(identity.title){
      const cached=await readCachedOnlineCover(identity.title,identity.artist).catch(()=>null);
      if(cached)return {blob:cached,source:'cache'};

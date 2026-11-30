@@ -227,3 +227,68 @@ test('manual refresh fetches again after a missed or cached cover, retaining a w
   assert.equal(await find(title,artist),cover);
   assert.equal(searches,3);assert.equal(images,1);
 });
+
+test('matches the complete artist and title to the original recording and carries its credit through the cache',async t=>{
+  const store=new Map(),requested=[];
+  globalValue(t,'caches',{open:async()=>({
+    put:(key,value)=>store.set(key,value),match:key=>store.get(key)?.clone(),
+    delete:key=>store.delete(key),keys:()=>[...store.keys()]
+  })});
+  const artist='ALLDAY PROJECT',title='DO IT LIKE THIS';
+  t.mock.method(globalThis,'fetch',async url=>{
+    requested.push(String(url));
+    if (!String(url).startsWith(MB)) return jpg();
+    return json(recording('THIS',artist,[release(other,group)]),
+      recording(title,'Someone Else',[release(collection,group)]),
+      recording(title,artist,[release(first,group)]));
+  });
+  const module=await import('./next/online-cover.js?credit=1');
+  const cover=await module.findOnlineCover('두잇라잇디스','올데이 프로젝트');
+  const credit={title,artist,source:'MusicBrainz'};
+  assert.deepEqual(module.getCoverCredit(cover),credit);
+  assert.equal(new URL(requested[0]).searchParams.get('query'),'recording:"DO IT LIKE THIS" AND artist:"ALLDAY PROJECT"');
+  assert.deepEqual(requested.slice(1),[CAA+'release/'+first+'/front-250']);
+  const offline=await import('./next/online-cover.js?credit=2');
+  globalValue(t,'navigator',{onLine:false});
+  for(const [track,name] of [[title,artist],['두 잇 라이크 디스','올데이프로젝트']]){
+    const cached=await offline.readCachedOnlineCover(track,name);
+    assert.deepEqual(offline.getCoverCredit(cached),credit);
+  }
+  assert.equal(await offline.findOnlineCover('THIS',artist),null);
+  assert.equal(await offline.findOnlineCover(title,'Another Artist'),null);
+  assert.equal(requested.length,2);
+});
+
+test('a legacy cached image has no verified credit until the catalog confirms both fields',async t=>{
+  const cache=new Map();
+  const key='https://lesson-loop.invalid/cover/'+encodeURIComponent(JSON.stringify(['garden','the quartet']));
+  cache.set(key,jpg());
+  globalValue(t,'caches',{open:async()=>({
+    put:(k,r)=>cache.set(k,r),match:k=>cache.get(k)?.clone(),delete:k=>cache.delete(k),keys:()=>[...cache.keys()]
+  })});
+  const api=await import('./next/online-cover.js?legacy=1');
+  globalValue(t,'navigator',{onLine:false});
+  const cached=await api.findOnlineCover('Garden','The Quartet');
+  assert.ok(cached);assert.equal(api.getCoverCredit(cached),null);
+  globalThis.navigator.onLine=true;
+  const calls=t.mock.method(globalThis,'fetch',url=>String(url).startsWith(MB)
+    ?json(recording('GARDEN','The Quartet',[release(first,group)])):jpg());
+  const updated=await api.findOnlineCover('Garden','The Quartet');
+  assert.deepEqual(api.getCoverCredit(updated),{title:'GARDEN',artist:'The Quartet',source:'MusicBrainz'});
+  assert.equal(calls.mock.callCount(),2);
+});
+
+test('a title-only match supplies the discovered catalog artist separately from an artist-specific search',async t=>{
+  const api=await import('./next/online-cover.js?title-only-credit=1'),title='All Quiet Tonight';
+  t.mock.method(globalThis,'fetch',url=>String(url).startsWith(MB)
+    ?Response.json({count:1,recordings:[withPerformer(title,'The Quartet')]}):jpg());
+  const cover=await api.findOnlineCover(title,'');
+  assert.deepEqual(api.getCoverCredit(cover),{title,artist:'The Quartet',source:'MusicBrainz'});
+  assert.equal(await api.findOnlineCover(title,'Another Artist'),null);
+});
+
+test('artists sharing the same name and track title do not select an arbitrary cover',async t=>{
+  const find=await fresh(),artist='Daylight',title='Stay';
+  const calls=t.mock.method(globalThis,'fetch',()=>json(withPerformer(title,artist),withPerformer(title,artist,anotherPerformer)));
+  assert.equal(await find(title,artist),null);assert.equal(calls.mock.callCount(),1);
+});

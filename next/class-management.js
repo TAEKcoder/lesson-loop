@@ -123,10 +123,11 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
         const row={teacherId:classProfile?.id,trackId:d.song?.id,createNew:!d.song,warmup,
           title:d.title,artist:d.artist,file:d.file,weeks};
         if (d.file) {
+          if (d.fileIdentity.fileTags) row.fileTags=d.fileIdentity.fileTags;
           row.titleEdited=d.title!==d.fileIdentity.title.trim();
           row.artistEdited=d.artist!==d.fileIdentity.artist.trim();
         } else {
-          const fileTitle=trackFileTitle(d.song?.fileName,d.song?.fileTeacher || nameField?.value);
+          const fileTitle=trackFileTitle(d.song?.fileName,d.song?.fileTeacher || nameField?.value,d.song?.fileTags);
           if (d.title!==(d.song?.title||'')) row.titleEdited=d.title!==fileTitle.trim();
           if (d.artist!==(d.song?.artist||'')) row.artistEdited=true;
         }

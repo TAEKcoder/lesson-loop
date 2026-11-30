@@ -1,4 +1,4 @@
-import { trackFileTitle, coverFileIdentity } from './track-identity.js';
+import { trackFileTitle, coverFileIdentity, matchedFilenameTags } from './track-identity.js';
 import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher } from './library-model.js';
 import { openDB } from './storage.js';
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
@@ -40,7 +40,8 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
     touched.add(song.id);
     const filename=row.file?.name || song.fileName;
     const fileTeacher=row.file ? teacher?.name : song.fileTeacher || teacher?.name;
-    const sourceTitle=trackFileTitle(filename,fileTeacher);
+    const fileTags=row.file ? matchedFilenameTags(filename,fileTeacher,row.fileTags) : song.fileTags;
+    const sourceTitle=trackFileTitle(filename,fileTeacher,fileTags);
     if (sourceTitle && (row.file || typeof row.titleEdited==='boolean' || title!==song.title.trim())) {
       // Reconnecting resets old overrides; form-only edits keep their independent provenance.
       const edited=row.titleEdited ?? (title!==sourceTitle.trim());
@@ -51,7 +52,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
     if (typeof row.artist === 'string') {
       const artist=row.artist.trim();
       if (filename && (row.file || typeof row.artistEdited==='boolean' || artist!==(song.artist || ''))) {
-        const fileArtist=coverFileIdentity(filename,fileTeacher).artist;
+        const fileArtist=coverFileIdentity(filename,fileTeacher,fileTags).artist;
         const edited=row.artistEdited ?? (!row.file && artist!==song.artist);
         if (edited && (artist!==fileArtist || !fileArtist)) song.artistEdited=true;
         else delete song.artistEdited;
@@ -62,6 +63,8 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
       const info=media.get(row.file);
       if (!info) throw new Error(`‘${row.file.name}’ 파일을 다시 선택해 주세요.`);
       song.fileName=row.file.name; song.expectedFile=row.file.name; song.hasAudio=true;
+      if (fileTags) song.fileTags=fileTags;
+      else delete song.fileTags;
       delete song.fileTeacher;
       rememberFileTeacher(song,teacher?.name);
       song.duration=info.duration; song.audioInfo=info.audioInfo;

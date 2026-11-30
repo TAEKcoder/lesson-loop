@@ -3,34 +3,73 @@ import { trackFileTitle, coverFileIdentity } from './track-identity.js';
 
 // A teacher prefix is a filing convention, not an artist. Remember it if a class is later renamed.
 export function rememberFileTeacher(song, teacherName) {
-  if (!teacherName || song.fileTeacher || !song.fileName) return;
+  if (!teacherName || song.fileTeacher || !song.fileName) return false;
   const raw=trackFileTitle(song.fileName);
-  if (raw!==trackFileTitle(song.fileName,teacherName)) song.fileTeacher=teacherName;
+  if (raw===trackFileTitle(song.fileName,teacherName,song.fileTags)) return false;
+  song.fileTeacher=teacherName;
+  return true;
 }
 
-/** Update file-based display names from older libraries without changing original blobs. */
-export function useFilenameTitles(library) {
-  function update(song,owner) {
-    if (!song?.fileName) return;
-    rememberFileTeacher(song,owner);
-    const raw=trackFileTitle(song.fileName);
-    const teacher=song.fileTeacher || owner;
-    const title=trackFileTitle(song.fileName,teacher);
-    if (!title) return;
-    const oldTitle=song.title;
-    const wasRaw=oldTitle===raw;
-    if (song.titleEdited!==true) song.title=title;
-    const {artist}=coverFileIdentity(song.fileName,teacher);
-    if (!artist || song.artistEdited===true || song.artist===artist) return;
-    // 1.6.3 could save unmarked artist edits. Preserve nonempty custom names when upgrading its literal titles.
-    const priorGuess=coverFileIdentity(song.fileName).artist;
-    const migratingOldTags=oldTitle!==title && !wasRaw && !song.titleEdited;
-    if (!song.artist || migratingOldTags || (wasRaw && song.artist===priorGuess)) song.artist=artist;
+// Earlier compact names used the last dash after the teacher, or the first dash without a teacher.
+function priorCompactArtist(raw,teacher) {
+  const stem=raw.normalize('NFC').trim(), owner=String(teacher||'').normalize('NFC').trim();
+  if (/\s[-–—]\s/u.test(stem)) return '';
+  if (owner && stem.slice(0,owner.length).toLowerCase()===owner.toLowerCase()) {
+    const suffix=stem.slice(owner.length);
+    const prefix=/^(?:\s*[-_–—]+\s*|\s+)/u.exec(suffix)?.[0];
+    if (prefix) {
+      const remaining=suffix.slice(prefix.length);
+      if (!prefix.trim() && /\s/u.test(remaining)) return remaining.split(/\s/u,1)[0];
+      const last=remaining.lastIndexOf('-');
+      return last>0 ? remaining.slice(0,last).replace(/-/gu,' ').trim() : '';
+    }
   }
+  const first=stem.indexOf('-');
+  return first>0 ? stem.slice(0,first).trim() : '';
+}
+
+export function updateFilenameTitle(song,owner) {
+  if (!song) return false;
+  let changed=false;
+  if (!song.fileName && song.hasAudio && song.expectedFile) {song.fileName=song.expectedFile;changed=true;}
+  if (!song.fileName) return changed;
+  const hadFileTeacher=!!song.fileTeacher;
+  if (rememberFileTeacher(song,owner)) changed=true;
+  const raw=trackFileTitle(song.fileName);
+  const teacher=song.fileTeacher || owner;
+  const title=trackFileTitle(song.fileName,teacher,song.fileTags);
+  const oldTitle=song.title;
+  if (title && title!==oldTitle && song.titleEdited!==true) {song.title=title;changed=true;}
+  const {artist}=coverFileIdentity(song.fileName,teacher,song.fileTags);
+  if (!artist || song.artistEdited===true || song.artist===artist) return changed;
+  // Explicit per-field edits from 1.6.4 and unmarked artist edits from 1.6.3 survive reparsing.
+  const wasRaw=oldTitle===raw;
+  const migratingOldTags=!hadFileTeacher && oldTitle!==title && !wasRaw && !song.titleEdited;
+  const priorGuess=coverFileIdentity(song.fileName).artist;
+  if (!song.artist || migratingOldTags || (wasRaw && song.artist===priorGuess) ||
+      String(song.artist).normalize('NFC')===priorCompactArtist(raw,teacher)) {
+    song.artist=artist;
+    return true;
+  }
+  if (hadFileTeacher || wasRaw || song.titleEdited===true) {
+    song.artistEdited=true;
+    return true;
+  }
+  return changed;
+}
+
+/** Return whether any filename-based fields changed, so startup writes only an actual repair. */
+export function repairFilenameTitles(library) {
+  let changed=false;
   for (const teacher of library.teachers || []) {
-    for (const song of teacher.tracks || []) update(song,teacher.name);
+    for (const song of teacher.tracks || []) if (updateFilenameTitle(song,teacher.name)) changed=true;
   }
-  for (const song of library.warmupTracks || []) update(song,'');
+  for (const song of library.warmupTracks || []) if (updateFilenameTitle(song,'')) changed=true;
+  return changed;
+}
+
+export function useFilenameTitles(library) {
+  repairFilenameTitles(library);
   return library;
 }
 

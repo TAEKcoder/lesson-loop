@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeLibrary, allLibraryTracks, validateBackup } from './next/library-model.js';
+import { normalizeLibrary, allLibraryTracks, validateBackup, repairFilenameTitles } from './next/library-model.js';
+import { artworkIdentity } from './next/track-identity.js';
 
 const lesson = () => ({id:'song',title:'수업곡',weeks:Array.from({length:4},(_,i)=>({start:i*10,end:(i+1)*10}))});
 const legacy = () => ({version:1,selectedTeacher:'teacher',selectedTrack:'song',selectedWeek:2,
@@ -149,6 +150,43 @@ test('a migration preserves manual artist/title, including silent blank override
  ];
  normalizeLibrary(library);normalizeLibrary(library);
  assert.deepEqual(songs.map(s=>[s.title,s.artist]),[['은빛길','직접 쓴 가수'],['은빛길',''],['연습용 이름','내 가수'],['강','달빛 밴드']]);
+});
+
+test('repairs 1.6.4 compact artist/title pairs on reopen while retaining media, week data, and independent edits',()=>{
+ const library=legacy(),teacher=library.teachers[0];
+ teacher.name='다슬';
+ const fileName='다슬-ALLDAY-PROJECT-DO-IT-LIKE-THIS.mp3'.normalize('NFD');
+ const previous={...lesson(),title:'THIS',artist:'ALLDAY PROJECT DO IT LIKE',fileName,hasAudio:true};
+ const songs=teacher.tracks=[
+  structuredClone(previous),
+  {...structuredClone(previous),title:'안무 연습',titleEdited:true},
+  {...structuredClone(previous),artist:'내가 입력한 가수',artistEdited:true},
+  {...structuredClone(previous),fileName:undefined,expectedFile:fileName}
+ ];
+ assert.equal(repairFilenameTitles(library),true);
+ assert.deepEqual(songs.map(s=>[s.title,s.artist]),[
+  ['DO IT LIKE THIS','ALLDAY PROJECT'],['안무 연습','ALLDAY PROJECT'],
+  ['DO IT LIKE THIS','내가 입력한 가수'],['DO IT LIKE THIS','ALLDAY PROJECT']
+ ]);
+ assert.ok(songs.every(s=>s.id===previous.id && s.fileName===fileName && s.hasAudio));
+ assert.deepEqual(songs[0].weeks,previous.weeks);
+ assert.equal(repairFilenameTitles(library),false);
+ assert.deepEqual(artworkIdentity(songs[1],fileName,teacher.name),{title:'안무 연습',artist:'ALLDAY PROJECT'});
+ assert.deepEqual(artworkIdentity(songs[2],fileName,teacher.name),{title:'DO IT LIKE THIS',artist:'내가 입력한 가수'});
+ assert.deepEqual(artworkIdentity({artist:'',artistEdited:true},fileName,teacher.name),{title:'DO IT LIKE THIS',artist:''});
+});
+
+test('only a filename-confirmed tag pair from the original source disambiguates further compact filenames',()=>{
+ const library=legacy(),teacher=library.teachers[0];teacher.name='하늘';
+ const fileName='하늘-NORTH-STUDIO-THE-FIRST-FLIGHT.mp3';
+ const tags={title:'THE FIRST FLIGHT',artist:'NORTH STUDIO'};
+ const song=teacher.tracks[0];Object.assign(song,{fileName,fileTags:tags,title:'FLIGHT',artist:'NORTH STUDIO THE FIRST'});
+ assert.equal(repairFilenameTitles(library),true);
+ assert.equal(song.title,tags.title);assert.equal(song.artist,tags.artist);
+ assert.deepEqual(artworkIdentity(song,fileName,teacher.name),tags);
+ assert.equal(repairFilenameTitles(library),false);
+ song.fileTags={title:'unrelated',artist:'someone'};
+ assert.notDeepEqual(artworkIdentity(song,fileName,teacher.name),song.fileTags);
 });
 
 test('teacher repeat choices and warmup repeat settings survive backup and reopening independently',()=>{
