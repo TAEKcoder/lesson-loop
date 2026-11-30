@@ -30,6 +30,8 @@ export function createPlayerModeMotion(card) {
   const main = card.querySelector('.player-main');
   const panels = ['.player-weeksrail', '#warmup-queue-controls', '#empty-upload-panel'].map(selector => card.querySelector(selector));
   const [rail, , empty] = panels;
+  const songLabels = card.querySelectorAll('#track-title, #track-artist');
+  const songDetails = card.querySelectorAll('#waveform, #record-art .vinyl, #week-grid, #range-summary, #warmup-next-label');
   const running = new Set();
   const departures = new Map();
 
@@ -76,20 +78,32 @@ export function createPlayerModeMotion(card) {
     };
   }
 
-  function moveShared(before, after) {
+  function moveShared(before, after, trackChange) {
     fields.forEach(({ node, align = .5, stretch, refresh }, index) => {
       const from = before.fields[index], to = after.fields[index];
       if (!from.width || !to.width || !from.height || !to.height) return;
       const x = from.left - to.left + (stretch ? 0 : align * (from.width - to.width));
       const y = from.top - to.top + (from.height - to.height) / 2;
       const scale = stretch ? from.width / to.width : 1;
-      if (Math.abs(x) + Math.abs(y) < .5 && Math.abs(1 - scale) < .001 && !refresh) return;
+      const revealGroup = refresh && !trackChange;
+      if (Math.abs(x) + Math.abs(y) < .5 && Math.abs(1 - scale) < .001 && !revealGroup) return;
       const start = { transform: `translate(${x}px,${y}px) scaleX(${scale})` };
       const end = { transform: 'none' };
       if (stretch) start.transformOrigin = end.transformOrigin = 'left center';
-      if (refresh) { start.opacity = .58; end.opacity = 1; }
+      if (revealGroup) { start.opacity = .58; end.opacity = 1; }
       animate(node, [start, end]);
     });
+  }
+
+  function revealTrack() {
+    // Animate only the incoming song. The clock, transport and seek target stay live.
+    for (const node of songLabels) {
+      animate(node, [{ opacity: .32, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 240);
+    }
+    for (const node of songDetails) {
+      // Opacity alone leaves the LP's rotation and the live waveform coordinates intact.
+      animate(node, [{ opacity: .42 }, { opacity: 1 }], 240);
+    }
   }
 
   function tucked(node, box, railAtSide) {
@@ -125,7 +139,7 @@ export function createPlayerModeMotion(card) {
       { opacity: 0, transform: tucked(node, box, before.railAtSide) }], 200, () => clearDeparture(node));
   }
 
-  function change(render) {
+  function change(render, trackChange = false) {
     if (card.hidden || reduce.matches || !card.animate) {
       cancel();
       return render();
@@ -136,7 +150,8 @@ export function createPlayerModeMotion(card) {
     if (card.hidden) return result;
     const after = capture();
     card.setAttribute('data-mode-moving', '');
-    moveShared(before, after);
+    moveShared(before, after, trackChange);
+    if (trackChange) revealTrack();
     panels.forEach((node, i) => movePanel(node, i, before, after));
     if (Math.abs(before.rect.height - after.rect.height) > 1) {
       animate(card, [{ height: before.rect.height + 'px' }, { height: after.rect.height + 'px' }]);
@@ -150,5 +165,5 @@ export function createPlayerModeMotion(card) {
   }
 
   reduce.addEventListener('change', () => { if (reduce.matches) cancel(); });
-  return { change, cancel };
+  return { change, changeTrack: render => change(render, true), cancel };
 }

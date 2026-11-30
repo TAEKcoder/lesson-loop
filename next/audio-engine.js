@@ -579,7 +579,7 @@ export class AudioEngine extends EventTarget {
     return true;
   }
 
-  /** A week with fadeTailLimit fades from end, within the remaining playable source. */
+  /** A week end or stop marker can start its fade at end and use the source up to fadeTailLimit. */
   setPlaybackRange(start, end, options = {}) {
     const from = Number(start), to = Number(end), fade = Number(options.fadeOutSeconds ?? this._fade);
     const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 - 1e-9 && (!this.duration || to <= this.duration + .01) && Number.isFinite(fade) && fade >= 0 && fade <= 10;

@@ -100,7 +100,7 @@ test('unavailable, transparent and unreadable covers clear only the previous art
   assert.equal(target.values.size,1);
 });
 
-test('mode changes carry colors, release old sleeves, and accept only the current artwork lookup', async t=>{
+test('track changes carry colors, release old sleeves, and accept only the current artwork lookup', async t=>{
   const root=pageTarget(), reviews=[], revoked=[], reveals=[], lookups=new Map();
   const pixels=new Map();
   let reduced=false;
@@ -152,13 +152,13 @@ test('mode changes carry colors, release old sleeves, and accept only the curren
   await settle();
   const firstTint=tint(), firstSleeve=sleeve.src;
   assert.ok(firstTint && firstSleeve);
-  display.beginModeChange(song('B'));
+  display.beginTrackChange(song('B'));
   display.update(song('B'),null);
   assert.equal(tint(),firstTint);
   assert.equal(sleeve.src,undefined);assert.equal(background.src,undefined);
   assert.deepEqual(revoked,[firstSleeve]);assert.equal(reviews.at(-1),undefined);
   display.update(song('B'),{});
-  display.beginModeChange(song('C'));
+  display.beginTrackChange(song('C'));
   assert.equal(lookups.get('B').signal.aborted,true);
   display.update(song('C'),{});
   lookups.get('B').resolve({color:[10,240,20,255]});
@@ -169,13 +169,13 @@ test('mode changes carry colors, release old sleeves, and accept only the curren
   assert.notEqual(tint(),firstTint);
   assert.equal(sleeve.alt,'C 앨범 커버');assert.equal(reveals.length,2);
   reduced=true;
-  display.beginModeChange(song('D'));
+  display.beginTrackChange(song('D'));
   assert.ok(reveals.every(x=>x.canceled));
   display.update(song('D'),{});
   lookups.get('D').resolve({color:[240,20,150,255]});
   await settle();
   assert.equal(sleeve.alt,'D 앨범 커버');assert.equal(reveals.length,2);
-  display.beginModeChange(song('E'));
+  display.beginTrackChange(song('E'));
   display.update(song('E'),{});
   assert.ok(tint());
   lookups.get('E').resolve(null);

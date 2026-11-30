@@ -120,20 +120,29 @@ test('source load/disposal cancels a pending trim completion and preprepared PCM
   s.engine.setPlaybackRange(2,10,{fadeOutSeconds:1});await s.engine.preparePosition(2);await s.engine.play();s.advance(7200);s.engine.dispose();s.advance(10000);assert.equal(events,0);
 });
 
-test('a per-week end cue fades at both classroom rates and remains parked at its week start',async()=>{
+test('capturing a live marker starts its post-cue fade on this pass and repeats it from the week start',async()=>{
  for(const rate of [1,.8]){
-  const s=setup(), start=3.2, end=6.4;
-  await s.ready(start,end,.4);s.engine.setRate(rate);
+  const s=setup(), start=3.2, trimEnd=12, fade=.4;
+  await s.ready(start,trimEnd,fade);
+  s.engine.setRate(rate);
   let reset, ends=0;
   s.engine.on('segmentend',()=>{ends++;reset=s.engine.stop(start);});
-  await s.engine.play();
-  s.advance(((end-start)/rate-.2)*1000);
-  assert.equal(s.engine.segmentEnding,true);assert.ok(s.audio.volume>0 && s.audio.volume<.8);
-  s.advance(205);
-  assert.equal(await reset,true);assert.equal(ends,1);
-  assert.equal(s.audio.paused,true);close(s.engine.currentTime,start);
-  s.advance(5000);assert.equal(ends,1);assert.equal(s.audio.plays,1);close(s.engine.currentTime,start);
-  assert.equal(s.engine.setPlaybackRange(7,7.1,{fadeOutSeconds:.3}),true,'a decimal 0.1-second cue must be representable');
+  await s.engine.play();s.advance(1837);
+  const marker=Math.floor(s.engine.currentTime*1000)/1000;
+  assert.ok(marker<trimEnd);close(s.audio.volume,.8);
+  assert.equal(s.engine.setPlaybackRange(start,marker,{fadeOutSeconds:fade,fadeTailLimit:trimEnd}),true);
+  assert.equal(s.engine.segmentEnding,true);close(s.audio.volume,.8);
+  const remaining=(marker+fade*rate-s.engine.currentTime)/rate;
+  s.advance(remaining*500);close(s.audio.volume,.4);assert.equal(ends,0);
+  s.advance(remaining*500+1);
+  assert.equal(await reset,true);assert.equal(ends,1);close(s.engine.currentTime,start);assert.ok(s.audio.paused);
+  await s.engine.play();s.advance((marker-start)/rate*1000-1);
+  assert.equal(s.engine.segmentEnding,false);close(s.audio.volume,.8);
+  s.advance(2);assert.equal(s.engine.segmentEnding,true);
+  s.advance(fade*1000);
+  assert.equal(await reset,true);assert.equal(ends,2);assert.ok(s.audio.paused);close(s.engine.currentTime,start);
+  s.advance(1000);assert.equal(s.audio.plays,2);assert.equal(ends,2);
+  assert.equal(s.engine.setPlaybackRange(7,7.1,{fadeOutSeconds:fade,fadeTailLimit:trimEnd}),true,'a decimal 0.1-second cue must be representable');
   s.engine.dispose();
  }
 });

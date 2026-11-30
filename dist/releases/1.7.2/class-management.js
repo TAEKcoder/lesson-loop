@@ -1,0 +1,190 @@
+import { trackFileTitle, readTrackIdentity } from './track-identity.js';
+import { readManualWeeks, enableWeekTimeShortcuts } from './material-import-dialog.js';
+import { formatTime } from './storage.js';
+
+function weekText(seconds) {
+  if (!Number.isFinite(seconds)) return '';
+  const ms=Math.round(seconds*1000);
+  const part=String(ms%1000).padStart(3,'0').replace(/0+$/,'');
+  return formatTime(Math.floor(ms/1000))+(part?'.'+part:'');
+}
+
+/** The three panels share one form. Tab and track switches preserve every unsaved draft. */
+export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, initSchedulePicker, save, openTool}) {
+  const get=id=>document.getElementById(id);
+  const dialog=get('class-manager'), body=get('manager-body');
+  const creating=classProfile?.createNew===true;
+  const pages=warmup?[['song','곡·음원']]:[['teacher','선생님·일정'],['song','곡·음원'],['weeks','주차 구간']];
+  let tab=pages.some(([key])=>key===initialTab)?initialTab:pages[0][0];
+  let key=tracks.some(song=>song.id===songId)?songId:(tracks[0]?.id||'@new');
+  const drafts=new Map();
+  function draftFor(id) {
+    if (!drafts.has(id)) {
+      const song=tracks.find(item=>item.id===id);
+      drafts.set(id,{song,title:song?.title||'',artist:song?.artist||'',file:null,fileIdentity:null,
+        fields:Array.from({length:4},(_,i)=>({start:weekText(song?.weeks?.[i]?.start),end:weekText(song?.weeks?.[i]?.end)}))});
+    }
+    return drafts.get(id);
+  }
+  const markup=(label,i)=>`<div class="week-edit-row"><label for="week-start-${i}">${label}</label><input type="text" id="week-start-${i}" aria-label="${label} 시작 시간" placeholder="0:00" autocomplete="off"><input type="text" id="week-end-${i}" aria-label="${label} 끝 시간" placeholder="곡 끝까지" autocomplete="off"></div>`;
+  body.innerHTML=`<form id="manage-form" novalidate>
+    <div class="manage-tabs" role="tablist" aria-label="편집 항목">${pages.map(([key,label])=>`<button type="button" role="tab" id="manage-${key}-tab" aria-controls="manage-${key}-panel">${label}</button>`).join('')}</div>
+    ${warmup?'':`<section id="manage-teacher-panel" role="tabpanel" aria-labelledby="manage-teacher-tab">
+      <label class="form-field"><span>선생님 이름</span><input type="text" id="manage-teacher-name" name="name" maxlength="30" autocomplete="off" placeholder="예: 은솔"></label>
+      <div id="schedule-picker"></div>
+      <div class="manage-tools"><button type="button" id="manage-new-teacher" class="text-button">${creating?'':'새 선생님 추가'}</button><button type="button" id="delete-class" class="danger-button">수업 삭제</button></div>
+    </section>`}
+    <label id="manage-target" class="form-field"><span>편집할 곡</span><select id="manage-track"></select></label>
+    <section id="manage-song-panel" role="tabpanel" aria-labelledby="manage-song-tab">
+      <div class="manage-file"><div><span>연결한 파일</span><strong id="manage-filename"></strong></div>
+        <button type="button" class="secondary-button" id="manage-connect">음원 선택</button>
+        <input hidden type="file" id="manage-audio-file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff,.webm"></div>
+      <label class="form-field"><span>곡명</span><input type="text" id="manage-title" name="title" maxlength="260" autocomplete="off"></label>
+      <label class="form-field"><span>가수</span><input type="text" id="manage-artist" name="artist" maxlength="150" autocomplete="off"></label>
+      <div class="manage-tools"><button class="secondary-button" id="manage-trim" type="button">앞뒤 자르기</button>
+        <button class="danger-button" id="delete-song" type="button">곡 삭제</button></div>
+    </section>
+    ${warmup?'':`<section id="manage-weeks-panel" role="tabpanel" aria-labelledby="manage-weeks-tab">
+      <div class="week-edit-header"><span>주차</span><span>시작</span><span>끝</span></div>
+      ${Array.from({length:4},(_,i)=>markup((i+1)+'주차',i)).join('')}
+      <p class="modal-note">103은 1분 3초, 3은 3초로 입력됩니다. 끝 시간을 비우면 곡 끝까지 재생합니다.</p>
+    </section>`}
+    <p id="manage-error" class="form-error" role="alert"></p>
+    <div class="manage-actions"><button type="button" class="text-button" id="import-materials">캡처·음원 자료 가져오기</button>
+      <button type="button" class="secondary-button" id="manage-cancel">취소</button><button type="submit" class="primary-button" id="manage-save">저장</button></div>
+    <div class="manage-leave" id="manage-leave" hidden><p>편집한 내용을 저장하고 이동할까요?</p><button type="button" class="secondary-button" id="manage-stay">계속 편집</button><button type="button" class="primary-button" id="manage-save-next">저장 후 이동</button></div>
+  </form>`;
+  get('manager-title').textContent=creating?'선생님 추가':warmup?'준비운동 관리':'수업 관리';
+  const form=get('manage-form'),select=get('manage-track'),title=get('manage-title'),artist=get('manage-artist');
+  if (!warmup) enableWeekTimeShortcuts(get('manage-weeks-panel'));
+  const error=get('manage-error'),nameField=get('manage-teacher-name');
+  if(nameField)nameField.value=classProfile.name;
+  const readSchedule=warmup?null:initSchedulePicker(classProfile.schedule||'');
+  if(!warmup){get('delete-class').hidden=creating;get('manage-new-teacher').hidden=creating;}
+  for(const song of tracks)select.add(new Option([song.title,song.artist].filter(Boolean).join(' · '),song.id));
+  select.add(new Option('새 곡 추가','@new'));
+  if(!dialog.open)dialog.showModal();
+  let busy=false, afterSave=null;
+  function readFields(){
+    const d=draftFor(key);
+    d.title=title.value.trim();d.artist=artist.value.trim();
+    if(!warmup)d.fields=d.fields.map((_,i)=>({start:get('week-start-'+i).value.trim(),end:get('week-end-'+i).value.trim()}));
+  }
+  function showDraft(){
+    const d=draftFor(key);
+    select.value=key;title.value=d.title;artist.value=d.artist;
+    get('manage-filename').textContent=d.file?.name||d.song?.fileName||'연결한 음원 없음';
+    get('manage-connect').textContent=d.file||d.song?.hasAudio?'음원 교체':'음원 연결';
+    get('manage-trim').disabled=!(d.song?.hasAudio||d.file);
+    get('delete-song').hidden=!d.song;
+    if(!warmup)d.fields.forEach((f,i)=>{get('week-start-'+i).value=f.start;get('week-end-'+i).value=f.end;});
+  }
+  function showPage(page,focus=false){
+    tab=page;
+    for(const [key] of pages){
+      const node=get('manage-'+key+'-tab');
+      node.setAttribute('aria-selected',String(key===tab));node.tabIndex=key===tab?0:-1;
+      get('manage-'+key+'-panel').hidden=key!==tab;
+    }
+    get('manage-target').hidden=tab==='teacher';
+    if(focus)get('manage-'+tab+'-tab').focus({preventScroll:true});
+  }
+  function changed(d){
+    return Boolean(d.file||d.title!==(d.song?.title||'')||d.artist!==(d.song?.artist||'')||
+      (!warmup&&d.fields.some((field,i)=>field.start!==weekText(d.song?.weeks?.[i]?.start)||field.end!==weekText(d.song?.weeks?.[i]?.end))));
+  }
+  function dirty(){
+    readFields();
+    if(!warmup&&(creating||nameField.value.trim()!==classProfile.name))return true;
+    try{if(!warmup&&readSchedule()!==(classProfile.schedule||''))return true;}catch{return true;}
+    return [...drafts.values()].some(changed);
+  }
+  function busyUI(value){
+    busy=value;form.inert=value;get('manager-close').disabled=value;
+  }
+  async function saveAll(action=null){
+    if(busy)return;
+    error.textContent='';readFields();
+    let profile,rows=[],saved;
+    try{
+      if(!warmup){
+        const name=nameField.value.trim();
+        if(!name){showPage('teacher');nameField.focus();throw new Error('선생님 이름을 입력해 주세요.');}
+        let schedule;try{schedule=readSchedule();}catch(e){showPage('teacher');throw e;}
+        if(creating||name!==classProfile.name||schedule!==(classProfile.schedule||''))profile={...classProfile,name,schedule};
+      }
+      for(const [id,d] of drafts){
+        if(!changed(d))continue;
+        if(!d.title){key=id;showDraft();showPage('song');title.focus();throw new Error('곡명을 입력해 주세요.');}
+        let weeks;
+        if(!warmup){
+          try{weeks=readManualWeeks(d.fields,d.song?.weeks);}
+          catch(e){key=id;showDraft();showPage('weeks');throw e;}
+        }
+        const row={teacherId:classProfile?.id,trackId:d.song?.id,createNew:!d.song,warmup,
+          title:d.title,artist:d.artist,file:d.file,weeks};
+        if (d.file) {
+          if (d.fileIdentity.fileTags) row.fileTags=d.fileIdentity.fileTags;
+          row.titleEdited=d.title!==d.fileIdentity.title.trim();
+          row.artistEdited=d.artist!==d.fileIdentity.artist.trim();
+        } else {
+          const fileTitle=trackFileTitle(d.song?.fileName,d.song?.fileTeacher || nameField?.value,d.song?.fileTags);
+          if (d.title!==(d.song?.title||'')) row.titleEdited=d.title!==fileTitle.trim();
+          if (d.artist!==(d.song?.artist||'')) row.artistEdited=true;
+        }
+        rows.push(row);
+      }
+      busyUI(true);
+      if(profile||rows.length)saved=await save(profile,rows);
+    }catch(e){error.textContent=e.message||'수업을 저장하지 못했습니다.';return;}
+    finally{busyUI(false);}
+    dialog.close();
+    const editId=key==='@new' ? saved?.createdId : key;
+    if(action)openTool(action,editId,tab,classProfile?.id);
+  }
+  function go(action){
+    if(busy)return;
+    if(dirty()){
+      afterSave=action;get('manage-leave').hidden=false;get('manage-save-next').focus();return;
+    }
+    dialog.close();openTool(action,key==='@new'?null:key,tab,classProfile?.id);
+  }
+  select.onchange=()=>{readFields();key=select.value;showDraft();error.textContent='';};
+  for (const [page] of pages) {
+    const button=get('manage-'+page+'-tab');
+    button.onclick=()=>showPage(page);
+    button.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      e.preventDefault();const idx=pages.findIndex(([key])=>key===tab);
+      const next=e.key==='Home'?0:e.key==='End'?pages.length-1:(idx+(e.key==='ArrowLeft'?-1:1)+pages.length)%pages.length;
+      showPage(pages[next][0],true);
+    };
+  }
+  get('manage-connect').onclick=()=>get('manage-audio-file').click();
+  get('manage-audio-file').onchange=async event=>{
+    const file=event.target.files[0];event.target.value='';
+    if(!file||busy)return;
+    const d=draftFor(key);readFields();busyUI(true);
+    try{
+      const identity=await readTrackIdentity(file,nameField?.value||'');
+      d.file=file;d.fileIdentity=identity;d.title=identity.title;d.artist=identity.artist;
+      showDraft();
+    }
+    catch(e){error.textContent=e.message||'파일 정보를 읽지 못했습니다.';}
+    finally{busyUI(false);if(dialog.open)get('manage-connect').focus();}
+  };
+  if(!warmup){get('delete-class').onclick=()=>go('delete-class');get('manage-new-teacher').onclick=()=>go('new-teacher');}
+  get('delete-song').onclick=()=>go('delete-song');
+  get('manage-trim').onclick=()=>go('trim');
+  get('import-materials').onclick=()=>go('import');
+  get('manage-stay').onclick=()=>{afterSave=null;get('manage-leave').hidden=true;get('manage-'+tab+'-tab').focus();};
+  get('manage-save-next').onclick=()=>saveAll(afterSave);
+  get('manager-close').onclick=get('manage-cancel').onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(busy)e.preventDefault();};
+  form.onsubmit=e=>{e.preventDefault();void saveAll();};
+  showDraft();showPage(tab,true);
+  if (tab==='weeks' && Number.isInteger(focusWeek) && focusWeek>=0 && focusWeek<4) {
+    const start=get('week-start-'+focusWeek);
+    start.focus();start.select();
+  }
+}

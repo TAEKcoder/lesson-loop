@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.1">
+<html lang="ko" data-release="1.7.2">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -45,7 +45,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.1</span></div>
+<button class="sidebar-link" id="apply-update"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.2</span></div>
 </div>
 </aside>
 <main>
@@ -76,7 +76,7 @@
 <div class="timeline-labels"><div class="clock-caption-slot">
   <div class="shortcut-feedback" id="shortcut-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
   <span class="clock-caption">현재 재생 시간</span>
-</div><div class="playback-clock" role="timer" aria-label="현재 재생 시간" aria-live="off"><span id="current-time">00:00</span><span class="time-total"><span aria-hidden="true">/</span><span id="duration">--:--</span></span></div><div class="week-range-tools"><span class="range-summary" id="range-summary">연습 구간 00:00 – 00:30</span><button type="button" id="add-stop-marker" class="week-stop-control add-stop-marker" aria-label="현재 위치에 정지 마커 추가" aria-keyshortcuts="M" title="현재 위치에 정지 마커 추가 (M)"><span class="marker-glyph" aria-hidden="true"></span>마커 추가 <kbd>M</kbd></button><button id="edit-week-stop" class="week-stop-control" type="button" aria-haspopup="dialog" aria-controls="modal"><span class="week-stop-symbol" aria-hidden="true"></span>자동 정지 <span id="week-stop-summary">꺼짐</span></button></div></div>
+</div><div class="playback-clock" role="timer" aria-label="현재 재생 시간" aria-live="off"><span id="current-time">00:00</span><span class="time-total"><span aria-hidden="true">/</span><span id="duration">--:--</span></span></div><div class="week-range-tools"><span class="range-summary" id="range-summary">연습 구간 00:00 – 00:30</span><button type="button" id="add-stop-marker" class="week-stop-control add-stop-marker" aria-label="현재 위치에 정지 마커 추가" aria-keyshortcuts="M" title="현재 위치에 마커 추가 (M) · 재생 중에는 이 지점부터 페이드아웃한 뒤 주차 시작점으로 돌아갑니다."><span class="marker-glyph" aria-hidden="true"></span>마커 추가 <kbd>M</kbd></button><button id="edit-week-stop" class="week-stop-control" type="button" aria-haspopup="dialog" aria-controls="modal"><span class="week-stop-symbol" aria-hidden="true"></span>자동 정지 <span id="week-stop-summary">꺼짐</span></button></div></div>
 <div class="transport"><div class="transport-side speed-control"><span class="control-label">재생 속도</span><div class="segmented" role="group" aria-label="재생 속도"><button data-rate="1" class="active" aria-pressed="true">1.0<span>×</span></button><button data-rate="0.8" aria-pressed="false">0.8<span>×</span></button></div><span class="micro-note">음정 유지</span></div><div class="transport-main" role="group" aria-label="곡 재생">
 <button type="button" class="track-skip" id="previous-track" title="이전 곡" aria-label="이전 곡" disabled><svg aria-hidden="true"><use href="#i-skip-prev"/></svg></button>
 <button type="button" class="play-button" id="play" aria-keyshortcuts="Space" aria-label="페이드 재생" disabled><svg aria-hidden="true"><use href="#i-play"/></svg><span>재생</span></button>
@@ -132,5 +132,5 @@
 <dialog id="class-manager" aria-labelledby="manager-title"><div class="modal-header"><h2 id="manager-title">수업 관리</h2><button type="button" class="icon-button" id="manager-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="manager-body"></div></dialog>
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.1"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.2"></script>
 </body></html>

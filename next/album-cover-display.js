@@ -17,7 +17,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   }
   let current=null;
   let objectUrl='';
-  let modeTarget=null;
+  let pendingTrackId=null;
   let reveals=[];
 
   function setCoverButton(manual) {
@@ -26,10 +26,10 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     button.title='앨범 '+label;
     button.setAttribute('aria-label',button.title);
   }
-  function clear(notify=true, nextModeId=null) {
+  function clear(notify=true, nextTrackId=null) {
     current?.controller.abort();
     current=null;
-    modeTarget=nextModeId;
+    pendingTrackId=nextTrackId;
     for (const animation of reveals) animation.cancel();
     reveals=[];
     if (notify) onReviewChange?.(null);
@@ -42,7 +42,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     image.removeAttribute('src');
     background.removeAttribute('src');
     card.classList.remove('has-album-backdrop');
-    if (!modeTarget) {
+    if (!pendingTrackId) {
       resetAlbumPalette();
       repaint();
     }
@@ -52,13 +52,13 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   }
 
   // Only anonymous colors carry over while the new song's own artwork is pending.
-  function beginModeChange(song) {
+  function beginTrackChange(song) {
     clear(true,song?.hasAudio ? song.id : null);
   }
 
   function finishLookup(request) {
-    if (current!==request || modeTarget!==request.id) return;
-    modeTarget=null;
+    if (current!==request || pendingTrackId!==request.id) return;
+    pendingTrackId=null;
     resetAlbumPalette();
     repaint();
   }
@@ -87,8 +87,8 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       container.classList.add('has-cover');
       applyAlbumPalette(probe);
       repaint();
-      if (modeTarget===request.id) {
-        modeTarget=null;
+      if (pendingTrackId===request.id) {
+        pendingTrackId=null;
         if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && image.animate) {
           reveals=[image,background].map(node=>node.animate(
             [{opacity:0},{opacity:1}],{duration:210,easing:'ease-out'}));
@@ -125,7 +125,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
 
   function update(song,blob,teacherName='') {
     if (!song || !blob) {
-      if (current || (modeTarget && (modeTarget!==song?.id || !song.hasAudio))) clear();
+      if (current || (pendingTrackId && (pendingTrackId!==song?.id || !song.hasAudio))) clear();
       return;
     }
     const filename=song.fileName || blob.name || '';
@@ -136,7 +136,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     if (sameSource && current.teacherName===teacherName && current.identity.title===identity.title &&
         current.identity.artist===identity.artist && current.manualCover?.stamp===manualCover?.stamp &&
         current.manualCover?.url===manualCover?.url && current.manualCover?.data===manualCover?.data) return;
-    clear(!sameSource,modeTarget===song.id ? song.id : null);
+    clear(!sameSource,pendingTrackId===song.id ? song.id : null);
     current={id:song.id,blob,filename,teacherName,identity,manualCover,title:identity.title || '음원',
       controller:new AbortController(),status:manualCover?'manual-loading':'searching',source:null,credit:null};
     setCoverButton(Boolean(manualCover));
@@ -176,9 +176,9 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     } finally {
       if (current===request) {
         button.disabled=false;button.removeAttribute('aria-busy');onReviewChange?.(request);
-        if (modeTarget===request.id) void Promise.resolve(embedded).then(()=>finishLookup(request));
+        if (pendingTrackId===request.id) void Promise.resolve(embedded).then(()=>finishLookup(request));
       }
     }
   }
-  return {update,clear,beginModeChange,refresh};
+  return {update,clear,beginTrackChange,refresh};
 }
