@@ -17,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.9';
+import AudioEngine from './audio-engine.js?v=1.7.10';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -28,6 +28,22 @@ import { WarmupQueue } from './warmup-controller.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
+const wallClock=$('current-clock');
+let wallClockTimer;
+function updateWallClock(){
+ clearTimeout(wallClockTimer);
+ if(document.hidden)return;
+ const now=new Date();
+ const time=now.toTimeString().slice(0,8);
+ wallClock.dateTime=time;
+ wallClock.textContent=time;
+ wallClockTimer=setTimeout(updateWallClock,1000-now.getMilliseconds());
+}
+document.addEventListener('visibilitychange',updateWallClock);
+window.addEventListener('pageshow',updateWallClock);
+window.addEventListener('pagehide',()=>clearTimeout(wallClockTimer));
+updateWallClock();
+
 bindSidebarLayout(document);
 bindInteractionMotion(document);
 const modeMotion=createPlayerModeMotion($('player-card'));
@@ -190,7 +206,7 @@ function renderView(){
  document.querySelector('.app-shell').classList.toggle('is-home',homeOpen);
  viewMotion.show(homeOpen);
  $('lesson-week-record').hidden=homeOpen||isWarmup();
- if(homeOpen)placeControl('aux-standby-toggle',$('home-actions'));
+ if(homeOpen)placeControl('speaker-status',$('home-actions'));
  if(homeOpen)$('go-home').setAttribute('aria-current','page');else $('go-home').removeAttribute('aria-current');
 }
 function showHome(){
@@ -377,7 +393,7 @@ function renderEmptyPlayer(){
  placeControl('open-playlist',empty&&(isWarmup()||pool.length>1)?actions:toolbar);
  placeControl('edit-teacher',empty?actions:toolbar);
  placeControl('back-to-class',empty?actions:toolbar);
- if(!homeOpen)placeControl('aux-standby-toggle',empty?actions:$('song-actions'));
+ if(!homeOpen)placeControl('speaker-status',empty?actions:$('song-actions'));
 }
 function renderQueueControls(){
  const navBlocked=sourceSwitching || restoring || isImporting || !!warmupQueue?.busy || engine.rateChanging ||
