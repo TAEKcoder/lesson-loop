@@ -2,11 +2,17 @@
 from pathlib import Path
 import base64
 import re
+import argparse
+import json
 
 root = Path(__file__).parent
+parser = argparse.ArgumentParser(description='Build a standalone Lesson Loop player.')
+parser.add_argument('--demo', action='store_true', help='Start with the fictional library and omit private media.')
+parser.add_argument('--output', type=Path, default=root / 'Lesson Loop.html')
+args = parser.parse_args()
 source = root / 'next' if (root / 'next/index.html').exists() else root / 'dist'
 html = (source / 'index.html').read_text()
-css = re.sub(r"@import url\([^;]+;", '', (source / 'styles.css').read_text(), count=1)
+css = re.sub(r"@import url\([^)]*\);?", '', (source / 'styles.css').read_text(), count=1)
 
 
 def inline_module(name):
@@ -46,6 +52,10 @@ window.addEventListener('pagehide', event => {
     if count != 1:
         raise ValueError('Expected exactly one output-stage AudioWorklet module URL')
 
+def scoped_module(filename, exports):
+    names = ', '.join(exports)
+    return f'const {{ {names} }} = (() => {{\n' + inline_module(filename) + f'\nreturn {{ {names} }}; }})();'
+
 modules = [
     worklet_bootstrap,
     inline_module('audio-source.js'),
@@ -54,6 +64,11 @@ modules = [
     inline_module('audio-engine.js'),
     inline_module('storage.js'),
     inline_module('library-model.js'),
+    scoped_module('class-schedule.js', ['groupClassesByDay','compareClassSchedules']),
+    scoped_module('classify-materials.js', ['parseLessonText','matchLessonAudio']),
+    scoped_module('image-ocr.js', ['recognizeLessonImages']),
+    scoped_module('material-import-store.js', ['commitMaterialImport']),
+    scoped_module('material-import-dialog.js', ['openMaterialImport']),
     'const { effectivePlaybackRange, nextWarmup } = (() => {\n' + inline_module('playback-plan.js') + '\nreturn { effectivePlaybackRange, nextWarmup }; })();',
     'const { analyzeSilence } = (() => {\n' + inline_module('silence-analysis.js') + '\nreturn { analyzeSilence }; })();',
     'const { WarmupQueue } = (() => {\n' + inline_module('warmup-controller.js') + '\nreturn { WarmupQueue }; })();',
@@ -67,9 +82,19 @@ restore_seed = '''else {
     }'''
 if app.count('else await saveLibrary(library);') != 1:
     raise ValueError('Expected exactly one initial library save for bundled audio restoration')
-modules.append(app.replace('else await saveLibrary(library);', restore_seed, 1))
+modules.append(app if args.demo else app.replace('else await saveLibrary(library);', restore_seed, 1))
 script = '\n'.join(modules).replace('</script', '<\\/script')
-backup = (root / '11월-수업-음원포함.lessonloop').read_text()
+backup_markup = ''
+if not args.demo:
+    backup = (root / '11월-수업-음원포함.lessonloop').read_text()
+    backup_markup = '<script type="application/json" id="bundled-backup">' + backup.replace('</', '<\\/') + '</script>'
+ocr_dir = root / 'dist/assets/ocr-v1'
+ocr_files = ('worker.min.js','tesseract-core-lstm.wasm.js','kor.traineddata.gz','eng.traineddata.gz')
+ocr_pack = {name:base64.b64encode((ocr_dir / name).read_bytes()).decode('ascii') for name in ocr_files}
+for name in ('LICENSE.txt','worker.min.js.LICENSE.txt','SOURCES.txt'):
+    ocr_pack[name] = (ocr_dir / name).read_text()
+ocr_markup = '<script type="application/json" id="lesson-ocr-assets">' + json.dumps(ocr_pack).replace('</', '<\\/') + '</script>'
+html = html.replace('<link rel="stylesheet" href="material-import.css">', '<style>' + (source/'material-import.css').read_text() + '</style>')
 icon = base64.b64encode((source / 'icon.svg').read_bytes()).decode('ascii')
 html, asset_count = re.subn(
     r'<link rel="icon" href="icon\.svg" type="image/svg\+xml"><link rel="stylesheet" href="styles\.css">',
@@ -80,13 +105,13 @@ if asset_count != 1:
     raise ValueError('Expected exactly one local icon and stylesheet pair')
 html, script_count = re.subn(
     r'<script type="module" src="app\.js(?:\?[^\"]*)?"></script>',
-    lambda _: '<script type="application/json" id="bundled-backup">' + backup.replace('</', '<\\/') + '</script><script type="module">' + script + '</script>',
+    lambda _: backup_markup + ocr_markup + '<script type="module">' + script + '</script>',
     html,
 )
 if script_count != 1:
     raise ValueError('Expected exactly one app module entry point')
 html = re.sub(r'<script[^>]+src=[\"\'](?:\./|/)?release-manager\.js[^>]*></script>', '', html)
 html = html.replace('</body>', '<script>const b=document.getElementById("apply-update");if(b)b.onclick=()=>{document.getElementById("update-status").textContent="로컬 파일은 새 파일을 열어 업데이트하세요.";};</script></body>')
-output = root / 'Lesson Loop.html'
+output = args.output
 output.write_text(html)
 print(f'{output} ({output.stat().st_size:,} bytes)')

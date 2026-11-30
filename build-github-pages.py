@@ -49,6 +49,17 @@ for release in sorted((SOURCE / 'releases').iterdir()):
             content = content.replace(original, "const DB_NAME = 'classroom-player-v1:' + new URL('../../', import.meta.url).pathname;")
         target.write_text(content)
 
+# OCR assets are shared by releases and loaded only when a screenshot is selected.
+ocr_files = ('worker.min.js', 'tesseract-core-lstm.wasm.js', 'kor.traineddata.gz', 'eng.traineddata.gz',
+             'LICENSE.txt', 'worker.min.js.LICENSE.txt', 'SOURCES.txt')
+for name in ocr_files:
+    asset = Path('assets/ocr-v1') / name
+    src = SOURCE / asset
+    if src.is_symlink() or not src.is_file():
+        raise ValueError(f'Missing or invalid OCR asset: {name}')
+    (OUTPUT / asset).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, OUTPUT / asset)
+
 shutil.copy2(ROOT / 'github-pages' / 'release-manager.js', OUTPUT / 'release-manager.js')
 shutil.copy2(SOURCE / 'update.html', OUTPUT / 'update.html')
 shutil.copy2(SOURCE / 'icon.svg', OUTPUT / 'icon.svg')

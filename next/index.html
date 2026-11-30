@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ko" data-release="1.5.0">
+<html lang="ko" data-release="1.6.0">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#121517">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
 <meta name="description" content="선생님과 주차를 고르면, 수업 준비 끝. 구간 반복, 음정 유지 느린 재생, 부드러운 페이드를 한곳에서.">
-<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="material-import.css">
 </head>
 <body>
 <svg class="svg-defs" aria-hidden="true"><defs>
@@ -39,18 +39,18 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.5.0</span></div>
+<button class="sidebar-link" id="apply-update"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.6.0</span></div>
 </div>
 </aside>
 <main>
-<header class="topbar"><span class="workspace-label">수업 플레이어</span><div class="topbar-right"><div class="heading-actions"><button class="secondary-button hidden" id="back-to-class">수업곡으로 돌아가기</button><button class="secondary-button" id="edit-teacher"><svg><use href="#i-settings"/></svg> 수업 관리</button></div><span id="save-state" class="save-state"><svg><use href="#i-check"/></svg> 자동 저장됨</span><button class="icon-button mobile-settings" aria-label="설정" id="mobile-settings"><svg><use href="#i-settings"/></svg></button></div></header>
+<header class="topbar"><span class="workspace-label">수업 플레이어</span><div class="topbar-right"><div class="heading-actions"><button type="button" class="secondary-button" id="import-materials"><svg aria-hidden="true"><use href="#i-upload"/></svg> 자료 가져오기</button><button class="secondary-button hidden" id="back-to-class">수업곡으로 돌아가기</button><button class="secondary-button" id="edit-teacher"><svg><use href="#i-settings"/></svg> 수업 관리</button></div><span id="save-state" class="save-state"><svg><use href="#i-check"/></svg> 자동 저장됨</span><button class="icon-button mobile-settings" aria-label="설정" id="mobile-settings"><svg><use href="#i-settings"/></svg></button></div></header>
 <div class="main-content">
-<div class="retained-context" aria-hidden="true"><span id="breadcrumb-teacher">쏠라 선생님</span><h1 id="class-heading">쏠라 선생님 수업</h1><p id="class-schedule">화요일 오후 7:00</p></div>
+<div class="retained-context" aria-hidden="true"><span id="breadcrumb-teacher">은솔 선생님</span><h1 id="class-heading">은솔 선생님 수업</h1><p id="class-schedule">화요일 오후 7:00</p></div>
 <section class="player-card" id="player-card" aria-label="음악 플레이어">
 <div class="player-layout">
 <div class="player-weeksrail" aria-label="주차별 연습 구간"><section class="weeks-section" id="weeks-section"><div class="section-heading"><div><h2>주차별 구간 <span>4 WEEKS</span></h2></div><button class="text-button" id="edit-weeks"><svg><use href="#i-settings"/></svg> 구간 편집</button></div><div class="week-grid" id="week-grid"></div></section></div>
 <div class="player-main">
-<div class="player-top"><div class="record-art" aria-hidden="true"><div class="vinyl"><span>ll.</span></div></div><div class="song-heading"><div class="mini-label" id="track-label">CLASS TRACK</div><h2 id="track-title">CRASH</h2><p id="track-artist">ALLDAY PROJECT</p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button><button type="button" id="edit-play-range" class="range-button" title="현재 곡의 시작과 끝 편집" aria-label="현재 곡 앞뒤 자르기"><svg aria-hidden="true"><use href="#i-trim"/></svg><span>앞뒤 자르기</span></button></div></div>
+<div class="player-top"><div class="record-art" aria-hidden="true"><div class="vinyl"><span>ll.</span></div></div><div class="song-heading"><div class="mini-label" id="track-label">CLASS TRACK</div><h2 id="track-title">Midnight Steps</h2><p id="track-artist">Loop Lab</p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button><button type="button" id="edit-play-range" class="range-button" title="현재 곡의 시작과 끝 편집" aria-label="현재 곡 앞뒤 자르기"><svg aria-hidden="true"><use href="#i-trim"/></svg><span>앞뒤 자르기</span></button></div></div>
 <div class="player-divider"></div>
 <div class="playback-meta"><span class="section-tag" id="active-week-tag">WEEK 01 <span>1주차 구간</span></span><span class="playback-state" id="playback-state">음원 연결 대기</span></div>
 <div class="waveform-wrap" id="waveform-wrap"><canvas id="waveform" aria-hidden="true"></canvas><div class="waveform-empty" id="waveform-empty"><svg><use href="#i-music"/></svg><span>수업 음원을 연결하면 파형이 표시돼요</span></div><input type="range" id="seek" min="0" max="100" step="0.01" value="0" aria-label="재생 위치" disabled><div class="loop-labels" aria-hidden="true"><span id="wave-start"></span><span id="wave-end"></span></div></div>
@@ -79,5 +79,5 @@
 <input type="file" id="backup-input" accept=".json,.lessonloop,application/json" hidden>
 <dialog id="modal"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.5.0"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.6.0"></script>
 </body></html>

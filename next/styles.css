@@ -471,3 +471,16 @@ button{touch-action:manipulation}
  .warmup-library .warmup-track-select .warmup-duration{text-align:left;min-width:0}
 }
 @media(max-width:900px){.warmup-row-actions{flex-wrap:wrap}.warmup-row-actions .warmup-reorder-button,.warmup-row-actions .warmup-edit-button{font-size:14px;white-space:nowrap}}
+
+/* The class calendar groups existing teacher controls without changing their IDs. */
+.sidebar .teacher-list{min-height:0;overflow:auto;align-content:start;row-gap:17px}
+.class-day{min-width:0}
+.class-day-label{display:flex;align-items:center;gap:9px;margin:0 6px 6px;color:#b4c3ad;font-size:12px;font-weight:600;letter-spacing:.03em}
+.class-day-label::after{content:"";flex:1;height:1px;background:#374037}
+.class-day-entries{display:grid;gap:5px}
+@media(max-width:800px){
+ .sidebar .teacher-list{display:flex;align-items:flex-start;gap:14px}
+ .class-day{flex:none}
+ .class-day-entries{display:flex}
+ .topbar .heading-actions{flex-wrap:wrap}
+}
