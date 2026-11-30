@@ -641,7 +641,7 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   color:var(--album-muted,var(--muted)); font-size:12px; line-height:1.2;
 }
 #current-clock {
-  color:var(--album-text,var(--text)); font-size:clamp(18px,1.6vw,23px); font-weight:650;
+  color:var(--album-text,var(--text)); font-size:clamp(30px,3vw,42px); font-weight:650;
   font-variant-numeric:tabular-nums; line-height:1.1;
 }
 #aux-standby-toggle {
