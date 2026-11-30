@@ -1,6 +1,10 @@
+import { coverFileIdentity } from './track-identity.js';
+
 // Covers are optional. Keep network and image decoding outside the audio transport.
 export function createAlbumCoverDisplay(container, readEmbedded, findOnline) {
   const image=container.querySelector('img');
+  const card=container.closest('#player-card');
+  const background=card.querySelector('.player-art-background img');
   let current=null;
   let objectUrl='';
 
@@ -12,6 +16,8 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline) {
     container.removeAttribute('title');
     container.setAttribute('aria-hidden','true');
     image.removeAttribute('src');
+    background.removeAttribute('src');
+    card.classList.remove('has-album-backdrop');
     image.alt='';
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl='';
@@ -24,10 +30,14 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline) {
       const probe=new Image();
       probe.src=url;
       await probe.decode();
-      if (current !== request) return false;
+      if (current !== request || (source==='file' && container.dataset.coverSource==='online')) return false;
+      const previous=objectUrl;
       objectUrl=url;
       image.alt=request.title+' 앨범 커버';
       image.src=url;
+      background.src=url;
+      card.classList.add('has-album-backdrop');
+      if (previous) URL.revokeObjectURL(previous);
       container.removeAttribute('aria-hidden');
       container.dataset.coverSource=source;
       container.title=source==='file' ? '음원에 포함된 앨범 커버' : '앨범 커버 · Cover Art Archive';
@@ -38,20 +48,22 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline) {
   }
 
   async function load(request) {
-    try {
-      if (await show(await readEmbedded(request.blob),'file',request)) return;
-      if (current !== request || !request.title || !request.artist) return;
-      const cover=await findOnline(request.title,request.artist,{signal:request.controller.signal});
-      await show(cover,'online',request);
-    } catch { /* A missing cover leaves the default record visible. */ }
+    const signal=request.controller.signal;
+    const embedded=readEmbedded(request.blob,request.identity)
+      .then(cover=>show(cover,'file',request));
+    const {title,artist}=request.identity;
+    const online=title ? findOnline(title,artist,{signal}).then(cover=>show(cover,'online',request)) : null;
+    await Promise.allSettled([embedded,online]);
   }
 
-  function update(song,blob) {
+  function update(song,blob,teacherName='') {
     if (!song || !blob) { if (current) clear(); return; }
-    const title=(song.title || '').trim(),artist=(song.artist || '').trim();
-    if (current?.id===song.id && current.blob===blob && current.title===title && current.artist===artist) return;
+    const filename=song.fileName || blob.name || '';
+    teacherName=song.fileTeacher || teacherName;
+    if (current?.id===song.id && current.blob===blob && current.filename===filename && current.teacherName===teacherName) return;
     clear();
-    current={id:song.id,blob,title,artist,controller:new AbortController()};
+    const identity=coverFileIdentity(filename,teacherName);
+    current={id:song.id,blob,filename,teacherName,identity,title:identity.title || '음원',controller:new AbortController()};
     void load(current);
   }
   return {update,clear};

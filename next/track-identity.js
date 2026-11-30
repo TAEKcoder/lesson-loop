@@ -5,9 +5,17 @@ const pictureLimit = 8 * 1024 * 1024;
 const pictureTagLimit = pictureLimit + 128 * 1024;
 const pictureCommentLimit = Math.ceil(pictureTagLimit / 3) * 4 + 64 * 1024;
 
-function fromFilename(name, teacherName) {
-  let stem = String(name || '').normalize('NFC').split(/[\\/]/u).at(-1)
-    .replace(/\.[a-z\d]{1,5}$/iu, '').trim();
+// Preserve the exact spelling selected in the file picker, including decomposed Korean.
+export function trackFileTitle(filename) {
+  const name=String(filename ?? '').split('/').at(-1);
+  const stem=/^(?:[A-Za-z]:\\|\\\\)/u.test(name) ? name.split('\\').at(-1) : name;
+  const dot=stem.lastIndexOf('.');
+  return dot>0 && dot<stem.length-1 ? stem.slice(0,dot) : stem;
+}
+
+/** Artist/title hints for cover search are derived only from the connected filename. */
+export function coverFileIdentity(filename, teacherName='') {
+  let stem=trackFileTitle(filename).normalize('NFC').trim();
   const teacher = String(teacherName || '').normalize('NFC').trim();
   const prefix = stem.slice(0, teacher.length);
   const remainder = stem.slice(teacher.length);
@@ -23,9 +31,12 @@ function fromFilename(name, teacherName) {
   if (at > 0) {
     const artist = stem.slice(0, at).trim();
     const title = stem.slice(at + (spaced?.[0].length || 1)).trim();
-    if (artist && title) return {title, artist:teacherPrefix && !spaced ? artist.replace(/-/gu, ' ') : artist};
+    if (/^\d+$/u.test(artist)) return {title:title || stem,artist:''};
+    // A trailing recording/take number alone is too ambiguous to identify an artist.
+    if (artist && title && (spaced || !/^\d+$/u.test(title)))
+      return {title, artist:teacherPrefix && !spaced ? artist.replace(/-/gu, ' ') : artist};
   }
-  return {title:stem || String(name || '').trim() || '제목 없음', artist:''};
+  return {title:stem, artist:''};
 }
 
 function readerFor(file, picture=false) {
@@ -62,15 +73,48 @@ function legacyText(bytes) {
   return decode(bytes,'windows-1252');
 }
 
-function id3Text(bytes) {
-  const body=bytes.subarray(1);
-  switch (bytes[0]) {
+function decodeId3(encoding, body, bigEndian=false) {
+  switch (encoding) {
     case 0: return legacyText(body);
-    case 1: return decode(body,body[0]===0xfe && body[1]===0xff?'utf-16be':'utf-16le');
+    case 1: return decode(body,(body[0]===0xfe && body[1]===0xff) || (bigEndian && !(body[0]===0xff && body[1]===0xfe))?'utf-16be':'utf-16le');
     case 2: return decode(body,'utf-16be');
     case 3: return decode(body);
     default: return '';
   }
+}
+
+function id3Text(bytes) {
+  return decodeId3(bytes[0],bytes.subarray(1));
+}
+
+function lyricFrame(bytes, timed, lyrics) {
+  const encoding=bytes[0], width=encoding===1 || encoding===2 ? 2 : 1;
+  if (encoding>3 || bytes.length<(timed?7:5)) return;
+  if (timed && (bytes[4]!==2 || ![0,1].includes(bytes[5]))) return;
+  let pos=timed?6:4;
+  const bigEndian=bytes[pos]===0xfe && bytes[pos+1]===0xff;
+  const nextString=()=>{
+    const start=pos;
+    while (pos+width<=bytes.length && (bytes[pos]!==0 || (width===2 && bytes[pos+1]!==0))) pos+=width;
+    const text=decodeId3(encoding,bytes.subarray(start,pos),bigEndian);
+    pos+=width;
+    return text;
+  };
+  nextString(); // Description, followed by the actual lyric text.
+  if (pos>=bytes.length) return;
+  if (!timed) {
+    lyrics.text ||= textValue(decodeId3(encoding,bytes.subarray(pos),bigEndian));
+    return;
+  }
+  const lines=[];
+  while (pos<bytes.length && lines.length<4096) {
+    const text=nextString().trim();
+    if (pos+4>bytes.length) return;
+    const time=uint(bytes,pos)/1000;
+    if (text) lines.push({time,text});
+    pos+=4;
+  }
+  if (lines.length && !lyrics.lines) lyrics.lines=lines.sort((a,b)=>a.time-b.time);
 }
 
 function unsync(bytes) {
@@ -154,7 +198,7 @@ async function id3Tags(read, start, end, tags) {
   }
   const frameHeader=version===2?6:10;
   const fields={TT2:'title',TIT2:'title',TP1:'artist',TPE1:'artist'};
-  while (at+frameHeader<=end && !(tags.title && tags.artist) && tags.art?.rank!==4) {
+  while (at+frameHeader<=end && (tags.lyrics || !(tags.title && tags.artist)) && tags.art?.rank!==4) {
     const frame=await read(at,frameHeader);
     const id=identifier(frame,0,version===2?3:4);
     if (!/^[A-Z0-9]{3,4}$/u.test(id)) return;
@@ -166,12 +210,14 @@ async function id3Tags(read, start, end, tags) {
     const unsupported=version===4 ? flags&0x0c : flags&0xc0;
     const picture=tags.art && (id==='APIC' || id==='PIC') && length<=pictureTagLimit;
     const text=!tags.art && field && !tags[field] && length<=tagTextLimit;
-    if ((picture || text) && length>0 && !unsupported) {
+    const lyric=tags.lyrics && ['USLT','ULT','SYLT','SLT'].includes(id) && length<=tagTextLimit;
+    if ((picture || text || lyric) && length>0 && !unsupported) {
       let bytes=await read(at,length);
       if (version===4 && ((flags&2) || (header[5]&0x80))) bytes=unsync(bytes);
       const grouped=(version===4 && (flags&0x40)) || (version===3 && (flags&0x20));
       const offset=(grouped ? 1 : 0)+(version===4 && (flags&1) ? 4 : 0);
       if (picture) id3Picture(tags.art,bytes.subarray(offset),version===2);
+      else if (lyric) lyricFrame(bytes.subarray(offset),id==='SYLT' || id==='SLT',tags.lyrics);
       else tags[field]=textValue(id3Text(bytes.subarray(offset)));
     }
     at+=length;
@@ -195,6 +241,10 @@ function vorbisTags(bytes, tags) {
       const comment=decode(bytes.subarray(at,at+length));
       const divider=comment.indexOf('=');
       const name=comment.slice(0,divider).toLowerCase();
+      if (tags.lyrics && divider>=0 && ['lyrics','unsyncedlyrics','syncedlyrics'].includes(name)) {
+        const key=name==='syncedlyrics'?'synced':'text';
+        tags.lyrics[key] ||= textValue(comment.slice(divider+1));
+      }
       if (divider>=0 && (name==='artist' || name==='title') && !tags[name])
         tags[name]=textValue(comment.slice(divider+1));
     }
@@ -264,7 +314,7 @@ async function mp4Tags(read,start,end,tags,field='',depth=0) {
     } else if (!size) size=end-at;
     if (size<headerSize || size>end-at) return;
     const value=at+headerSize, next=at+size;
-    const key={'©nam':'title','©ART':'artist','aART':'albumArtist'}[type];
+    const key=type==='©lyr' && tags.lyrics ? 'lyricText' : {'©nam':'title','©ART':'artist','aART':'albumArtist'}[type];
     const cover=tags.art && type==='covr';
     if (cover || (!tags.art && key) || ['moov','udta','meta','ilst'].includes(type)) {
       // QuickTime meta is a FullBox with four version/flag bytes.
@@ -326,12 +376,13 @@ async function webmTags(read, start, end, tags, simple, depth=0) {
       await webmTags(read,value,next,tags,entry,depth+1);
       const field=entry.name?.toLowerCase();
       if (entry.text && (field==='artist' || field==='title')) tags[field] ||= entry.text;
+      if (tags.lyrics && field==='lyrics') tags.lyrics.text ||= entry.text;
     } else if (size.value<=tagTextLimit && (id.value===0x7ba9 || (simple && (id.value===0x45a3 || id.value===0x4487)))) {
       const content=textValue(decode(await read(value,size.value)));
       if (id.value===0x7ba9) tags.title ||= content;
       else simple[id.value===0x45a3?'name':'text']=content;
     }
-    if (tags.title && tags.artist) return;
+    if (!tags.lyrics && tags.title && tags.artist) return;
     at=next;
   }
 }
@@ -347,29 +398,47 @@ async function scanTags(read,size,tags) {
   return head;
 }
 
+/** Read optional local lyrics without decoding or altering the audio. */
+export async function readEmbeddedLyrics(file) {
+  const tags={lyrics:{}};
+  if (file?.size>=12) {
+    try { await scanTags(readerFor(file),file.size,tags); }
+    catch { /* Partial or unsupported tags do not affect playback. */ }
+  }
+  return {text:tags.lyrics.synced || tags.lyrics.text || tags.lyricText || '',lines:tags.lyrics.lines || [],artist:tags.artist || tags.albumArtist || ''};
+}
+
 /** Local embedded artwork only. The returned bitmap bytes are separate from the original file. */
-export async function readAlbumArt(file) {
+export async function readAlbumArt(file, filenameIdentity) {
   if (!file || file.size<12) return null;
   const art={blob:null,rank:0};
-  try {await scanTags(readerFor(file,true),file.size,{art});}
+  try {
+    if (filenameIdentity?.title) {
+      const tags={};
+      await scanTags(readerFor(file),file.size,tags);
+      const key=value=>value.normalize('NFKC').toLowerCase().replace(/[\s.’'-]/gu,'');
+      if (tags.title && key(tags.title)!==key(filenameIdentity.title)) return null;
+      if (tags.artist && filenameIdentity.artist && key(tags.artist)!==key(filenameIdentity.artist)) return null;
+    }
+    await scanTags(readerFor(file,true),file.size,{art});
+  }
   catch { /* Return the best cover found even if a subsequent tag is corrupt or oversized. */ }
   return art.blob;
 }
 
-/** Resolve fresh display text for an original local file; missing tags fall back per field. */
+// A tagged artist is useful for a title-only filename, but a tag never renames the file.
 export async function readTrackIdentity(file, teacherName='') {
-  const fallback=fromFilename(file?.name,teacherName), tags={};
-  if (!file || file.size<4) return fallback;
+  const title=trackFileTitle(file?.name) || '제목 없음';
+  const fromName=coverFileIdentity(file?.name,teacherName).artist;
+  if (fromName || !file || file.size<4) return {title,artist:fromName};
+  const tags={title};
   try {
     const read=readerFor(file);
     const head=await scanTags(read,file.size,tags);
-    if ((!tags.title || !tags.artist) && file.size>=128 && (/\.mp3$/iu.test(file.name) || identifier(head,0,3)==='ID3')) {
+    if (!tags.artist && file.size>=128 && (/\.mp3$/iu.test(file.name) || identifier(head,0,3)==='ID3')) {
       const v1=await read(file.size-128,128);
-      if (identifier(v1,0,3)==='TAG') {
-        tags.title ||= textValue(legacyText(v1.subarray(3,33)));
-        tags.artist ||= textValue(legacyText(v1.subarray(33,63)));
-      }
+      if (identifier(v1,0,3)==='TAG') tags.artist=textValue(legacyText(v1.subarray(33,63)));
     }
-  } catch { /* A broken or excessively large tag must never block linking playable audio. */ }
-  return {title:tags.title || fallback.title, artist:tags.artist || tags.albumArtist || fallback.artist};
+  } catch { /* Damaged optional tags must never block linking playable audio. */ }
+  return {title,artist:tags.artist || tags.albumArtist || ''};
 }

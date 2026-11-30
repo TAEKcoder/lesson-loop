@@ -1,4 +1,4 @@
-// A background lookup uses only the reviewed artist and title. No audio is read or sent.
+// A background lookup uses only the supplied filename-derived title and artist. No audio is sent.
 const coverCacheName='lesson-loop-covers-v1';
 const imageLimit=1024*1024, searchLimit=2*1024*1024;
 const recent=new Map(), pending=new Map();
@@ -85,17 +85,51 @@ function artistMatches(wanted,credits) {
   });
 }
 
+function searchable(title,artist) {
+  if (!comparable(title) || title.length>220 || artist.length>220 || (artist && !comparable(artist))) return false;
+  // Reject directories, URLs, obvious disk filenames, numbered exports and anonymous capture IDs.
+  const pathLike=value=>/^(?:[a-z]:[\\/]|[~./]*\/)|\\|:\/\/|\/.*\/|%2f|%5c|\/(?:[^/]+\.(?:mp3|wav|flac|m4a|aiff?|ogg|opus|webm))$/iu.test(value);
+  if (title.includes('/') || pathLike(title) || pathLike(artist) || /\.(?:mp3|wav|flac|m4a|aiff?|ogg|opus|webm)$/iu.test(title)) return false;
+  if (/^(?:(?:track|audio|recording|untitled|트랙|오디오|녹음|수업곡)[\s._-]*)?[\d\s.:_()#-]+$/iu.test(title) || uuid(title)) return false;
+  if (artist) return true;
+  const letters=title.match(/\p{L}/gu) || [];
+  if (letters.length<3) return false;
+  return !/^(?:untitled|unknown(?:[ _-]+title)?|new recording|track|audio|demo|intro|outro|instrumental|remix|love|home|hello|녹음|무제|제목\s*없음|준비운동(?:곡)?|수업곡|연습곡|새로운 녹음)$/iu.test(title) &&
+    !/^[a-z]{1,3}$/iu.test(title) && !/^[a-f\d]{16,}$/iu.test(title);
+}
+
+function titleOnlyMatches(data,title) {
+  const records=data.recordings;
+  // A later page could contain a different performer of the exact same title.
+  if (!Array.isArray(records) || !records.length || data.count!==records.length || (data.offset??0)!==0) return [];
+  const exact=records.filter(record=>searchText(record.title).toLowerCase()===title.toLowerCase());
+  let artistId;
+  for (const record of exact) {
+    const credits=record['artist-credit'];
+    if (!Array.isArray(credits) || credits.length!==1) return [];
+    const artist=credits[0]?.artist;
+    const name=searchText(artist?.name || credits[0]?.name);
+    if (!name || /^(?:various artists|\[?(?:unknown(?: artist)?|anonymous|no artist)\]?|아티스트 미상)$/iu.test(name) ||
+        !uuid(artist?.id) || (artistId && artistId!==artist.id.toLowerCase())) return [];
+    artistId=artist.id.toLowerCase();
+  }
+  return exact;
+}
+
 function coverCandidates(data,title,artist) {
   const ranked=[];
-  for (const rec of data.recordings || []) {
-    if (comparable(rec.title)!==comparable(title) || !artistMatches(artist,rec['artist-credit'])) continue;
+  const matches=artist
+    ? (data.recordings || []).filter(rec=>comparable(rec.title)===comparable(title) && artistMatches(artist,rec['artist-credit']))
+    : titleOnlyMatches(data,title);
+  for (const rec of matches) {
+    const performer=artist || rec['artist-credit'][0].artist.name || rec['artist-credit'][0].name;
     for (const release of rec.releases || []) {
       if (release.status && release.status!=='Official') continue;
       const group=release['release-group'] || {};
       // Original, artist-credited issues rank ahead of collections, live versions and reissues.
       const secondary=group['secondary-types'] || [];
       const penalty=(release.status==='Official'?0:4) + (secondary.length?8:0)
-        + (artistMatches(artist,release['artist-credit'])?0:2)
+        + (artistMatches(performer,release['artist-credit'])?0:2)
         + (/live|karaoke|remix|instrumental|re-record/iu.test(rec.disambiguation || '')?4:0);
       const date=/^\d{4}(?:-\d{2}){0,2}$/u.test(release.date)?release.date:'9999';
       ranked.push({penalty,date,group:group.id,release:release.id});
@@ -127,8 +161,8 @@ async function lookup(key,title,artist,signal) {
   if (cached) {remember(key,cached);return cached;}
   if (globalThis.navigator?.onLine===false) return null;
   const search=new URL('https://musicbrainz.org/ws/2/recording/');
-  search.searchParams.set('query','recording:'+quoted(title)+' AND artist:'+quoted(artist));
-  search.searchParams.set('fmt','json');search.searchParams.set('limit','12');
+  search.searchParams.set('query','recording:'+quoted(title)+(artist?' AND artist:'+quoted(artist):''));
+  search.searchParams.set('fmt','json');search.searchParams.set('limit',artist?'12':'25');
   let response;
   for (let attempt=0;attempt<2;attempt++) {
     if (nextSearch-Date.now()>4000) return null;
@@ -170,7 +204,7 @@ async function lookup(key,title,artist,signal) {
 /** Fetch a small original-album cover in the background. Abort returns null. */
 export function findOnlineCover(title,artist,{signal}={}) {
   title=searchText(title);artist=searchText(artist);
-  if (!comparable(title) || !comparable(artist) || title.length>220 || artist.length>220 || signal?.aborted) return Promise.resolve(null);
+  if (!searchable(title,artist) || signal?.aborted) return Promise.resolve(null);
   const key=JSON.stringify([title.toLowerCase(),artist.toLowerCase()]);
   const hit=recent.get(key);
   if (hit && hit.expires>Date.now()) return Promise.resolve(hit.blob);
@@ -182,7 +216,7 @@ export function findOnlineCover(title,artist,{signal}={}) {
     const timeout=setTimeout(()=>controller.abort(),16000);
     const canceled=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
     job.result=Promise.race([lookup(key,title,artist,controller.signal).catch(()=>null),canceled]).then(blob=>{
-      if (!blob && job.subscribers && globalThis.navigator?.onLine!==false) remember(key,null,120000);
+      if (!blob && !controller.signal.aborted && job.subscribers && globalThis.navigator?.onLine!==false) remember(key,null,120000);
       return blob;
     }).finally(()=>{
       clearTimeout(timeout);

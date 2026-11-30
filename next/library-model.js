@@ -1,3 +1,33 @@
+import { trackFileTitle, coverFileIdentity } from './track-identity.js';
+
+// A teacher prefix is a filing convention, not an artist. Remember it if a class is later renamed.
+export function rememberFileTeacher(song, teacherName) {
+  if (!teacherName || song.fileTeacher || !song.fileName) return;
+  const label=teacherName.normalize('NFC').trim().toLowerCase();
+  const stem=trackFileTitle(song.fileName).normalize('NFC').toLowerCase();
+  if (label && stem.startsWith(label) && /^\s*[-_–—]/u.test(stem.slice(label.length))) song.fileTeacher=teacherName;
+}
+
+/** Update file-based display names from older libraries without changing original blobs. */
+export function useFilenameTitles(library) {
+  function update(song,owner) {
+    if (!song?.fileName) return;
+    rememberFileTeacher(song,owner);
+    if (song.titleEdited === true) return;
+    const title=trackFileTitle(song.fileName);
+    if (!title || song.title===title) return;
+    song.title=title;
+    // Repair the artist when converting an old tag-based title. Subsequent explicit edits survive.
+    const {artist}=coverFileIdentity(song.fileName,song.fileTeacher || owner);
+    if (artist) song.artist=artist;
+  }
+  for (const teacher of library.teachers || []) {
+    for (const song of teacher.tracks || []) update(song,teacher.name);
+  }
+  for (const song of library.warmupTracks || []) update(song,'');
+  return library;
+}
+
 /** Library migrations are additive. Existing lesson tracks, ranges and audio IDs stay intact. */
 export function normalizeLibrary(library) {
   if (!isRecord(library)) throw new Error('수업 정보를 읽을 수 없습니다.');
@@ -26,7 +56,7 @@ export function normalizeLibrary(library) {
     if (Array.isArray(track.weeks)) reconcileWeekStops(track);
     // Explicitly malformed stored trims remain detectable by effectivePlaybackRange.
   }
-  return library;
+  return useFilenameTitles(library);
 }
 
 /** A retained stop belongs to a playable position in this week of the original file. */

@@ -1,9 +1,23 @@
-import { reconcileWeekStops } from './library-model.js';
+import { trackFileTitle } from './track-identity.js';
+import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher } from './library-model.js';
 import { openDB } from './storage.js';
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
-export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false} = {}) {
-  if (!rows.length) throw new Error('적용할 수업이나 준비운동 곡을 선택해 주세요.');
+export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false, classProfile} = {}) {
+  if (!rows.length && !classProfile) throw new Error('적용할 수업이나 준비운동 곡을 선택해 주세요.');
   library.warmupTracks ||= [];
+  useFilenameTitles(library);
+  if (classProfile) {
+    const {id,name,schedule,createNew}=classProfile;
+    if (!id || !name?.trim() || typeof schedule!=='string') throw new Error('선생님 이름과 일정을 확인해 주세요.');
+    let teacher=library.teachers.find(item=>item.id===id);
+    if (createNew) {
+      if (teacher) throw new Error('이미 저장된 수업입니다. 창을 다시 열어 주세요.');
+      teacher={id,tracks:[]};
+      library.teachers.push(teacher);
+    } else if (!teacher) throw new Error('이 수업이 변경되었습니다. 목록을 다시 열어 주세요.');
+    teacher.name=name.trim();
+    teacher.schedule=schedule.trim();
+  }
   const audio = [];
   const touched = new Set();
   for (const row of rows) {
@@ -23,12 +37,21 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
     }
     if (touched.has(song.id)) throw new Error(`‘${title}’ 곡이 두 번 선택됐습니다. 같은 곡의 자료를 한 항목에 모아 주세요.`);
     touched.add(song.id);
-    song.title=title;
+    const sourceTitle=trackFileTitle(row.file?.name || song.fileName);
+    if (sourceTitle && (row.file || typeof row.titleEdited==='boolean' || title!==song.title.trim())) {
+      // Reconnecting an audio file defaults to its exact original spelling. Explicit edits remain editable.
+      const edited=row.titleEdited ?? (title!==sourceTitle.trim());
+      if (edited && title!==sourceTitle.trim()) song.titleEdited=true;
+      else delete song.titleEdited;
+    }
+    song.title=sourceTitle && !song.titleEdited ? sourceTitle : title;
     if (typeof row.artist === 'string') song.artist=row.artist.trim();
     if (row.file) {
       const info=media.get(row.file);
       if (!info) throw new Error(`‘${row.file.name}’ 파일을 다시 선택해 주세요.`);
       song.fileName=row.file.name; song.expectedFile=row.file.name; song.hasAudio=true;
+      delete song.fileTeacher;
+      rememberFileTeacher(song,teacher?.name);
       song.duration=info.duration; song.audioInfo=info.audioInfo;
       delete song.peaks;
       audio.push({id:song.id,blob:row.file});

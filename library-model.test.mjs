@@ -119,3 +119,13 @@ test('weekly stop points survive backup/restore and flags are validated before s
    assert.throws(()=>validateBackup(invalid),/자동 정지/);
  }
 });
+
+test('older connected songs and warmups display the original filename while deliberate display titles persist',()=>{
+ const library=legacy(), song=library.teachers[0].tracks[0];
+ song.fileName='차분한 곡 - First Mix.V2.MP3';song.title='이전 태그 제목';
+ library.warmupTracks=[{id:'warm',title:'이전 준비운동곡',fileName:'WARM UP.WAV'}];
+ normalizeLibrary(library);
+ assert.equal(song.title,'차분한 곡 - First Mix.V2');assert.equal(library.warmupTracks[0].title,'WARM UP');
+ song.title='직접 입력';song.titleEdited=true;
+ assert.equal(normalizeLibrary(library).teachers[0].tracks[0].title,'직접 입력');
+});

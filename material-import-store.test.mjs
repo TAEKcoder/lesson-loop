@@ -150,3 +150,28 @@ test('manual week edits keep absolute stop cues that still fit and discard only 
  assert.deepEqual(result[0],{start:1,end:19,stopAt:12,stopEnabled:true});
  assert.deepEqual(result[1],{start:25,end:42});
 });
+
+test('manager saves teacher and course data together, or updates just the selected teacher',()=>{
+ const library=existingLibrary(),media=new Map();
+ const profile={id:'new-class',name:'나리',schedule:'금요일 오후 7:30',createNew:true};
+ const row={teacherId:profile.id,title:'연습곡',createNew:true};
+ const first=mergeMaterialRows(library,[row],media,{classProfile:profile});
+ const teacher=first.library.teachers.at(-1);
+ assert.equal(teacher.id,profile.id);assert.equal(teacher.tracks[0].title,row.title);
+ const next={...profile,name:'나리 반',createNew:false};
+ assert.equal(mergeMaterialRows(library,[],media,{classProfile:next}).library.teachers.at(-1).name,'나리 반');
+ assert.throws(()=>mergeMaterialRows(library,[],media,{classProfile:profile}),/이미 저장/);
+ assert.throws(()=>mergeMaterialRows(library,[],media,{classProfile:{...next,id:'absent'}}),/다시 열어/);
+});
+
+test('an explicit filename reconnect resets a display override, and later manual edits can be restored',()=>{
+ const library=existingLibrary(),file=new File(['a'],'Storm - SKY-2.MP3');
+ const media=new Map([[file,{duration:100,audioInfo:{}}]]);
+ const row={teacherId:'tue',trackId:'track',title:'Storm - SKY-2',artist:'Storm',file,titleEdited:false};
+ const apply=changes=>mergeMaterialRows(library,[changes],media).library.teachers[0].tracks[0];
+ assert.equal(apply(row).title,'Storm - SKY-2');
+ assert.equal(apply({...row,file:null,title:'수업용 이름',titleEdited:true}).titleEdited,true);
+ assert.equal(apply({teacherId:'tue',trackId:'track',title:'수업용 이름',weeks:[]}).title,'수업용 이름');
+ assert.equal(apply(row).titleEdited,undefined);
+ assert.equal(library.teachers[0].tracks[0].title,'Storm - SKY-2');
+});

@@ -23,7 +23,7 @@ function globalValue(t,key,value) {
 
 test('empty, offline or already-canceled lookups send no artist or title', async t=>{
  const find=await fresh(), requests=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected');});
- assert.equal(await find('Someone',''),null);
+ assert.equal(await find('Track 01',''),null);
  assert.equal(await find('','Someone'),null);
  assert.equal(await find('Track','Someone',{signal:AbortSignal.abort()}),null);
  globalValue(t,'navigator',{onLine:false});
@@ -136,4 +136,70 @@ test('a transient busy search is retried once and long Retry-After is respected'
  assert.ok(await find('Track','Test Band'));assert.equal(calls,2);
  const otherFind=await fresh();t.mock.method(globalThis,'fetch',()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'300'}});});
  assert.equal(await otherFind('Track','Test Band'),null);assert.equal(calls,3);
+});
+
+const performerId='11111111-1111-4111-8111-111111111111';
+const anotherPerformer='22222222-2222-4222-8222-222222222222';
+function withPerformer(title,name,id=performerId) {
+ const record=recording(title,name,[release(first,null,'2024-11-01',cd(name))]);
+ record['artist-credit'][0].artist.id=id;
+ return record;
+}
+test('an informative title-only filename sends only its song title and accepts one identifiable credited artist',async t=>{
+ const title='별빛이 쏟아지는 작은 무대',find=await fresh(), urls=[];
+ t.mock.method(globalThis,'fetch',url=>{
+  urls.push(String(url));
+  if(String(url).startsWith(MB))return Response.json({count:3,offset:0,recordings:[
+   withPerformer(title,'별의 합주단'),withPerformer(title,'Starlit Band'),withPerformer(title+' (Live)','Else',anotherPerformer)]});
+  return jpg();
+ });
+ assert.ok(await find(title,''));
+ assert.equal(new URL(urls[0]).searchParams.get('query'),'recording:"'+title+'"');
+ assert.equal(urls[1],CAA+'release/'+first+'/front-250');
+});
+
+test('a title-only search requires a complete page with a single unambiguous artist for every exact match',async t=>{
+ const title='A Unique Rehearsal Title',one=withPerformer(title,'Band');
+ const duet=withPerformer(title,'Band');duet['artist-credit'].push(...cd('Additional Artist'));
+ const blank=withPerformer(title,'');
+ const unknown=withPerformer(title,'[unknown]');
+ const absent=recording(title,'Band',[release(first,null)]);
+ const homonym=withPerformer(title,'Band',anotherPerformer);
+ const cases=[
+  {count:28,recordings:[one]}, {count:1,offset:2,recordings:[one]}, {recordings:[one]},
+  {count:2,recordings:[one,duet]}, {count:2,recordings:[one,blank]}, {count:2,recordings:[one,absent]},
+  {count:2,recordings:[one,homonym]}, {count:1,recordings:[unknown]},
+  {count:1,recordings:[withPerformer(title+' acoustic','Band')]}
+ ];
+ for(const data of cases){
+  const find=await fresh();let coverRequests=0;
+  const mock=t.mock.method(globalThis,'fetch',url=>{if(!String(url).startsWith(MB))coverRequests++;return Response.json(data);});
+  assert.equal(await find(title,''),null);assert.equal(coverRequests,0);
+  mock.mock.restore();
+ }
+});
+
+test('paths, short or generic uncredited titles and numbered exports stay private',async t=>{
+ const find=await fresh();const requests=t.mock.method(globalThis,'fetch',()=>{throw new Error('unexpected network request');});
+ for(const title of ['A','별','봄날','123','love','Track 002','제목 없음','준비운동곡','Audio_01','/Users/class/music','C:\\Music\\somefile','relative/artist/song',
+   'party/file.mp3','file:///home/test','https://example.invalid/name','55555555-1111-4444-aaaa-555555555555']){
+  assert.equal(await find(title,''),null,title);
+ }
+ assert.equal(await find('Track 003','Band'),null);
+ assert.equal(await find('Downloads/private name','Band'),null);
+ assert.equal(requests.mock.callCount(),0);
+});
+
+test('canceling a title-only search does not suppress a fresh request for that filename',async t=>{
+ const find=await fresh(), title='The Last Rehearsal Light';
+ let firstRequest,attempts=0;
+ const started=new Promise(resolve=>{firstRequest=resolve;});
+ t.mock.method(globalThis,'fetch',(url,{signal})=>{
+   if (!String(url).startsWith(MB)) return jpg();
+   if (++attempts===1) {firstRequest();return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted'))));}
+   return Response.json({count:1,recordings:[withPerformer(title,'Night Stage')]});
+ });
+ const aborter=new AbortController(), canceled=find(title,'',{signal:aborter.signal});
+ await started;aborter.abort();assert.equal(await canceled,null);
+ assert.ok(await find(title,''));assert.equal(attempts,2);
 });

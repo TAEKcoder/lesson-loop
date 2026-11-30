@@ -542,3 +542,47 @@ button{touch-action:manipulation}
 @media(max-width:1280px){.player-main .record-art.has-cover {width:60px;height:60px}.record-art.has-cover .vinyl {width:52px;height:52px}}
 @media(max-width:900px){.player-main .record-art.has-cover {float:right;margin:0 0 6px 8px;width:50px;height:50px}.record-art.has-cover .vinyl {width:44px;height:44px}.player-main .player-top:has(.has-cover) .song-actions {clear:both}}
 @media(max-width:420px){.player-main .record-art.has-cover {width:36px;height:36px}.record-art.has-cover .vinyl {width:31px;height:31px}}
+
+#class-manager { width:min(610px,calc(100% - 24px)); }
+#class-manager [hidden] { display:none !important; }
+#class-manager .modal-header { margin-bottom:14px; }
+#manager-title { margin:0; }
+#manage-form { display:grid; gap:14px; }
+.manage-tabs { display:flex; gap:4px; padding:4px; border:1px solid var(--border); background:#151c17; border-radius:9px; }
+.manage-tabs button { flex:1; min-width:0; padding:8px 5px; border:1px solid transparent; border-radius:6px; color:#b8c3b8; font-size:14px; line-height:1.55; }
+.manage-tabs button[aria-selected=true] { color:#e6f3d9; border-color:#4c6044; background:#30402b; }
+#manage-form [role=tabpanel] { display:grid; gap:15px; }
+#manage-form .form-field, #manage-form .modal-note, #manage-form .form-error { margin:0; }
+#manage-form .form-field { min-width:0; }
+#manage-form .form-field select, #manage-form .form-field input { width:100%; min-width:0; }
+#manage-form .form-error:empty { display:none; }
+#manage-form .manage-file { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; background:#242d25; border:1px solid #465443; border-radius:8px; padding:12px; }
+.manage-file > div { flex:1; min-width:0; }
+.manage-file > div span, .manage-file strong { display:block; }
+.manage-file > div span { font-size:12px; line-height:1.55; color:#adbca9; }
+.manage-file strong { font-size:14px; font-weight:500; line-height:1.65; overflow-wrap:anywhere; }
+.manage-file button { flex-shrink:0; }
+.manage-tools, .manage-actions, .manage-leave { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.manage-tools .danger-button { margin-left:auto; }
+.manage-actions { border-top:1px solid var(--border); padding-top:12px; justify-content:flex-end; }
+.manage-actions #import-materials { margin-right:auto; }
+.manage-leave { padding:12px; border:1px solid #607153; border-radius:7px; }
+.manage-leave p { margin:0; flex:1 1 100%; color:var(--text); font-size:14px; }
+#manage-form .week-edit-row { margin:0; }
+@media(max-width:500px){
+  #class-manager { padding:18px; }
+  #class-manager .manage-tabs button { min-height:40px; }
+  #manage-form .form-field :is(input,select) { font-size:16px; }
+  .manage-actions #import-materials { flex-basis:100%; text-align:left; }
+}
+#class-manager :is(.form-field,.week-edit-row) :is(input[type=text],select),
+#class-manager .schedule-time select {
+  min-width:0; min-height:43px; padding:8px 11px; font:inherit; font-size:15px; line-height:1.5;
+  color:#e6ece1; border:1px solid #485644; border-radius:7px; background:#171e19;
+}
+#class-manager :is(input,select,button):focus-visible { outline:2px solid var(--mint); outline-offset:2px; }
+#class-manager .week-edit-row input { width:100%; font-variant-numeric:tabular-nums; }
+@media(max-width:500px){
+  #class-manager :is(.form-field,.week-edit-row) :is(input[type=text],select),
+  #class-manager .schedule-time select { min-height:44px; padding:8px; font-size:16px; }
+}

@@ -65,12 +65,14 @@ modules = [
     inline_module('storage.js'),
     inline_module('library-model.js'),
     scoped_module('class-schedule.js', ['groupClassesByDay','schedulePickerValues']),
-    scoped_module('track-identity.js', ['readTrackIdentity','readAlbumArt']),
+    scoped_module('track-identity.js', ['readTrackIdentity','readAlbumArt','trackFileTitle','coverFileIdentity','readEmbeddedLyrics']),
+    scoped_module('track-lyrics.js', ['createLyricsDisplay']),
     scoped_module('online-cover.js', ['findOnlineCover']),
     scoped_module('album-cover-display.js', ['createAlbumCoverDisplay']),
     scoped_module('image-ocr.js', ['recognizeLessonImages']),
     scoped_module('material-import-store.js', ['commitMaterialImport']),
-    scoped_module('material-import-dialog.js', ['openMaterialImport']),
+    scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks']),
+    scoped_module('class-management.js', ['openClassManager']),
     'const { effectivePlaybackRange, effectiveLessonStop, nextWarmup } = (() => {\n' + inline_module('playback-plan.js') + '\nreturn { effectivePlaybackRange, effectiveLessonStop, nextWarmup }; })();',
     'const { analyzeSilence } = (() => {\n' + inline_module('silence-analysis.js') + '\nreturn { analyzeSilence }; })();',
     'const { WarmupQueue } = (() => {\n' + inline_module('warmup-controller.js') + '\nreturn { WarmupQueue }; })();',
@@ -96,7 +98,8 @@ ocr_pack = {name:base64.b64encode((ocr_dir / name).read_bytes()).decode('ascii')
 for name in ('LICENSE.txt','worker.min.js.LICENSE.txt','SOURCES.txt'):
     ocr_pack[name] = (ocr_dir / name).read_text()
 ocr_markup = '<script type="application/json" id="lesson-ocr-assets">' + json.dumps(ocr_pack).replace('</', '<\\/') + '</script>'
-html = html.replace('<link rel="stylesheet" href="material-import.css">', '<style>' + (source/'material-import.css').read_text() + '</style>')
+for stylesheet in ('material-import.css', 'player-theme.css'):
+    html = html.replace(f'<link rel="stylesheet" href="{stylesheet}">', '<style>' + (source / stylesheet).read_text() + '</style>')
 icon = base64.b64encode((source / 'icon.svg').read_bytes()).decode('ascii')
 html, asset_count = re.subn(
     r'<link rel="icon" href="icon\.svg" type="image/svg\+xml"><link rel="stylesheet" href="styles\.css">',

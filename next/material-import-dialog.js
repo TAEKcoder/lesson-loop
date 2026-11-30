@@ -1,5 +1,5 @@
 import { recognizeLessonImages } from './image-ocr.js';
-import { readTrackIdentity } from './track-identity.js';
+import { readTrackIdentity, trackFileTitle } from './track-identity.js';
 import { parseTime, formatTime } from './storage.js';
 
 const imageExtension = /\.(?:jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)$/i;
@@ -127,22 +127,21 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
     const version = ++metadataVersion;
     const file = selectedAudio(), song = selectedTrack();
     readingTags = !!file && !!trackSelect.value;
-    title.disabled = artist.disabled = readingTags;
-    title.value = file ? file.name.replace(/\.[^.]+$/, '') : song?.title || '';
+    artist.disabled = readingTags;
+    title.value = title.defaultValue = file ? trackFileTitle(file.name) : song?.title || '';
     artist.value = file ? '' : song?.artist || '';
     updateSave();
     if (!readingTags) return;
     try {
       const info = await readTrackIdentity(file, selectedTeacher()?.name || '');
       if (closed || version !== metadataVersion) return;
-      title.value = info.title || title.value;
       artist.value = info.artist || '';
     } catch {
       // The filename remains editable even when the file's tags cannot be read.
     } finally {
       if (!closed && version === metadataVersion) {
         readingTags = false;
-        title.disabled = artist.disabled = false;
+        artist.disabled = false;
         updateSave();
       }
     }
@@ -228,6 +227,8 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
       const row = {teacher:teacher?.name || '', teacherId:teacher?.id, trackId:song?.id,
         warmup:isWarmup(), createNew:trackSelect.value === '@new', title:title.value.trim(), artist:artist.value.trim(), file,
         weeks:isWarmup() ? [] : readManualWeeks(weeks.map(fields => ({start:fields.start.value,end:fields.end.value})), song?.weeks)};
+      const titleChanged = row.title !== title.defaultValue.trim();
+      if (file || titleChanged) row.titleEdited = titleChanged;
       saving = true;
       close.disabled = panel.inert = true;
       updateSave();
