@@ -47,3 +47,20 @@
   #material-import .mi-drop { flex-wrap:wrap; }
   #material-import :is(input[type=text], textarea, select) { font-size:16px; }
 }
+
+#manage-week-ranges { display:grid; gap:8px; }
+#class-manager .week-record-editor { border-top:1px solid var(--hairline); padding-top:14px; }
+#class-manager .week-record-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+#class-manager .week-record-heading h3 { margin:0; font-size:16px; white-space:nowrap; }
+#class-manager #manage-form .week-record-heading select { width:auto; flex:none; }
+#class-manager .week-record-fields { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:12px; }
+#class-manager .week-record-memo { grid-column:1/-1; }
+#class-manager .week-record-fields :is(input,textarea) {
+  box-sizing:border-box; width:100%; min-width:0; min-height:42px; border:1px solid var(--album-border,var(--hairline));
+  border-radius:8px; padding:8px 10px; background:var(--album-surface,#211f24); color:inherit; font:inherit;
+}
+#class-manager .week-record-fields textarea { resize:vertical; line-height:1.5; }
+#class-manager .week-record-fields textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-width:420px) {
+  #class-manager .week-record-fields { grid-template-columns:minmax(0,1fr); gap:10px; }
+}

@@ -127,6 +127,59 @@ function optionalText(value) {
   return value === undefined || value === null || typeof value === 'string';
 }
 
+function validLessonDate(date) {
+  if (date === '') return true;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith('0000')) return false;
+  const parsed = new Date(date + 'T00:00:00Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
+export function validWeekRecord(record) {
+  return record === null || (isRecord(record) && validLessonDate(record.date) &&
+    (record.attendance === null || (Number.isSafeInteger(record.attendance) && record.attendance >= 0)) &&
+    typeof record.memo === 'string');
+}
+
+const emptyWeekRecord = Object.freeze({date:'', attendance:null, memo:''});
+
+export function changedWeekRecordFields(original, draft) {
+  const before = original ?? emptyWeekRecord;
+  const after = draft ?? emptyWeekRecord;
+  const fields = {};
+  for (const key of Object.keys(emptyWeekRecord)) {
+    if (before[key] !== after[key]) fields[key] = after[key];
+  }
+  return fields;
+}
+
+export function mergeWeekRecordFields(record, fields) {
+  const message = '주차별 수업 기록을 확인해 주세요.';
+  if (!isRecord(fields) || Object.keys(fields).some(key => !Object.hasOwn(emptyWeekRecord, key))) {
+    throw new Error(message);
+  }
+  const merged = {...(record ?? emptyWeekRecord), ...fields};
+  if (!validWeekRecord(merged)) throw new Error(message);
+  return merged.date || merged.attendance !== null || merged.memo.trim() ? merged : null;
+}
+
+export function readWeekRecords(teacher) {
+  return Array.from({length:4}, (_, index) => {
+    const record = teacher?.weekRecords?.[index];
+    return record && validWeekRecord(record) ? {...record} : null;
+  });
+}
+
+export function parseWeekRecord({date, attendance, memo}) {
+  if (!validLessonDate(date)) throw new Error('올바른 수업 날짜를 선택해 주세요.');
+  const count = String(attendance ?? '').trim();
+  const number = count === '' ? null : Number(count);
+  if (count !== '' && (!/^\d+$/.test(count) || !Number.isSafeInteger(number))) {
+    throw new Error('참석 인원은 0 이상의 정수로 입력해 주세요.');
+  }
+  const note = memo.trim() ? memo : '';
+  return date || number !== null || note ? {date, attendance:number, memo:note} : null;
+}
+
 /** Validate old and new version-1 backups without changing their data. */
 export function validateBackup(value) {
   if (!isRecord(value) || value.type !== 'lessonloop-backup' || value.version !== 1 ||
@@ -172,6 +225,10 @@ export function validateBackup(value) {
       throw new Error('백업의 수업 정보를 확인해 주세요.');
     }
     claimId(teacher.id, '백업의 수업 정보를 확인해 주세요.');
+    if (teacher.weekRecords !== undefined && (!Array.isArray(teacher.weekRecords) ||
+        teacher.weekRecords.length !== 4 || !Array.from(teacher.weekRecords).every(validWeekRecord))) {
+      throw new Error('백업의 주차별 수업 기록을 확인해 주세요.');
+    }
     for (const song of teacher.tracks) checkSong(song);
   }
   if (value.library.warmupTracks !== undefined) {

@@ -1,5 +1,5 @@
 import { trackFileTitle, coverFileIdentity, matchedFilenameTags } from './track-identity.js';
-import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher } from './library-model.js';
+import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher, readWeekRecords, validWeekRecord, mergeWeekRecordFields } from './library-model.js';
 import { openDB, writeOriginalAudio } from './storage.js';
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
 export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false, classProfile} = {}) {
@@ -7,16 +7,33 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
   library.warmupTracks ||= [];
   useFilenameTitles(library);
   if (classProfile) {
-    const {id,name,schedule,createNew}=classProfile;
-    if (!id || !name?.trim() || typeof schedule!=='string') throw new Error('선생님 이름과 일정을 확인해 주세요.');
+    const {id,name,schedule,createNew,weekRecordChanges}=classProfile;
+    const editIdentity=createNew || name!==undefined || schedule!==undefined || !weekRecordChanges;
+    if (!id || (editIdentity && (typeof name!=='string' || !name.trim() || typeof schedule!=='string'))) {
+      throw new Error('선생님 이름과 일정을 확인해 주세요.');
+    }
     let teacher=library.teachers.find(item=>item.id===id);
     if (createNew) {
       if (teacher) throw new Error('이미 저장된 수업입니다. 창을 다시 열어 주세요.');
       teacher={id,tracks:[]};
       library.teachers.push(teacher);
     } else if (!teacher) throw new Error('이 수업이 변경되었습니다. 목록을 다시 열어 주세요.');
-    teacher.name=name.trim();
-    teacher.schedule=schedule.trim();
+    if (editIdentity) {
+      teacher.name=name.trim();
+      teacher.schedule=schedule.trim();
+    }
+    if (weekRecordChanges) {
+      const records=readWeekRecords(teacher);
+      for (const {index, record, fields} of weekRecordChanges) {
+        if (!Number.isInteger(index) || index<0 || index>=4 || (fields===undefined && !validWeekRecord(record))) {
+          throw new Error('주차별 수업 기록을 확인해 주세요.');
+        }
+        if (fields!==undefined) records[index]=mergeWeekRecordFields(records[index],fields);
+        else records[index]=record===null ? null : {...record};
+      }
+      if (records.some(Boolean)) teacher.weekRecords=records;
+      else delete teacher.weekRecords;
+    }
   }
   const audio = [];
   const touched = new Set();

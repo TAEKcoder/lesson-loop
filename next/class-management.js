@@ -2,6 +2,7 @@ import { changeDialogPanel } from './interaction-motion.js';
 import { trackFileTitle, readTrackIdentity } from './track-identity.js';
 import { readManualWeeks, enableWeekTimeShortcuts } from './material-import-dialog.js';
 import { formatTime } from './storage.js';
+import { readWeekRecords, parseWeekRecord, changedWeekRecordFields } from './library-model.js';
 
 function weekText(seconds) {
   if (!Number.isFinite(seconds)) return '';
@@ -11,11 +12,12 @@ function weekText(seconds) {
 }
 
 /** The three panels share one form. Tab and track switches preserve every unsaved draft. */
-export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, initSchedulePicker, save, openTool}) {
+export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, focusRecord=false, initSchedulePicker, save, openTool}) {
   const get=id=>document.getElementById(id);
   const dialog=get('class-manager'), body=get('manager-body');
   const creating=classProfile?.createNew===true;
-  const pages=warmup?[['song','곡·음원']]:[['teacher','선생님·일정'],['song','곡·음원'],['weeks','주차 구간']];
+  const pages=warmup?[['song','곡·음원']]:[['teacher','선생님·일정'],['song','곡·음원'],['weeks','주차 구간·기록']];
+  const originalRecords=warmup?[]:readWeekRecords(classProfile);
   let tab=pages.some(([key])=>key===initialTab)?initialTab:pages[0][0];
   let key=tracks.some(song=>song.id===songId)?songId:(tracks[0]?.id||'@new');
   const drafts=new Map();
@@ -46,9 +48,20 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
         <button class="danger-button" id="delete-song" type="button">곡 삭제</button></div>
     </section>
     ${warmup?'':`<section id="manage-weeks-panel" role="tabpanel" aria-labelledby="manage-weeks-tab">
+      <div id="manage-week-ranges">
       <div class="week-edit-header"><span>주차</span><span>시작</span><span>끝</span></div>
       ${Array.from({length:4},(_,i)=>markup((i+1)+'주차',i)).join('')}
       <p class="modal-note">103은 1분 3초, 3은 3초로 입력됩니다. 끝 시간을 비우면 곡 끝까지 재생합니다.</p>
+      </div>
+      <section class="week-record-editor" aria-labelledby="week-record-heading">
+        <div class="week-record-heading"><h3 id="week-record-heading">수업 기록</h3>
+          <select id="record-week" aria-label="기록할 주차">${originalRecords.map((_,i)=>`<option value="${i}">${i+1}주차</option>`).join('')}</select></div>
+        ${originalRecords.map((_,i)=>`<div class="week-record-fields" data-record-week="${i}" role="group" aria-label="${i+1}주차 수업 기록" hidden>
+          <label class="form-field"><span>수업 날짜</span><input type="date" id="record-date-${i}" min="0001-01-01" max="9999-12-31"></label>
+          <label class="form-field"><span>참석 인원</span><input type="number" id="record-attendance-${i}" inputmode="numeric" min="0" step="1" placeholder="명"></label>
+          <label class="form-field week-record-memo"><span>수업 메모</span><textarea id="record-memo-${i}" rows="2"></textarea></label>
+        </div>`).join('')}
+      </section>
     </section>`}
     <p id="manage-error" class="form-error" role="alert"></p>
     <div class="manage-actions"><button type="button" class="text-button" id="import-materials">캡처·음원 자료 가져오기</button>
@@ -57,7 +70,20 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   </form>`;
   get('manager-title').textContent=creating?'선생님 추가':warmup?'준비운동 관리':'수업 관리';
   const form=get('manage-form'),select=get('manage-track'),title=get('manage-title'),artist=get('manage-artist');
-  if (!warmup) enableWeekTimeShortcuts(get('manage-weeks-panel'));
+  function showRecordWeek(index) {
+    get('record-week').value=String(index);
+    for (const group of body.querySelectorAll('[data-record-week]')) group.hidden=Number(group.dataset.recordWeek)!==index;
+  }
+  if (!warmup) {
+    enableWeekTimeShortcuts(get('manage-week-ranges'));
+    originalRecords.forEach((record,i)=>{
+      get('record-date-'+i).value=record?.date || '';
+      get('record-attendance-'+i).value=record?.attendance ?? '';
+      get('record-memo-'+i).value=record?.memo || '';
+    });
+    showRecordWeek(Number.isInteger(focusWeek)&&focusWeek>=0&&focusWeek<4?focusWeek:0);
+    get('record-week').onchange=event=>showRecordWeek(Number(event.target.value));
+  }
   const error=get('manage-error'),nameField=get('manage-teacher-name');
   if(nameField)nameField.value=classProfile.name;
   const readSchedule=warmup?null:initSchedulePicker(classProfile.schedule||'');
@@ -82,6 +108,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   }
   function showPage(page,focus=false){
     const changing=pageShown && tab!==page;
+    if(changing)readFields();
     function renderPage(){
       tab=page;
       for(const [key] of pages){
@@ -89,7 +116,9 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
         node.setAttribute('aria-selected',String(key===tab));node.tabIndex=key===tab?0:-1;
         get('manage-'+key+'-panel').hidden=key!==tab;
       }
-      get('manage-target').hidden=tab==='teacher';
+      const recordOnly=tab==='weeks' && focusRecord && !tracks.length && !changed(draftFor(key));
+      get('manage-target').hidden=tab==='teacher'||recordOnly;
+      if(!warmup)get('manage-week-ranges').hidden=recordOnly;
     }
     if(changing)changeDialogPanel(dialog,renderPage);else renderPage();
     pageShown=true;
@@ -99,10 +128,29 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     return Boolean(d.file||d.title!==(d.song?.title||'')||d.artist!==(d.song?.artist||'')||
       (!warmup&&d.fields.some((field,i)=>field.start!==weekText(d.song?.weeks?.[i]?.start)||field.end!==weekText(d.song?.weeks?.[i]?.end))));
   }
+  function recordChanges(focusInvalid=false) {
+    const changes=[];
+    originalRecords.forEach((original,i)=>{
+      const date=get('record-date-'+i), attendance=get('record-attendance-'+i);
+      let field=date;
+      try {
+        if(!date.validity.valid)throw new Error('수업 날짜를 확인해 주세요.');
+        field=attendance;
+        if(!attendance.validity.valid)throw new Error('참석 인원은 0 이상의 정수로 입력해 주세요.');
+        const record=parseWeekRecord({date:date.value,attendance:attendance.value,memo:get('record-memo-'+i).value});
+        const fields=changedWeekRecordFields(original,record);
+        if(Object.keys(fields).length)changes.push({index:i,fields});
+      } catch(e) {
+        if(focusInvalid){showPage('weeks');showRecordWeek(i);field.focus();}
+        throw new Error(`${i+1}주차 · ${e.message}`);
+      }
+    });
+    return changes;
+  }
   function dirty(){
     readFields();
     if(!warmup&&(creating||nameField.value.trim()!==classProfile.name))return true;
-    try{if(!warmup&&readSchedule()!==(classProfile.schedule||''))return true;}catch{return true;}
+    try{if(!warmup&&(readSchedule()!==(classProfile.schedule||'')||recordChanges().length))return true;}catch{return true;}
     return [...drafts.values()].some(changed);
   }
   function busyUI(value){
@@ -117,7 +165,9 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
         const name=nameField.value.trim();
         if(!name){showPage('teacher');nameField.focus();throw new Error('선생님 이름을 입력해 주세요.');}
         let schedule;try{schedule=readSchedule();}catch(e){showPage('teacher');throw e;}
-        if(creating||name!==classProfile.name||schedule!==(classProfile.schedule||''))profile={...classProfile,name,schedule};
+        if(creating||name!==classProfile.name||schedule!==(classProfile.schedule||''))profile={id:classProfile.id,name,schedule,createNew:creating};
+        const changes=recordChanges(true);
+        if(changes.length)profile={id:classProfile.id,...profile,weekRecordChanges:changes};
       }
       for(const [id,d] of drafts){
         if(!changed(d))continue;
@@ -190,7 +240,10 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   form.onsubmit=e=>{e.preventDefault();void saveAll();};
   showDraft();showPage(tab,true);
   if (tab==='weeks' && Number.isInteger(focusWeek) && focusWeek>=0 && focusWeek<4) {
-    const start=get('week-start-'+focusWeek);
-    start.focus();start.select();
+    if(focusRecord)get('record-date-'+focusWeek).focus();
+    else {
+      const start=get('week-start-'+focusWeek);
+      start.focus();start.select();
+    }
   }
 }

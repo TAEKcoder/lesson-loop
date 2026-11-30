@@ -17,15 +17,16 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.7';
+import AudioEngine from './audio-engine.js?v=1.7.8';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
+import { renderWeekGrid } from './week-attendance.js';
 import { bindMarkerGestures } from './marker-gestures.js';
 import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
-import { normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
-import { pendingRepeatKey, readLibrary, saveLibrary, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
+import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
+import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
 bindSidebarLayout(document);
 bindInteractionMotion(document);
@@ -188,6 +189,7 @@ function renderWarmups(){
 function renderView(){
  document.querySelector('.app-shell').classList.toggle('is-home',homeOpen);
  viewMotion.show(homeOpen);
+ $('lesson-week-record').hidden=homeOpen||isWarmup();
  if(homeOpen)placeControl('aux-standby-toggle',$('home-actions'));
  if(homeOpen)$('go-home').setAttribute('aria-current','page');else $('go-home').removeAttribute('aria-current');
 }
@@ -229,6 +231,37 @@ function render(){
   renderWarmups();
   renderWeeks(); renderControls(); drawWaveform();
 }
+const pendingAttendance=new Map();
+function displayedWeekRecords(owner){
+ return readWeekRecords(owner).map((record,index)=>{
+  const pending=pendingAttendance.get(owner.id+'/'+index);
+  return pending ? mergeWeekRecordFields(record,{attendance:pending.attendance}) : record;
+ });
+}
+function renderLessonRecord(index,record){
+ const date=record?.date;
+ const attendance=record?.attendance;
+ const meta=[];
+ if(date){
+  const [year,month,day]=date.split('-');
+  meta.push(`${year}년 ${Number(month)}월 ${Number(day)}일`);
+ }
+ if(attendance!=null)meta.push(`참석 ${attendance}명`);
+ const metaLine=$('lesson-record-meta'),memo=$('lesson-record-memo');
+ metaLine.textContent=meta.join(' · ');
+ metaLine.hidden=!meta.length;
+ memo.textContent=record?.memo||'';
+ memo.hidden=!memo.textContent;
+ $('lesson-record-week').value=String(index);
+ const field=$('empty-record-count');
+ if(document.activeElement!==field || field.dataset.teacherId!==teacher().id || field.dataset.recordIndex!==String(index)){
+  field.dataset.teacherId=teacher().id;
+  field.dataset.recordIndex=String(index);
+  field.dataset.savedAttendance=String(attendance??'');
+  field.value=field.dataset.savedAttendance;
+ }
+ $('lesson-record-edit').textContent=record?'기록 수정':'기록하기';
+}
 function renderWeeks(){
  const song=lessonTrack(), selected=library.selectedWeek, w=week();
  renderWeekStop(song, selected);
@@ -238,7 +271,14 @@ function renderWeeks(){
   $('range-summary').textContent=p.valid?`${timeText(p.start)} – ${timeText(p.end)} · ${repeatEnabled()?'한 곡 반복':library.settings.warmupAutoNext?'다음 곡으로 이어 재생':'한 곡 재생'}`:'음원을 연결해 주세요';
   return;
  }
- $('week-grid').innerHTML=Array.from({length:4},(_,i)=>{const item=song?.weeks[i]||{start:0,end:null},validRange=sourceDuration(song)?effectivePlaybackRange(song,'lesson',i,sourceDuration(song)):null;return `<div class="week-entry"><button class="week-card ${i===selected?'active':''}" data-week="${i}" aria-pressed="${i===selected}" ${song&&!sourceSwitching&&validRange?.valid!==false?'':'disabled'} title="${esc(validRange?.valid===false?validRange.warning:'주차 선택')}"><span class="week-card-top">WEEK 0${i+1}<span class="week-dot"></span></span><h3>${i+1}주차</h3><div class="week-times">${timeText(item.start)}<i>–</i>${item.end===null?'끝까지':timeText(item.end)}</div><div class="week-card-bottom"><span>${validRange?.valid===false?'다듬기 범위 밖':item.end===null?'종료 시간 미설정':`${Math.round((item.end-item.start)*100)/100}초 구간`}</span>${i===selected?icon('volume'):icon('play')}</div></button><button type="button" class="week-edit-shortcut" data-edit-week="${i}" aria-label="${i+1}주차 시간 수정" title="${i+1}주차 시간 수정" ${song?'':'disabled'}>${icon('pencil')}</button></div>`;}).join('');
+ const owner=teacher(),records=displayedWeekRecords(owner),duration=sourceDuration(song);
+ renderLessonRecord(selected,records[selected]);
+ renderWeekGrid($('week-grid'),owner.id,records.map((record,index)=>{
+  const range=duration && effectivePlaybackRange(song,'lesson',index,duration);
+  return {index,selected:index===selected,item:song?.weeks?.[index]||{start:0,end:null},record,
+   selectable:Boolean(song&&!sourceSwitching&&range?.valid!==false),editableTime:Boolean(song),
+   warning:range?.valid===false?range.warning:'',timeText,icon,esc};
+ }));
  $('active-week-tag').innerHTML=`WEEK 0${selected+1} <span>${selected+1}주차 구간</span>`;
  $('range-summary').textContent=`${weekOnlyEnabled()?'주차만 재생':'연습 구간'} ${timeText(w.start)} – ${w.end===null?'곡 끝':timeText(w.end)}`;
 }
@@ -325,6 +365,9 @@ function renderEmptyPlayer(){
  panel.hidden=!empty;
  const card=$('player-card'),deck=$('player-deck');
  card.classList.toggle('is-empty-player',empty);
+ $('lesson-record-week').hidden=!empty||isWarmup();
+ $('empty-record-count-field').hidden=!empty||isWarmup();
+ $('lesson-record-heading').textContent=empty?'수업 기록':`${library.selectedWeek+1}주차 수업 기록`;
  deck.inert=empty;
  if(empty)deck.setAttribute('aria-hidden','true');else deck.removeAttribute('aria-hidden');
  // An empty deck is inert. Its song controls live on the drop card until audio is connected.
@@ -1212,12 +1255,12 @@ async function saveClassManagement(profile,rows){
   return {createdId};
  }finally{isImporting=false;renderQueueControls();}
 }
-function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focusWeek}={}){
+function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focusWeek,focusRecord=false}={}){
  const owner=library.teachers.find(item=>item.id===teacherId)||teacher();
  const profile=warmup?null:creating?{id:uid(),name:'',schedule:'',createNew:true}:
-   {id:owner.id,name:owner.name,schedule:owner.schedule||'',createNew:false};
+   {id:owner.id,name:owner.name,schedule:owner.schedule||'',weekRecords:displayedWeekRecords(owner),createNew:false};
  const songs=warmup?library.warmupTracks:creating?[]:owner.tracks;
- openClassManager({classProfile:profile,warmup,tracks:songs,focusWeek,
+ openClassManager({classProfile:profile,warmup,tracks:songs,focusWeek:focusWeek??(creating?0:library.selectedWeek),focusRecord,
   songId:songId||(warmup?library.selectedWarmupTrack:library.selectedTrack),
   initialTab:tab||(warmup?'song':'teacher'),initSchedulePicker,save:saveClassManagement,
   openTool(action,id,fromTab,ownerId){
@@ -1247,7 +1290,7 @@ function showDeleteSong(t,song){
  };
 }
 function showDeleteClass(t){
- showModal('이 수업을 삭제할까요?',`<p class="modal-note">${esc(t.name)} 선생님의 수업과 연결된 ${t.tracks.length}곡의 기기 저장본, 주차 설정이 삭제됩니다. 원래 음원 파일은 그대로 유지됩니다.</p><div class="modal-actions"><button class="secondary-button" id="delete-cancel">취소</button><button class="primary-button" id="confirm-delete">수업 삭제</button></div>`);
+ showModal('이 수업을 삭제할까요?',`<p class="modal-note">${esc(t.name)} 선생님의 수업과 연결된 ${t.tracks.length}곡의 기기 저장본, 주차 설정과 수업 기록이 삭제됩니다. 원래 음원 파일은 그대로 유지됩니다.</p><div class="modal-actions"><button class="secondary-button" id="delete-cancel">취소</button><button class="primary-button" id="confirm-delete">수업 삭제</button></div>`);
  $('delete-cancel').onclick=closeModal;
  $('confirm-delete').onclick=async()=>{await engine.pause();for(const s of t.tracks)await deleteAudio(s.id);library.teachers=library.teachers.filter(x=>x.id!==t.id);if(!library.teachers.length)library.teachers=[{id:uid(),name:'나의',schedule:'',tracks:[]}];library.selectedTeacher=library.teachers[0].id;library.selectedTrack=teacher().tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();await persist();render();closeModal();toast('수업을 삭제했습니다.');};
 }
@@ -1324,7 +1367,10 @@ function showHelp(){
 async function exportBackup(includeAudio){
  const progress=$('backup-progress');if(progress)progress.textContent='백업 파일 준비 중…';
  try{
-  const result={type:'lessonloop-backup',version:1,createdAt:new Date().toISOString(),library:structuredClone(library),audio:[]};
+  const snapshot=structuredClone(library);
+  // A settings backup also works from memory if local storage is unavailable.
+  const stored=await readLibrary().catch(()=>null);
+  const result={type:'lessonloop-backup',version:1,createdAt:new Date().toISOString(),library:withStoredWeekRecords(snapshot,stored),audio:[]};
   if(includeAudio){for(const s of allLibraryTracks(result.library)){const blob=await getAudio(s.id);if(blob){const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(blob);});result.audio.push({id:s.id,data,name:s.fileName||'audio',type:blob.type});}}}
   const blob=new Blob([JSON.stringify(result)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`LessonLoop-${new Date().toLocaleDateString('sv-SE')}${includeAudio?'-음원포함':''}.lessonloop`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);if(progress)progress.textContent='백업 파일을 내려받았습니다.';toast('백업 파일을 내려받았습니다.');
  }catch(error){fail(error);if(progress)progress.textContent='백업하지 못했습니다.';}
@@ -1387,6 +1433,66 @@ $('modal').addEventListener('close',()=>{
 $('track-list').onclick=e=>{
  const button=e.target.closest('[data-track]');
  if(button){playlistDialog.close();selectTrack(button.dataset.track).catch(fail);}
+};
+function commitAttendance(input){
+ const index=Number(input.dataset.weekAttendance??input.dataset.recordIndex),id=input.dataset.teacherId;
+ const owner=library.teachers.find(t=>t.id===id);
+ if(!owner||restoring)return;
+ const attendance=parseWeekRecord({date:'',attendance:input.value,memo:''})?.attendance??null;
+ input.value=attendance===null?'':String(attendance);
+ if(input.value===input.dataset.savedAttendance)return;
+ input.dataset.savedAttendance=input.value;
+ const key=id+'/'+index, edit={attendance};
+ pendingAttendance.set(key,edit);
+ // Capture the teacher and week before navigation. Serialize with other library writes.
+ const write=saveChain.catch(()=>{}).then(async()=>{
+  const classProfile={id,weekRecordChanges:[{index,fields:{attendance}}]};
+  const result=await commitMaterialImport(library,[],new Map(),{classProfile});
+  const saved=result.library.teachers.find(t=>t.id===id);
+  const current=library.teachers.find(t=>t.id===id);
+  if(current && saved){
+   const records=readWeekRecords(current);
+   records[index]=saved.weekRecords?.[index]??null;
+   if(records.some(Boolean))current.weekRecords=records;else delete current.weekRecords;
+  }
+ });
+ saveChain=write;
+ write.then(()=>{
+  if(pendingAttendance.get(key)===edit && !homeOpen && !isWarmup() && teacher().id===id){
+   toast(attendance===null?`${index+1}주차 참석 인원을 지웠습니다.`:`${index+1}주차 참석 ${attendance}명을 저장했습니다.`);
+  }
+ },fail).finally(()=>{
+  if(pendingAttendance.get(key)!==edit)return;
+  pendingAttendance.delete(key);
+  if(!homeOpen&&!isWarmup()&&teacher().id===id)renderWeeks();
+ });
+}
+document.addEventListener('focusout',event=>{
+ const input=event.target.closest?.('input[data-week-attendance], #empty-record-count');
+ if(!input)return;
+ try{commitAttendance(input);}
+ catch(error){input.value=input.dataset.savedAttendance;toast(error.message,true);}
+});
+document.addEventListener('keydown',event=>{
+ const input=event.target.closest?.('input[data-week-attendance], #empty-record-count');
+ if(!input||event.isComposing||!['Enter','Escape'].includes(event.key))return;
+ event.preventDefault();
+ if(event.key==='Escape')input.value=input.dataset.savedAttendance;
+ if(event.key==='Enter'){
+  try{commitAttendance(input);}
+  catch(error){toast(error.message,true);input.select();return;}
+ }
+ input.blur();
+});
+$('lesson-record-edit').onclick=()=>manageClass({tab:'weeks',focusWeek:library.selectedWeek,focusRecord:true});
+$('lesson-record-week').onchange=event=>{
+ if(homeOpen||isWarmup()||sourceSwitching||$('empty-upload-panel').hidden){
+  event.target.value=String(library.selectedWeek);
+  return;
+ }
+ library.selectedWeek=Number(event.target.value);
+ renderWeeks();
+ void persist();
 };
 $('week-grid').onclick=e=>{
  const edit=e.target.closest('[data-edit-week]');

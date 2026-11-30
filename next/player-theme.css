@@ -678,3 +678,71 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   .home-actions { justify-content:flex-start; }
   #aux-standby-toggle { min-height:34px; padding:5px 8px; gap:4px; font-size:12px; }
 }
+
+.lesson-week-record {
+  margin-top:14px; padding:14px 18px; border:1px solid var(--hairline,#48434b);
+  border-radius:14px; background:var(--panel,#232127); color:var(--text,#f1eef3);
+}
+.lesson-week-record[hidden], .lesson-week-record [hidden] { display:none; }
+.lesson-record-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.lesson-record-header h2 { margin:0; font-size:16px; line-height:1.4; font-weight:650; }
+.lesson-record-header :is(select,button) {
+  min-height:34px; padding:4px 10px; border:1px solid var(--hairline,#504b53); border-radius:8px;
+  background:var(--surface,#302d33); color:inherit; font:inherit; font-size:14px; cursor:pointer;
+}
+.empty-attendance { display:inline-flex; align-items:center; gap:3px; color:var(--muted,#c6bec8); font-size:14px; }
+.empty-attendance input { width:4ch; min-width:0; min-height:32px; padding:3px; color:var(--text); background:var(--surface); border:1px solid var(--hairline); border-radius:6px; font:inherit; text-align:center; }
+#lesson-record-week { width:auto; max-width:100%; }
+#lesson-record-edit { margin-left:auto; color:var(--accent,#ffc4d7); }
+#lesson-record-meta { margin:6px 0 0; color:var(--muted,#c6bec8); font-size:14px; }
+#lesson-record-memo { margin:7px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; font-size:15px; }
+@media (max-width:520px) { .lesson-week-record { padding:12px; } }
+
+#player-card .week-entry {
+  container-type:inline-size;
+  --week-head-x:clamp(5px,.8vw,10px);
+  --week-head-y:8px;
+}
+#player-card .player-weeksrail .week-entry .week-card {
+  height:auto; padding-top:var(--week-head-y);
+}
+.week-heading-space { display:block; height:27px; flex:none; }
+#player-card .week-entry-heading {
+  position:absolute; top:var(--week-head-y); left:var(--week-head-x); right:36px;
+  display:flex; align-items:center; gap:5px; min-width:0; pointer-events:none;
+}
+#player-card .week-entry-heading .week-name {
+  white-space:nowrap; font-size:14px; font-weight:550; line-height:1.25;
+  color:var(--album-text,#dad6de);
+}
+#player-card .week-card.active + .week-entry-heading .week-name { color:var(--album-accent,#ffd8e1); }
+#player-card .week-attendance-field {
+  display:inline-flex; align-items:center; flex:none; gap:2px; min-height:27px; padding:0 4px;
+  color:var(--album-muted,#c7bfcb); background:rgb(15 14 18 / 28%);
+  border:1px solid var(--hairline,#5b545e); border-radius:6px;
+  font-size:12px; line-height:1; cursor:text; pointer-events:auto;
+}
+#player-card .week-attendance-field input {
+  width:3ch; min-width:0; padding:3px 0; border:0; outline:none; color:var(--album-text,#f3edf2);
+  background:transparent; text-align:center; font:inherit; font-size:14px; font-variant-numeric:tabular-nums;
+}
+#player-card .week-attendance-field input::placeholder { color:var(--album-muted,#c7bfcb); }
+#player-card .week-attendance-field:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
+@container (max-width:132px) {
+  #player-card .week-entry-heading { right:var(--week-head-x); }
+  #player-card .player-weeksrail .week-entry .week-card { padding-bottom:34px; }
+  #player-card .week-entry .week-edit-shortcut { top:auto; bottom:4px; right:50%; transform:translateX(50%); }
+}
+@media(max-width:480px) {
+  #player-card .player-layout:has(.week-attendance-field):not(:has(#weeks-section.hidden)) {
+    grid-template-columns:max(90px,21vw) minmax(0,1fr);
+  }
+  #player-card .player-weeksrail:has(.week-attendance-field) { padding-inline:4px; scrollbar-gutter:auto; }
+}
+@container (max-width:99px) {
+  #player-card .week-entry-heading { left:2px; right:2px; justify-content:center; gap:3px; }
+  #player-card .week-entry-heading .week-name { font-size:12px; }
+  #player-card .week-attendance-field { min-height:30px; padding-inline:3px; gap:1px; font-size:11px; }
+  #player-card .week-attendance-field input { width:2.4ch; font-size:16px; }
+  #player-card .week-heading-space { height:30px; }
+}

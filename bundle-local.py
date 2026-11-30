@@ -64,6 +64,7 @@ modules = [
     inline_module('audio-engine.js'),
     inline_module('storage.js'),
     scoped_module('playback-shortcut.js', ['bindPlaybackSpace','bindLessonShortcuts']),
+    scoped_module('week-attendance.js', ['renderWeekGrid']),
     scoped_module('sidebar-layout.js', ['bindSidebarLayout']),
     scoped_module('aux-standby.js', ['createAuxStandby']),
     scoped_module('view-motion.js', ['createViewMotion']),

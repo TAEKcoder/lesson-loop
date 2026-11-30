@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeLibrary, allLibraryTracks, validateBackup, repairFilenameTitles } from './next/library-model.js';
+import { normalizeLibrary, allLibraryTracks, validateBackup, repairFilenameTitles, readWeekRecords, parseWeekRecord } from './next/library-model.js';
 import { artworkIdentity } from './next/track-identity.js';
 
 const lesson = () => ({id:'song',title:'수업곡',weeks:Array.from({length:4},(_,i)=>({start:i*10,end:(i+1)*10}))});
@@ -8,6 +8,40 @@ const legacy = () => ({version:1,selectedTeacher:'teacher',selectedTrack:'song',
  settings:{rate:.8,volume:0,fade:2,repeat:true},teachers:[{id:'teacher',name:'쏠라',schedule:'화요일',tracks:[lesson()]}]});
 const backup = library => ({type:'lessonloop-backup',version:1,library,audio:[]});
 const audio = id => ({id,data:'data:audio/mpeg;base64,YXVkaW8=',type:'audio/mpeg',name:'음원.mp3'});
+
+test('week records distinguish absent counts from zero, preserve notes, and validate local calendar dates',()=>{
+ const empty={date:'',attendance:'',memo:''};
+ assert.equal(parseWeekRecord(empty),null);
+ const record=parseWeekRecord({date:'2028-02-29',attendance:'00',memo:'준비\n  다음 시간'});
+ assert.deepEqual(record,{date:'2028-02-29',attendance:0,memo:'준비\n  다음 시간'});
+ assert.deepEqual(parseWeekRecord({...empty,memo:'안무'}),{date:'',attendance:null,memo:'안무'});
+ for(const date of ['2026-02-29','2026-04-31','0000-01-01','26-1-1']) {
+  assert.throws(()=>parseWeekRecord({...empty,date}),/날짜/);
+ }
+ for(const attendance of ['3.2','-1','1e2','NaN','9007199254740992']) {
+  assert.throws(()=>parseWeekRecord({...empty,attendance}),/참석/);
+ }
+});
+
+test('teacher records survive backups independently of songs; legacy libraries need no migration',()=>{
+ const original=legacy(),teacher=original.teachers[0];
+ assert.deepEqual(readWeekRecords(teacher),[null,null,null,null]);
+ assert.equal(Object.hasOwn(teacher,'weekRecords'),false);
+ teacher.tracks=[];
+ const record={date:'2026-11-30',attendance:null,memo:'추가 연습'};
+ teacher.weekRecords=[null,record,null,null];
+ const saved=validateBackup(JSON.parse(JSON.stringify(backup(original))));
+ const restored=normalizeLibrary(saved.library).teachers[0];
+ const draft=readWeekRecords(restored);
+ assert.deepEqual(draft,teacher.weekRecords);
+ draft[1].memo='취소할 수정';
+ assert.equal(restored.weekRecords[1].memo,record.memo);
+ for(const records of [{},[],[null,null,null],[null,null,null,{...record,date:'2026-11-31'}],
+    [null,null,null,{...record,attendance:'0'}],[null,null,null,{...record,memo:42}]]) {
+  restored.weekRecords=records;
+  assert.throws(()=>validateBackup(saved),/주차별 수업 기록/);
+ }
+});
 
 test('legacy migration preserves lesson references, ranges and preferences while resetting original speed', () => {
  const library=legacy(),teachers=library.teachers,track=library.teachers[0].tracks[0],weeks=structuredClone(track.weeks);

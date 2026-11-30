@@ -76,7 +76,28 @@ export function readLibrary(repair) {
     return request;
   });
 }
-export const saveLibrary = library => transaction('library', 'readwrite', store => store.put(library, 'main'));
+// A tab can still hold an older copy of a record edited in another window.
+export function withStoredWeekRecords(library, stored) {
+  if (!stored?.teachers) return library;
+  const latest = new Map(stored.teachers.map(teacher => [teacher.id, teacher]));
+  const teachers = library.teachers.map(teacher => {
+    const owner = latest.get(teacher.id);
+    if (!owner || (owner.weekRecords === undefined && teacher.weekRecords === undefined)) return teacher;
+    const updated = {...teacher};
+    if (owner.weekRecords === undefined) delete updated.weekRecords;
+    else updated.weekRecords = owner.weekRecords;
+    return updated;
+  });
+  return {...library, teachers};
+}
+export async function saveLibrary(library) {
+  await transaction('library', 'readwrite', store => {
+    const request = store.get('main');
+    request.onsuccess = () => store.put(withStoredWeekRecords(library, request.result), 'main');
+    return request;
+  });
+  return 'main';
+}
 // Some WebKit stores accept ArrayBuffers but reject Blob/File writes at commit.
 // Retry the complete transaction, retaining the original bytes, type and name.
 let storeAudioAsBytes=false;

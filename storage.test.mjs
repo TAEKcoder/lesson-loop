@@ -2,6 +2,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTime, formatTime, inspectAudio } from './dist/storage.js';
 
+test('ordinary saves from a stale tab cannot erase a saved week record or revive a cleared one',async t=>{
+ const previous=globalThis.indexedDB;
+ t.after(()=>{globalThis.indexedDB=previous;});
+ let stored={teachers:[{id:'t',name:'이전 이름'}]};
+ const stale=structuredClone(stored);
+ const records=[null,{date:'2026-11-30',attendance:0,memo:'휴강'},null,null];
+ stored.teachers[0].weekRecords=records;
+ const db={transaction(storeName,mode){
+  assert.equal(storeName,'library');assert.equal(mode,'readwrite');
+  const tx={objectStore(){return {
+   get(){const read={result:structuredClone(stored)};queueMicrotask(()=>read.onsuccess());return read;},
+   put(value){stored=structuredClone(value);queueMicrotask(()=>tx.oncomplete());}
+  };}};
+  return tx;
+ }};
+ globalThis.indexedDB={open(){const request={result:db};queueMicrotask(()=>request.onsuccess());return request;}};
+ const {saveLibrary}=await import('./next/storage.js?week-record-stale-save');
+ stale.teachers[0].name='새 이름';
+ assert.equal(await saveLibrary(stale),'main');
+ assert.deepEqual(stored.teachers[0],{id:'t',name:'새 이름',weekRecords:records});
+ assert.equal(stale.teachers[0].weekRecords,undefined);
+ stale.teachers[0].weekRecords=structuredClone(records);
+ delete stored.teachers[0].weekRecords;
+ await saveLibrary(stale);
+ assert.equal(stored.teachers[0].weekRecords,undefined);
+});
+
 test('a WebKit Blob rejection retries with identical bytes and file metadata', async () => {
   const {writeOriginalAudio}=await import('./next/storage.js?original-byte-fallback');
   const file=new File([new Uint8Array([0,255,19,8])],'Original.wav',{type:'audio/wav',lastModified:120});

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeMaterialRows, commitMaterialImport } from './next/material-import-store.js';
+import { changedWeekRecordFields } from './next/library-model.js';
 
 function existingLibrary() {
   return {
@@ -20,6 +21,54 @@ function existingLibrary() {
 }
 
 const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
+
+test('a stale class editor and inline attendance edit preserve each other’s fields in the same week',()=>{
+ const library=existingLibrary(),teacher=library.teachers[0];
+ const save=fields=>mergeMaterialRows(library,[],new Map(),{
+  classProfile:{id:teacher.id,weekRecordChanges:[{index:2,fields}]}
+ });
+ const opened={date:'2026-11-30',attendance:10,memo:'원래 메모'};
+ save(opened);
+ save({attendance:0});
+ const changed=changedWeekRecordFields(opened,{...opened,date:'2026-12-01',memo:'다음 연습'});
+ assert.deepEqual(changed,{date:'2026-12-01',memo:'다음 연습'});
+ save(changed);
+ assert.deepEqual(teacher.weekRecords[2],{date:'2026-12-01',attendance:0,memo:'다음 연습'});
+ save({attendance:null});
+ assert.deepEqual(teacher.weekRecords[2],{date:'2026-12-01',attendance:null,memo:'다음 연습'});
+ assert.throws(()=>save({attendance:'2'}),/주차별/);
+ assert.throws(()=>save({attendance:-1}),/주차별/);
+ assert.deepEqual(changedWeekRecordFields(null,{date:'',attendance:0,memo:''}),{attendance:0});
+ const before=teacher.weekRecords[2];
+ save({attendance:5});
+ save(changedWeekRecordFields(before,null));
+ assert.deepEqual(teacher.weekRecords[2],{date:'',attendance:5,memo:''});
+ save({attendance:null});
+ assert.equal(teacher.weekRecords,undefined);
+});
+
+test('class record commits merge just the edited weeks even when no song is connected',()=>{
+ const library=existingLibrary(),other=library.teachers[1],media=new Map();
+ const userRecord={date:'2026-11-30',attendance:0,memo:'휴강'};
+ const second={date:'',attendance:8,memo:''};
+ const update=(index,record)=>mergeMaterialRows(library,[],media,{
+  classProfile:{id:other.id,weekRecordChanges:[{index,record}]}
+ });
+ const first=update(0,userRecord);
+ assert.deepEqual(first.audio,[]);assert.equal(first.touched.size,0);
+ const oldProfile=structuredClone(other);
+ update(1,second);
+ mergeMaterialRows(library,[],media,{classProfile:{...oldProfile,name:'이름 변경'}});
+ assert.deepEqual(other.weekRecords,[userRecord,second,null,null]);
+ update(0,null);
+ assert.equal(other.name,'이름 변경');assert.deepEqual(other.weekRecords,[null,second,null,null]);
+ assert.equal(library.teachers[0].weekRecords,undefined);
+ assert.throws(()=>update(4,second),/주차별 수업 기록/);
+ assert.throws(()=>update(1,{...second,attendance:-1}),/주차별 수업 기록/);
+ assert.deepEqual(other.weekRecords,[null,second,null,null]);
+ update(1,null);
+ assert.equal(other.weekRecords,undefined);
+});
 
 test('source-confirmed tag boundaries survive edits and reset on a different original file',()=>{
   const library=existingLibrary(), song=library.teachers[0].tracks[1];
