@@ -1,3 +1,4 @@
+import { changeDialogPanel } from './interaction-motion.js';
 import { trackFileTitle, readTrackIdentity } from './track-identity.js';
 import { readManualWeeks, enableWeekTimeShortcuts } from './material-import-dialog.js';
 import { formatTime } from './storage.js';
@@ -64,7 +65,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   for(const song of tracks)select.add(new Option([song.title,song.artist].filter(Boolean).join(' · '),song.id));
   select.add(new Option('새 곡 추가','@new'));
   if(!dialog.open)dialog.showModal();
-  let busy=false, afterSave=null;
+  let busy=false, afterSave=null, pageShown=false;
   function readFields(){
     const d=draftFor(key);
     d.title=title.value.trim();d.artist=artist.value.trim();
@@ -80,13 +81,18 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     if(!warmup)d.fields.forEach((f,i)=>{get('week-start-'+i).value=f.start;get('week-end-'+i).value=f.end;});
   }
   function showPage(page,focus=false){
-    tab=page;
-    for(const [key] of pages){
-      const node=get('manage-'+key+'-tab');
-      node.setAttribute('aria-selected',String(key===tab));node.tabIndex=key===tab?0:-1;
-      get('manage-'+key+'-panel').hidden=key!==tab;
+    const changing=pageShown && tab!==page;
+    function renderPage(){
+      tab=page;
+      for(const [key] of pages){
+        const node=get('manage-'+key+'-tab');
+        node.setAttribute('aria-selected',String(key===tab));node.tabIndex=key===tab?0:-1;
+        get('manage-'+key+'-panel').hidden=key!==tab;
+      }
+      get('manage-target').hidden=tab==='teacher';
     }
-    get('manage-target').hidden=tab==='teacher';
+    if(changing)changeDialogPanel(dialog,renderPage);else renderPage();
+    pageShown=true;
     if(focus)get('manage-'+tab+'-tab').focus({preventScroll:true});
   }
   function changed(d){

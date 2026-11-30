@@ -3,8 +3,71 @@ import { artworkIdentity } from './track-identity.js';
 import { getCoverCredit } from './online-cover.js';
 import { manualCoverBlob } from './manual-cover.js';
 
+// The old sleeve is decorative during the insertion. Its URL stays alive only
+// until the record is inside; the interactive cover always describes the selected track.
+function createSleeveExchange(container) {
+  const disc=container.querySelector('.vinyl');
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let motion=null, inserted=null, outgoing='', fallbackTimer;
+
+  function releaseSleeve() {
+    if (!outgoing) return;
+    container.style.removeProperty('--outgoing-sleeve');
+    URL.revokeObjectURL(outgoing);
+    outgoing='';
+  }
+  function reset() {
+    clearTimeout(fallbackTimer);
+    inserted=null;
+    motion?.cancel();
+    motion=null;
+    releaseSleeve();
+  }
+  function move(to,duration) {
+    // Individual translate composes with the spinning record's own rotation.
+    const from=getComputedStyle(disc).translate;
+    motion?.cancel();
+    motion=disc.animate([{translate:from},{translate:to}],{
+      duration,easing:'cubic-bezier(.25,.65,.25,1)',fill:'both'
+    });
+    return motion;
+  }
+  function emerge() {
+    if (!inserted) return;
+    clearTimeout(fallbackTimer);
+    inserted=null;
+    releaseSleeve();
+    if (reduce.matches) {reset();return;}
+    const emerging=move('0px',280);
+    emerging.finished.then(()=>{
+      if (motion===emerging) {emerging.cancel();motion=null;}
+    },()=>{});
+  }
+  function insert(oldUrl) {
+    if (oldUrl) {
+      releaseSleeve();
+      outgoing=oldUrl;
+      container.style.setProperty('--outgoing-sleeve','url("'+oldUrl+'")');
+    }
+    if (reduce.matches || !disc?.animate) {reset();return;}
+    if (inserted) return;
+    const gate=move('-40%',180).finished.catch(()=>{});
+    inserted=gate;
+    gate.then(()=>{
+      if (inserted!==gate) return;
+      releaseSleeve();
+      // A remote search may take seconds. Give the neutral jacket a record
+      // in the meantime; late artwork gets a fresh exchange of its own.
+      fallbackTimer=setTimeout(emerge,1400);
+    });
+  }
+  reduce.addEventListener?.('change',()=>{if (reduce.matches) reset();});
+  return {insert,emerge,reset,get inserted(){return inserted;}};
+}
+
 // Covers are optional. Keep network and image decoding outside the audio transport.
 export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onAppearanceChange, onReviewChange) {
+  const exchange=createSleeveExchange(container);
   const image=container.querySelector('img');
   const button=container.querySelector('#refresh-cover');
   const card=container.closest('#player-card');
@@ -26,7 +89,8 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     button.title='앨범 '+label;
     button.setAttribute('aria-label',button.title);
   }
-  function clear(notify=true, nextTrackId=null) {
+  function clear(notify=true, nextTrackId=null, exchanging=false) {
+    if (!exchanging) exchange.reset();
     current?.controller.abort();
     current=null;
     pendingTrackId=nextTrackId;
@@ -51,14 +115,17 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     objectUrl='';
   }
 
-  // Only anonymous colors carry over while the new song's own artwork is pending.
   function beginTrackChange(song) {
-    clear(true,song?.hasAudio ? song.id : null);
+    exchange.insert(objectUrl);
+    objectUrl='';
+    clear(true,song?.hasAudio ? song.id : null,true);
   }
 
   function finishLookup(request) {
     if (current!==request || pendingTrackId!==request.id) return;
     pendingTrackId=null;
+    const gate=exchange.inserted;
+    if (gate) gate.then(()=>{if(current===request && exchange.inserted===gate) exchange.emerge();});
     resetAlbumPalette();
     repaint();
   }
@@ -70,6 +137,13 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       const probe=new Image();
       probe.src=url;
       await probe.decode();
+      if (current !== request || (source==='file' && container.dataset.coverSource==='online')) return false;
+      if (pendingTrackId===request.id || objectUrl) {
+        exchange.insert(objectUrl);
+        objectUrl='';
+      }
+      const gate=exchange.inserted;
+      if (gate) await gate;
       if (current !== request || (source==='file' && container.dataset.coverSource==='online')) return false;
       const previous=objectUrl;
       objectUrl=url;
@@ -87,9 +161,11 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       container.classList.add('has-cover');
       applyAlbumPalette(probe);
       repaint();
-      if (pendingTrackId===request.id) {
-        pendingTrackId=null;
+      pendingTrackId=null;
+      if (gate) {
+        exchange.emerge();
         if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && image.animate) {
+          for (const animation of reveals) animation.cancel();
           reveals=[image,background].map(node=>node.animate(
             [{opacity:0},{opacity:1}],{duration:210,easing:'ease-out'}));
         }
@@ -136,7 +212,9 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     if (sameSource && current.teacherName===teacherName && current.identity.title===identity.title &&
         current.identity.artist===identity.artist && current.manualCover?.stamp===manualCover?.stamp &&
         current.manualCover?.url===manualCover?.url && current.manualCover?.data===manualCover?.data) return;
-    clear(!sameSource,pendingTrackId===song.id ? song.id : null);
+    if (objectUrl) beginTrackChange(song);
+    const exchanging=pendingTrackId===song.id;
+    clear(!sameSource,exchanging ? song.id : null,exchanging);
     current={id:song.id,blob,filename,teacherName,identity,manualCover,title:identity.title || '음원',
       controller:new AbortController(),status:manualCover?'manual-loading':'searching',source:null,credit:null};
     setCoverButton(Boolean(manualCover));

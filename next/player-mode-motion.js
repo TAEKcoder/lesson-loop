@@ -31,7 +31,7 @@ export function createPlayerModeMotion(card) {
   const panels = ['.player-weeksrail', '#warmup-queue-controls', '#empty-upload-panel'].map(selector => card.querySelector(selector));
   const [rail, , empty] = panels;
   const songLabels = card.querySelectorAll('#track-title, #track-artist');
-  const songDetails = card.querySelectorAll('#waveform, #record-art .vinyl, #week-grid, #range-summary, #warmup-next-label');
+  const songDetails = card.querySelectorAll('#waveform, #week-grid, #range-summary, #warmup-next-label');
   const running = new Set();
   const departures = new Map();
 
@@ -101,7 +101,7 @@ export function createPlayerModeMotion(card) {
       animate(node, [{ opacity: .32, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 240);
     }
     for (const node of songDetails) {
-      // Opacity alone leaves the LP's rotation and the live waveform coordinates intact.
+      // The seek target and playback controls keep their positions.
       animate(node, [{ opacity: .42 }, { opacity: 1 }], 240);
     }
   }

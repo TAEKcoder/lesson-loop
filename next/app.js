@@ -1,3 +1,5 @@
+import { bindInteractionMotion, revealWeekSelection, changeDialogPanel } from './interaction-motion.js';
+import { createViewMotion } from './view-motion.js';
 import { createPlayerModeMotion } from './player-mode-motion.js';
 import { createShortcutFeedback } from './shortcut-feedback.js';
 import { bindPlaybackSpace, bindLessonShortcuts } from './playback-shortcut.js';
@@ -13,7 +15,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.2';
+import AudioEngine from './audio-engine.js?v=1.7.3';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { bindMarkerGestures } from './marker-gestures.js';
@@ -23,6 +25,7 @@ import { WarmupQueue } from './warmup-controller.js';
 import { normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
+bindInteractionMotion(document);
 const modeMotion=createPlayerModeMotion($('player-card'));
 const showShortcut=createShortcutFeedback($('shortcut-feedback'));
 let shortcutRevision=0,rateChoice=0,weekSelection=null;
@@ -33,6 +36,10 @@ const albumCover=createAlbumCoverDisplay($('record-art'),readAlbumArt,findOnline
 const lyrics=createLyricsDisplay({button:$('open-lyrics'),showModal,position:()=>engine.currentTime});
 let homeOpen=true,homeNeedsLoad=true,homeStop=Promise.resolve(),navigationId=0;
 const classHome=createClassHome($('class-home'),(owner,id)=>selectTeacher(owner,id).catch(fail));
+const viewMotion=createViewMotion($('class-home'),$('player-card'),outgoing=>{
+ if(outgoing===$('class-home'))classHome.reset();
+ else albumCover.clear();
+});
 let coverSource=null;
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -137,13 +144,28 @@ async function restorePendingRepeat(){
  for(const owner of library.teachers)recover('week-only/'+owner.id,owner,['weekOnly']);
  if(pending.length&&await persist())for(const [key,record] of pending)clearSavedRepeat(key,record);
 }
+let sidebarClasses='';
 function renderSidebar(){
-  $('warmup-nav').classList.toggle('active',!homeOpen&&isWarmup());$('warmup-nav').setAttribute('aria-pressed',String(!homeOpen&&isWarmup()));
-  $('teacher-count').textContent=String(library.teachers.length).padStart(2,'0');
-  const teacherButton=t=>`<button class="teacher-button ${t.id===library.selectedTeacher&&!isWarmup()&&!homeOpen?'active':''}" data-teacher="${esc(t.id)}" aria-pressed="${t.id===library.selectedTeacher&&!isWarmup()&&!homeOpen}"><span class="teacher-avatar">${esc(t.name.slice(0,1))}</span><span class="teacher-info"><strong>${esc(t.name)} 선생님</strong><small>${esc(t.schedule||'수업 시간 미설정')}</small></span>${t.id===library.selectedTeacher&&!isWarmup()&&!homeOpen?icon('chevron'):''}</button>`;
-  $('teacher-list').innerHTML=groupClassesByDay(library.teachers).map(group=>
-    `<section class="class-day" aria-label="${group.label} 수업"><h3 class="class-day-label">${group.label}</h3><div class="class-day-entries">${group.teachers.map(teacherButton).join('')}</div></section>`
-  ).join('');
+ const warmActive=!homeOpen&&isWarmup(),activeTeacher=!homeOpen&&!warmActive?teacher()?.id:null;
+ $('warmup-nav').classList.toggle('active',warmActive);
+ $('warmup-nav').setAttribute('aria-pressed',String(warmActive));
+ $('teacher-count').textContent=String(library.teachers.length).padStart(2,'0');
+ const roster=JSON.stringify(library.teachers.map(t=>[t.id,t.name,t.schedule]));
+ const list=$('teacher-list');
+ if(roster!==sidebarClasses){
+   sidebarClasses=roster;
+   const focus=list.contains(document.activeElement)?document.activeElement.dataset.teacher:null;
+   const teacherButton=t=>`<button class="teacher-button" data-teacher="${esc(t.id)}"><span class="teacher-avatar">${esc(t.name.slice(0,1))}</span><span class="teacher-info"><strong>${esc(t.name)} 선생님</strong><small>${esc(t.schedule||'수업 시간 미설정')}</small></span>${icon('chevron')}</button>`;
+   list.innerHTML=groupClassesByDay(library.teachers).map(group=>
+     `<section class="class-day" aria-label="${group.label} 수업"><h3 class="class-day-label">${group.label}</h3><div class="class-day-entries">${group.teachers.map(teacherButton).join('')}</div></section>`
+   ).join('');
+   if(focus)list.querySelector(`[data-teacher="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+ }
+ for(const button of list.querySelectorAll('[data-teacher]')){
+   const selected=button.dataset.teacher===activeTeacher;
+   button.classList.toggle('active',selected);
+   button.setAttribute('aria-pressed',String(selected));
+ }
 }
 function renderWarmups(){
  $('warmup-nav').classList.toggle('active',isWarmup());$('warmup-nav').setAttribute('aria-pressed',String(isWarmup()));
@@ -159,21 +181,18 @@ function renderWarmups(){
 
 function renderView(){
  document.querySelector('.app-shell').classList.toggle('is-home',homeOpen);
- $('class-home').hidden=!homeOpen;$('player-card').hidden=homeOpen;
+ viewMotion.show(homeOpen);
  $('workspace-label').textContent=homeOpen?'수업 홈':'수업 플레이어';
  if(homeOpen)$('go-home').setAttribute('aria-current','page');else $('go-home').removeAttribute('aria-current');
 }
 function showHome(){
- if(homeOpen){
-   if(homePlayRequest){homePlayRequest=null;++navigationId;}
-   return;
- }
+ if(homeOpen){homePlayRequest=null;++navigationId;return;}
  homePlayRequest=null;
  modeMotion.cancel();previewingSelection=false;clearShortcut();++navigationId;homeOpen=true;waveTrim.cancel();closeMarkerMenu();warmupQueue.cancel();warmupQueue.invalidate();
  if(sourceSwitching){++switching;weekAction++;sourceSwitching=false;homeNeedsLoad=true;}
  homeStop=(engine.isPlaying || ['starting','stopping','pausing'].includes(engine.state)||engine.rateChanging)?
    stopPlayback().catch(fail):Promise.resolve();
- albumCover.clear();lyrics.clear();render();$('home-heading').focus();
+ lyrics.clear();render();$('home-heading').focus({preventScroll:true});
 }
 function render(){
   renderView();
@@ -545,7 +564,11 @@ async function selectWeek(index){
  const choice={index,revision:++shortcutRevision,title:(index+1)+'주차',detail:timeText(start)+' – '+(end===null?'곡 끝':timeText(end))};
  showShortcut(choice.title,choice.detail,true);
  if(!activeBlob){
-   library.selectedWeek=index;await loadCurrent({resetRate:false});render();void persist();return;
+   library.selectedWeek=index;
+   const request=switching+1;
+   await loadCurrent({resetRate:false});
+   if(request!==switching||homeOpen)return;
+   render();revealWeekSelection($('week-grid'));void persist();return;
  }
  // Keep the original pause fade, then cue the latest requested week. If another
  // key arrives while seeking, let preparation finish before cueing that week.
@@ -571,7 +594,7 @@ async function selectWeek(index){
      const positioned=await engine.preparePosition(week().start);
      if(!current()||!positioned)return;
    }while(job.choice!==target);
-   renderWeeks();renderControls();drawWaveform();void persist();applied=true;
+   renderWeeks();renderControls();drawWaveform();revealWeekSelection($('week-grid'));void persist();applied=true;
    if(shortcutRevision===target.revision)showShortcut(target.title,target.detail);
  }finally{
    if(weekSelection===job)weekSelection=null;
@@ -586,7 +609,7 @@ async function selectTeacher(id,chosenSong){
  const fromHome=homeOpen,sameTeacher=id===library.selectedTeacher,ticket=++navigationId;
  if(fromHome){
    await homeStop;if(ticket!==navigationId)return;
-   homeOpen=false;classHome.reset();renderView();
+   homeOpen=false;renderView();
  }
  const requested=owner.tracks.find(s=>s.id===chosenSong);
  const next=requested||(sameTeacher?owner.tracks.find(s=>s.id===library.selectedTrack):null)||owner.tracks.find(s=>s.hasAudio)||owner.tracks[0];
@@ -611,7 +634,7 @@ async function selectTrack(id){
 }
 async function selectWarmup(id){
  const fromHome=homeOpen,ticket=++navigationId;
- if(fromHome){await homeStop;if(ticket!==navigationId)return;homeOpen=false;classHome.reset();renderView();}
+ if(fromHome){await homeStop;if(ticket!==navigationId)return;homeOpen=false;renderView();}
  const next=library.warmupTracks.find(s=>s.id===id)||library.warmupTracks[0];
  const unchanged=isWarmup()&&next?.id===track()?.id;
  if(unchanged&&!fromHome)return;
@@ -736,7 +759,15 @@ async function importAudio(files){
   navigator.storage?.persist?.().catch(()=>{});
  }finally{isImporting=false;$('connect-audio').disabled=false;renderQueueControls();}
 }
-function showModal(title,html,eyebrow='LESSON LOOP'){trimAnalysisAbort?.abort();trimAnalysisAbort=null;$('modal-title').textContent=title;$('modal-eyebrow').textContent=eyebrow;$('modal-body').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
+function showModal(title,html,eyebrow='LESSON LOOP'){
+ trimAnalysisAbort?.abort();trimAnalysisAbort=null;
+ const dialog=$('modal');
+ changeDialogPanel(dialog,()=>{
+   $('modal-title').textContent=title;$('modal-eyebrow').textContent=eyebrow;
+   $('modal-body').innerHTML=html;
+   if(!dialog.open)dialog.showModal();
+ });
+}
 function closeModal(){trimAnalysisAbort?.abort();trimAnalysisAbort=null;$('modal').close();}
 function stopClock(seconds){
  const ms=Math.round(seconds*1000);
@@ -1637,7 +1668,7 @@ window.addEventListener('drop',event=>{
    else toast('음원을 넣을 선생님 카드나 준비운동곡 버튼에 놓아 주세요.');
  }else showMaterials(files);
 });
-window.addEventListener('beforeunload',()=>{modeMotion.cancel();classHome.reset();albumCover.clear();lyrics.clear();warmupQueue.cancel();warmupQueue.invalidate();trimAnalysisAbort?.abort();engine.dispose();});
+window.addEventListener('beforeunload',()=>{viewMotion.cancel();modeMotion.cancel();classHome.reset();albumCover.clear();lyrics.clear();warmupQueue.cancel();warmupQueue.invalidate();trimAnalysisAbort?.abort();engine.dispose();});
 async function init(){
  try{const stored=await readLibrary(repairFilenameTitles);if(stored?.version===1&&stored.teachers?.length)library=stored;else await saveLibrary(library);}
  catch(error){persistenceOK=false;fail(error);}

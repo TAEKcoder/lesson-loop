@@ -101,12 +101,12 @@ test('unavailable, transparent and unreadable covers clear only the previous art
 });
 
 test('track changes carry colors, release old sleeves, and accept only the current artwork lookup', async t=>{
-  const root=pageTarget(), reviews=[], revoked=[], reveals=[], lookups=new Map();
+  const root=pageTarget(), reviews=[], revoked=[], reveals=[], discMoves=[], lookups=new Map();
   const pixels=new Map();
   let reduced=false;
   function element() {
     return {
-      dataset:{}, classList:{add(){},remove(){}}, setAttribute(){},
+      dataset:{}, style:pageTarget().style, classList:{add(){},remove(){}}, setAttribute(){},
       removeAttribute(key){delete this[key];},
       animate(){
         const effect={cancel(){this.canceled=true;}};
@@ -115,18 +115,25 @@ test('track changes carry colors, release old sleeves, and accept only the curre
       }
     };
   }
-  const sleeve=element(), background=element(), button=element(), container=element(), card=element();
+  const sleeve=element(), background=element(), button=element(), container=element(), card=element(), disc=element();
+  disc.animate=frames=>{
+    const step=Promise.withResolvers();
+    const effect={finished:step.promise,finish:step.resolve,cancel:()=>step.reject(new Error('canceled')),to:frames.at(-1).translate};
+    discMoves.push(effect);
+    return effect;
+  };
   button.querySelector=()=>({});
   container.closest=()=>card;
   card.querySelector=()=>background;
-  container.querySelector=s=>s==='img'?sleeve:button;
+  container.querySelector=s=>s==='img'?sleeve:s==='.vinyl'?disc:button;
   function global(key,value) {
     const old=Object.getOwnPropertyDescriptor(globalThis,key);
     Object.defineProperty(globalThis,key,{configurable:true,value});
     t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
   }
   global('document',{documentElement:root,querySelector:()=>null});
-  global('window',{matchMedia:()=>({matches:reduced})});
+  global('window',{matchMedia:()=>({get matches(){return reduced;}})});
+  global('getComputedStyle',()=>({translate:'none'}));
   global('Image',class {
     naturalWidth=20;
     naturalHeight=20;
@@ -156,7 +163,7 @@ test('track changes carry colors, release old sleeves, and accept only the curre
   display.update(song('B'),null);
   assert.equal(tint(),firstTint);
   assert.equal(sleeve.src,undefined);assert.equal(background.src,undefined);
-  assert.deepEqual(revoked,[firstSleeve]);assert.equal(reviews.at(-1),undefined);
+  assert.deepEqual(revoked,[]);assert.equal(discMoves.at(-1).to,'-40%');assert.equal(reviews.at(-1),undefined);
   display.update(song('B'),{});
   display.beginTrackChange(song('C'));
   assert.equal(lookups.get('B').signal.aborted,true);
@@ -166,6 +173,12 @@ test('track changes carry colors, release old sleeves, and accept only the curre
   assert.equal(tint(),firstTint);assert.equal(sleeve.src,undefined);assert.equal(reviews.at(-1),'C');
   lookups.get('C').resolve({color:[20,30,240,255]});
   await settle();
+  assert.equal(sleeve.src,undefined);
+  assert.equal(discMoves.length,1,'interrupted selection uses the insertion already underway');
+  discMoves.at(-1).finish();
+  await settle();
+  assert.equal(discMoves.at(-1).to,'0px');
+  assert.ok(revoked.includes(firstSleeve));
   assert.notEqual(tint(),firstTint);
   assert.equal(sleeve.alt,'C 앨범 커버');assert.equal(reveals.length,2);
   reduced=true;
@@ -174,7 +187,7 @@ test('track changes carry colors, release old sleeves, and accept only the curre
   display.update(song('D'),{});
   lookups.get('D').resolve({color:[240,20,150,255]});
   await settle();
-  assert.equal(sleeve.alt,'D 앨범 커버');assert.equal(reveals.length,2);
+  assert.equal(sleeve.alt,'D 앨범 커버');assert.equal(reveals.length,2);assert.equal(discMoves.length,2);
   display.beginTrackChange(song('E'));
   display.update(song('E'),{});
   assert.ok(tint());
