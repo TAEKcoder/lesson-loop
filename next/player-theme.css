@@ -643,6 +643,8 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 }
 #aux-standby-toggle:hover { background:var(--album-hover,#403c43); }
 #aux-standby-toggle svg { width:17px; height:17px; }
+.aux-standby-copy { display:grid; text-align:left; line-height:1.25; }
+#aux-standby-last { font-size:10px; font-weight:500; color:var(--album-muted,var(--muted)); font-variant-numeric:tabular-nums; }
 #aux-standby-status {
   padding:2px 6px; border-radius:100px; background:rgba(255,255,255,.08);
   font-size:11px; font-weight:650; line-height:1.4;
