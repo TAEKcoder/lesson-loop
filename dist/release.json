@@ -1,5 +1,5 @@
 {
-  "version": "1.6.7",
-  "url": "/releases/1.6.7/index.html",
-  "summary": "주차만 재생 · 마커 이동·시간 수정·삭제 · 페이드와 재생 버튼 개선 · 주차 시간 숫자 입력 · 곡별 커버 링크 저장"
+  "version": "1.6.8",
+  "url": "/releases/1.6.8/index.html",
+  "summary": "주차만 재생 시 지정한 끝 시간부터 페이드아웃"
 }

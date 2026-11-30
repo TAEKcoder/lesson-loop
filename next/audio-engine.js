@@ -210,7 +210,8 @@ export class AudioEngine extends EventTarget {
       this._cancelSeekWait?.();
       this._cancelPause();
       const range = this._playbackRange;
-      if (range.enabled && (this.currentTime < range.start || this.currentTime >= range.end)) this.seek(range.start);
+      const playEnd = options.rateChangeId ? this._rangeStopTime() : range.end;
+      if (range.enabled && (this.currentTime < range.start || this.currentTime >= playEnd)) this.seek(range.start);
       if (this.audio.paused && fadeIn) {
         this._rampTo(0, 0);
         if (this._playedMedia.has(this.audio) && !this._mediaReady) this._resetMediaAt(this.currentTime);
@@ -286,7 +287,7 @@ export class AudioEngine extends EventTarget {
     // A manual fade replaces auto completion, but must never extend audible
     // playback into the excluded tail of a non-looping trim.
     if (this._playbackRange.enabled && !this._loop.enabled) {
-      fadeSeconds = Math.min(fadeSeconds, Math.max(0, (this._playbackRange.end - this.currentTime) / this._rate));
+      fadeSeconds = Math.min(fadeSeconds, Math.max(0, (this._rangeStopTime() - this.currentTime) / this._rate));
     }
     const action = ++this._action;
     this._intent = false;
@@ -354,7 +355,7 @@ export class AudioEngine extends EventTarget {
     this._rangeDone = false;
     const range = this._playbackRange;
     const target = Math.max(range.enabled ? range.start : 0, Math.min(time, range.enabled ? range.end : this.duration));
-    if (wasEnding && this._intent && this.isPlaying) this._rampTo(this._volume, .04);
+    if (wasEnding && this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1);
     if (this.audio.paused && this._mediaReady) {
       this._positionHint = target;
       this._prepareTarget = target;
@@ -416,6 +417,15 @@ export class AudioEngine extends EventTarget {
   changeRate(rate) {
     const value = Number(rate);
     if (this._disposed || !Number.isFinite(value) || value < .25 || value > 4 || this._stopRequest) return Promise.resolve(false);
+    this._cancelTailRate();
+    const range = this._playbackRange;
+    // A decoder switch includes a 50ms fade and a seek. At the very end of a
+    // lesson, let the current tail finish at its original speed and set the
+    // requested speed while silent, ready for the next pass.
+    if (value !== this._rate && range.enabled && range.fadeTailLimit !== undefined && !this._loop.enabled &&
+        !this._rateRequest && this._intent && this.isPlaying && (range.end - this.currentTime) / this._rate <= .05) {
+      return new Promise(resolve => { this._tailRate = { value, resolve }; });
+    }
     const previous = this._rateRequest;
     const resume = previous?.resume === true || (this._intent && (this.isPlaying || this._state === 'starting'));
     if (!previous && (value === this._rate || !resume || !this._url)) return Promise.resolve(this.setRate(value));
@@ -432,7 +442,7 @@ export class AudioEngine extends EventTarget {
         if (!paused) { this._finishRateChange(request, false); return; }
         const position = this.currentTime;
         this.setRate(value);
-        if (request.resume && this._playbackRange.enabled && !this._loop.enabled && position >= this._playbackRange.end - 1e-7) {
+        if (request.resume && this._playbackRange.enabled && !this._loop.enabled && position >= this._rangeStopTime() - 1e-7) {
           // Reaching the trim during the short rate-change fade completes it;
           // restarting at its head would accidentally repeat the whole track.
           this._finishRateChange(request, true);
@@ -469,6 +479,7 @@ export class AudioEngine extends EventTarget {
   setRate(rate) {
     const value = Number(rate);
     if (!Number.isFinite(value) || value < 0.25 || value > 4) return false;
+    this._cancelTailRate();
     this._rate = value;
     this._applyRate(this.audio);
     this.audio.preservesPitch = true;
@@ -559,17 +570,19 @@ export class AudioEngine extends EventTarget {
     return true;
   }
 
-  /** Non-destructive source-time trim. Looping takes priority over auto ending. */
+  /** A week with fadeTailLimit fades from end, within the remaining playable source. */
   setPlaybackRange(start, end, options = {}) {
     const from = Number(start), to = Number(end), fade = Number(options.fadeOutSeconds ?? this._fade);
     const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 - 1e-9 && (!this.duration || to <= this.duration + .01) && Number.isFinite(fade) && fade >= 0 && fade <= 10;
-    if (!valid) return false;
+    const limit = options.fadeTailLimit;
+    if (!valid || (limit !== undefined && (!Number.isFinite(limit) || limit < to - 1e-9))) return false;
     const ending = Boolean(this._rangeRequest);
     this._cancelRangeEnd();
     this._rangeVersion++;
     this._rangeDone = false;
     this._playbackRange = { start: from, end: Math.min(to, this.duration || to), enabled: options.enabled !== false, fadeOutSeconds: fade };
-    if (ending && this._intent && this.isPlaying) this._rampTo(this._volume, .04);
+    if (limit !== undefined) this._playbackRange.fadeTailLimit = Math.min(limit, this.duration || limit);
+    if (ending && this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1);
     this._schedulePlaybackRange();
     this._emit('playbackrangechange');
     return true;
@@ -578,7 +591,7 @@ export class AudioEngine extends EventTarget {
     const ending = Boolean(this._rangeRequest);
     this._cancelRangeEnd(); this._rangeVersion++; this._rangeDone = false;
     this._playbackRange = { start: 0, end: 0, enabled: false, fadeOutSeconds: 0 };
-    if (ending && this._intent && this.isPlaying) this._rampTo(this._volume, .04);
+    if (ending && this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1);
   }
 
   setLoop(start, end, enabled = true) {
@@ -586,7 +599,7 @@ export class AudioEngine extends EventTarget {
     const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 - 1e-9 && (!this.duration || to <= this.duration + 0.01);
     this._loop = { start: valid ? from : 0, end: valid ? Math.min(to, this.duration || to) : 0, enabled: Boolean(enabled && valid) };
     this._loopSeeking = false;
-    if (this._loop.enabled && this._rangeRequest) { this._cancelRangeEnd(); if (this._intent && this.isPlaying) this._rampTo(this._volume, .04); }
+    if (this._loop.enabled && this._rangeRequest) { this._cancelRangeEnd(); if (this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1); }
     this._scheduleLoop();
     this._schedulePlaybackRange();
     this._emit('loopchange');
@@ -799,7 +812,7 @@ export class AudioEngine extends EventTarget {
     if (this._outputGainDb > 0) this._queueOutputChange(this._outputGainDb);
     this._attachSource();
   }
-  _rampTo(target, seconds) {
+  _rampTo(target, seconds, visualTarget) {
     this._clearTimeout(this._fadeTimer);
     if (!this._gain) return;
     if (target === 0 && seconds === 0) this._outputStage?.silence();
@@ -819,9 +832,9 @@ export class AudioEngine extends EventTarget {
     this._ramp = { from: seconds > 0 ? current : target, to: target, startAt: now, endAt: now + seconds };
     // Keep display-only envelope endpoints separate from the master volume.
     // This adds no audio automation, waits, callbacks or routing changes.
-    const envelopeTarget = target > 0 && this._volume > 0 ? Math.max(0, Math.min(1, target / this._volume))
+    const envelopeTarget = visualTarget ?? (target > 0 && this._volume > 0 ? Math.max(0, Math.min(1, target / this._volume))
       : seconds === 0 || !this._intent || this._volume > 0 || this._rangeRequest ? 0
-      : this._state === 'starting' ? 1 : previousVisual.envelopeLevel;
+      : this._state === 'starting' ? 1 : previousVisual.envelopeLevel);
     const fromEnvelope = seconds > 0 ? previousVisual.envelopeLevel : envelopeTarget;
     const phase = envelopeTarget > fromEnvelope ? 'in' : envelopeTarget < fromEnvelope ? 'out' : 'idle';
     this._visualRamp = Object.freeze({ from: fromEnvelope, to: envelopeTarget, phase, duration: seconds * 1000 });
@@ -857,14 +870,24 @@ export class AudioEngine extends EventTarget {
     });
   }
   _clearRangeTimer() { this._clearTimeout(this._rangeTimer); this._rangeTimer = null; }
+  _cancelTailRate() {
+    this._tailRate?.resolve(false);
+    this._tailRate = null;
+  }
   _cancelRangeEnd() {
+    this._cancelTailRate();
     this._clearRangeTimer();
     if (this._rangeRequest) this._clearTimeout(this._rangeRequest.timer);
     this._rangeRequest = null;
   }
-  _rangeFadeSeconds() {
+  _rangeStopTime() {
     const range = this._playbackRange;
-    return Math.min(range.fadeOutSeconds, Math.max(0, (range.end - range.start) / this._rate / 2));
+    return range.fadeTailLimit === undefined ? range.end : Math.min(range.fadeTailLimit, range.end + range.fadeOutSeconds * this._rate);
+  }
+  _rangeFadeStart() {
+    const range = this._playbackRange;
+    if (range.fadeTailLimit !== undefined) return range.end;
+    return range.end - Math.min(range.fadeOutSeconds * this._rate, (range.end - range.start) / 2);
   }
   _rangeCanRun() {
     return this._playbackRange.enabled && !this._loop.enabled && !this._rangeDone && !this._disposed && !this._stopRequest && !this._rateRequest && this._intent && !this.audio.paused && this._state === 'playing';
@@ -872,27 +895,24 @@ export class AudioEngine extends EventTarget {
   _schedulePlaybackRange() {
     this._clearRangeTimer();
     if (!this._rangeCanRun() || this._rangeRequest) return;
-    const remaining = (this._playbackRange.end - this.currentTime) / this._rate - this._rangeFadeSeconds();
+    const remaining = (this._rangeFadeStart() - this.currentTime) / this._rate;
     if (remaining <= 1e-9) { this._checkPlaybackRange(); return; }
     this._rangeTimer = this._setTimeout(() => { this._rangeTimer = null; this._checkPlaybackRange(); if (!this._rangeRequest) this._schedulePlaybackRange(); }, Math.max(4, remaining * 1000));
   }
   _checkPlaybackRange() {
     if (!this._rangeCanRun() || this._rangeRequest) return;
-    const remaining = (this._playbackRange.end - this.currentTime) / this._rate;
-    // Source-clock arithmetic at fractional rates can leave a few ULPs above
-    // the threshold. Accept that rounding without starting a fade perceptibly
-    // early or exceeding the half-range duration cap.
-    const fade = this._rangeFadeSeconds();
-    if (remaining > fade + 1e-9) return;
+    const position = this.currentTime, fadeStart = this._rangeFadeStart();
+    if (position < fadeStart - 1e-9) return;
+    const stopTime = this._rangeStopTime();
     const request = { loadId: this._loadId, version: this._rangeVersion, action: this._action };
     this._rangeRequest = request;
     this._clearRangeTimer();
-    const seconds = Math.max(0, Math.min(fade, remaining));
+    const seconds = Math.max(0, (stopTime - Math.max(position, fadeStart)) / this._rate);
     this._rampTo(0, seconds);
     this._emit('statechange');
     const finish = () => {
       if (this._rangeRequest !== request || request.loadId !== this._loadId || request.version !== this._rangeVersion || request.action !== this._action || !this._intent || this._disposed) return;
-      const left = (this._playbackRange.end - this.currentTime) / this._rate;
+      const left = (stopTime - this.currentTime) / this._rate;
       if (left > .01) { request.timer = this._setTimeout(finish, Math.max(4, left * 1000)); return; }
       this._finishPlaybackRange(request);
     };
@@ -901,11 +921,14 @@ export class AudioEngine extends EventTarget {
   _finishPlaybackRange(request) {
     if (this._rangeDone || !this._playbackRange.enabled || this._loop.enabled || this._stopRequest || this._disposed) return;
     if (request && (this._rangeRequest !== request || request.loadId !== this._loadId || request.version !== this._rangeVersion || request.action !== this._action)) return;
-    const range = this.playbackRange, loadId = this._loadId;
+    const range = this.playbackRange, loadId = this._loadId, stopTime = this._rangeStopTime();
+    const nextRate = this._tailRate;
+    this._tailRate = null;
     this._cancelRangeEnd(); this._rangeDone = true;
     this._intent = false; this._action++; this._cancelQueuedPlay();
     this.audio.pause(); this._rampTo(0, 0); this._stopTick();
-    try { this.audio.currentTime = range.end; } catch {}
+    try { this.audio.currentTime = stopTime; } catch {}
+    if (nextRate) nextRate.resolve(this.setRate(nextRate.value));
     this._setState('segment-ended'); this._emit('timeupdate');
     this.dispatchEvent(new CustomEvent('segmentend', { detail: { ...this.snapshot, range, loadId, reason: 'playback-range' } }));
   }
