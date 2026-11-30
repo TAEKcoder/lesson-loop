@@ -1,4 +1,5 @@
 import { bindSidebarLayout } from './sidebar-layout.js';
+import { createAuxStandby } from './aux-standby.js';
 import { bindInteractionMotion, revealWeekSelection, changeDialogPanel } from './interaction-motion.js';
 import { createViewMotion } from './view-motion.js';
 import { createPlayerModeMotion } from './player-mode-motion.js';
@@ -16,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.4';
+import AudioEngine from './audio-engine.js?v=1.7.5';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { bindMarkerGestures } from './marker-gestures.js';
@@ -65,6 +66,7 @@ function prepareLibrary(value){
 }
 let library = prepareLibrary(seedLibrary());
 let engine = new AudioEngine();
+const auxStandby=createAuxStandby({onStatus:renderAuxStandbySetting});
 let activeTrackId = null, activeBlob = null, switching = 0, weekAction = 0, importMode = 'connect', sourceSwitching = false;
 let saveChain = Promise.resolve(), saveRevision = 0, toastTimer, isImporting = false, restoring = false, persistenceOK = true;
 let renderedSelection=null,previewingSelection=false;
@@ -488,7 +490,19 @@ function moveWarmup(id,direction){
 }
 
 function applySettings(){engine.setRate(library.settings.rate);engine.setVolume(library.settings.volume);engine.setFade(library.settings.fade);engine.setOutputGainDb(library.settings.outputGainDb);}
+function syncAuxPlayback(){
+ const playing=engine.isPlaying || engine.state==='starting' || engine.queuedPlay || engine.rateChanging;
+ auxStandby.setPlayback({playing,volume:engine.volume});
+}
+function setAuxStandbyEnabled(enabled){
+ syncAuxPlayback();
+ auxStandby.setEnabled(enabled);
+ if(enabled)return auxStandby.activate();
+}
+window.addEventListener('pagehide',()=>auxStandby.setEnabled(false));
 function wireEngine(){
+ syncAuxPlayback();
+ engine.on('volumechange',syncAuxPlayback);
  $('go-home').toggleAttribute('data-playing',engine.isPlaying);
  engine.on('timeupdate',updateTime);
  engine.on('outputgainchange',snapshot=>{
@@ -498,6 +512,7 @@ function wireEngine(){
   renderControls();if(changed)persist();
  });
  engine.on('statechange',snapshot=>{
+  syncAuxPlayback();
   $('go-home').toggleAttribute('data-playing',snapshot.isPlaying);
   if((snapshot.state==='stopped'||snapshot.state==='paused') && deferredMarker){deferredMarker=false;applyLoop();renderWeekStop(lessonTrack(),library.selectedWeek);}
   renderControls();
@@ -1230,6 +1245,24 @@ function showDeleteClass(t){
  $('delete-cancel').onclick=closeModal;
  $('confirm-delete').onclick=async()=>{await engine.pause();for(const s of t.tracks)await deleteAudio(s.id);library.teachers=library.teachers.filter(x=>x.id!==t.id);if(!library.teachers.length)library.teachers=[{id:uid(),name:'나의',schedule:'',tracks:[]}];library.selectedTeacher=library.teachers[0].id;library.selectedTrack=teacher().tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();await persist();render();closeModal();toast('수업을 삭제했습니다.');};
 }
+function renderAuxStandbySetting(){
+ const button=$('aux-standby-toggle');
+ const state=auxStandby.status;
+ const detail={
+  off:'음악을 멈춘 뒤 AUX 스피커에 10분마다 짧고 약한 저주파 신호를 보냅니다. 효과는 모델마다 다릅니다.',
+  waiting:'음악을 멈춘 동안 10분마다 아주 약한 10Hz 신호를 1.5초간 보냅니다.',
+  playing:'음악 재생 중입니다. 음악을 멈추면 10분을 셉니다.',
+  muted:'플레이어가 음소거되어 신호도 멈췄습니다. 볼륨을 올리면 다시 준비합니다.',
+  'needs-gesture':'브라우저가 신호를 일시 중단했습니다. 이 버튼을 껐다가 다시 켜세요.',
+  unavailable:'이 브라우저에서 AUX 유지 신호를 보낼 수 없습니다.'
+ }[state];
+ button.dataset.status=state;
+ button.setAttribute('aria-pressed',String(auxStandby.enabled));
+ button.title=detail;
+ $('aux-standby-description').textContent=detail;
+ const interrupted=state==='needs-gesture'||state==='unavailable';
+ $('aux-standby-status').textContent=interrupted?'켬 · 중단':auxStandby.enabled?'켬':'끔';
+}
 function showSettings(){
  const nativeOutput=engine.outputMode==='native';
  showModal('재생 설정 · 백업',`<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생은 시작점에서 볼륨만 서서히 커집니다. 정지는 볼륨이 서서히 작아진 뒤 선택한 주차의 시작점으로 돌아갑니다. 준비운동곡은 다듬은 시작점으로 돌아갑니다. 정지 중 재생을 누르면 시작점으로 이동한 뒤 다시 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div><div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
@@ -1589,6 +1622,12 @@ $('audio-input').onchange=e=>importAudio(e.target.files).catch(fail);
 $('backup-input').onchange=e=>{if(e.target.files[0])importBackup(e.target.files[0]);};
 $('edit-teacher').onclick=()=>manageClass();$('add-teacher').onclick=()=>manageClass({creating:true,warmup:false});
 $('open-settings').onclick=showSettings;$('mobile-settings').onclick=showSettings;$('fade-shortcut').onclick=showSettings;
+$('aux-standby-toggle').onclick=async()=>{
+ const enable=!auxStandby.enabled;
+ await setAuxStandbyEnabled(enable);
+ if(auxStandby.enabled===enable)toast(enable?$('aux-standby-toggle').title:'스피커 켜짐 유지를 껐습니다.');
+};
+renderAuxStandbySetting();
 $('open-help').onclick=showHelp;$('close-modal').onclick=closeModal;
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}};
 if(window.ResizeObserver){

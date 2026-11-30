@@ -1,5 +1,5 @@
 {
-  "version": "1.7.4",
-  "url": "/releases/1.7.4/index.html",
-  "summary": "방향키 볼륨 조절 개선 · 재생 중 로고 애니메이션 · 왼쪽 메뉴 접기"
+  "version": "1.7.5",
+  "url": "/releases/1.7.5/index.html",
+  "summary": "스피커 켜짐 유지 버튼 · 음악 정지 중 10분마다 짧은 AUX 신호"
 }

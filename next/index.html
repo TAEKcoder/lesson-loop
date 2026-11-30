@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.4">
+<html lang="ko" data-release="1.7.5">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -49,12 +49,14 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.4</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.5</span></div>
 </div>
 </div></div>
 </aside>
 <main>
-<header class="topbar"><span class="workspace-label" id="workspace-label">수업 홈</span><div class="topbar-right"><div class="heading-actions"><span id="empty-playlist-slot" hidden></span><button class="secondary-button hidden" id="back-to-class">수업곡으로 돌아가기</button><button class="secondary-button" id="edit-teacher"><svg><use href="#i-settings"/></svg> 수업 관리</button></div><span id="save-state" class="save-state"><svg><use href="#i-check"/></svg> 자동 저장됨</span><button class="icon-button mobile-settings" aria-label="설정" id="mobile-settings"><svg><use href="#i-settings"/></svg></button></div></header>
+<header class="topbar"><span class="workspace-label" id="workspace-label">수업 홈</span><div class="topbar-right">
+<button type="button" id="aux-standby-toggle" aria-label="스피커 켜짐 유지" aria-pressed="false" data-status="off" aria-describedby="aux-standby-description" title="AUX 스피커에 10분마다 짧고 약한 저주파 신호를 보냅니다."><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="3"/><circle cx="12" cy="8" r="1.5"/><circle cx="12" cy="15" r="3.3"/></svg><span>스피커 켜짐 유지</span><span id="aux-standby-status" aria-hidden="true">끔</span></button>
+<span id="aux-standby-description" hidden></span><div class="heading-actions"><span id="empty-playlist-slot" hidden></span><button class="secondary-button hidden" id="back-to-class">수업곡으로 돌아가기</button><button class="secondary-button" id="edit-teacher"><svg><use href="#i-settings"/></svg> 수업 관리</button></div><span id="save-state" class="save-state"><svg><use href="#i-check"/></svg> 자동 저장됨</span><button class="icon-button mobile-settings" aria-label="설정" id="mobile-settings"><svg><use href="#i-settings"/></svg></button></div></header>
 <div class="main-content">
 <div class="retained-context" aria-hidden="true"><span id="breadcrumb-teacher">은솔 선생님</span><h1 id="class-heading">은솔 선생님 수업</h1><p id="class-schedule">화요일 오후 7:00</p></div>
 <section class="class-home" id="class-home" aria-labelledby="home-heading">
@@ -138,5 +140,5 @@
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <output id="volume-key-feedback" popover="manual" role="status" aria-live="polite" aria-atomic="true" hidden></output>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.4"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.5"></script>
 </body></html>
