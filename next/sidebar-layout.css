@@ -61,6 +61,11 @@
   .sidebar-navigation { display:grid; grid-template-rows:1fr; opacity:1; }
   .sidebar-links { display:block; min-height:0; overflow:hidden; }
   .sidebar .add-teacher { right:63px; top:15px; }
+  .sidebar .sidebar-bottom { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+  .sidebar .sidebar-bottom #open-settings {
+    display:inline-flex; align-items:center; width:auto; min-height:32px; padding:6px 9px;
+    border:1px solid var(--hairline); border-radius:6px; font-size:12px; gap:5px;
+  }
   .sidebar-collapsed .sidebar-navigation { grid-template-rows:0fr; opacity:0; visibility:hidden; }
 }
 @media (prefers-reduced-motion:no-preference) {

@@ -1,4 +1,4 @@
-#class-home[hidden],#player-card[hidden],.is-home .main-footer,.is-home #empty-playlist-slot,.is-home #back-to-class,.is-home #edit-teacher { display:none!important; }
+#class-home[hidden],#player-card[hidden],.is-home .main-footer { display:none!important; }
 button.brand { text-align:left; }
 button.brand:focus-visible { border-radius:8px; }
 .class-home { max-width:1030px; margin:5px auto 38px; color:var(--text,#f4eff3); }

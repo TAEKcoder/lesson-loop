@@ -17,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.5';
+import AudioEngine from './audio-engine.js?v=1.7.6';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { bindMarkerGestures } from './marker-gestures.js';
@@ -109,14 +109,16 @@ const repeatEnabled = () => isWarmup() && library.settings.warmupRepeat && !libr
 const timeText = (s) => formatTime(s, Number(s) % 1 !== 0);
 function toast(message,error=false){ clearTimeout(toastTimer); $('toast').textContent=message; $('toast').className=`toast show${error?' error':''}`; toastTimer=setTimeout(()=>$('toast').classList.remove('show'),error?6500:3800); }
 function fail(error){console.error(error);toast(error?.message || '처리하지 못했습니다. 다시 시도해 주세요.',true);}
+function showSaveWarning(message){
+ const warning=$('save-state');warning.textContent=message;warning.hidden=false;
+}
 async function persist(){
   if(restoring)return false;
   const revision=++saveRevision;
-  $('save-state').innerHTML=`${icon('check')} 저장 중`; $('save-state').classList.add('unsaved');
   const snapshot=structuredClone(library);
   saveChain=saveChain.catch(()=>{}).then(()=>saveLibrary(snapshot));
-  try{await saveChain;if(revision===saveRevision){$('save-state').innerHTML=`${icon('check')} 자동 저장됨`;$('save-state').classList.remove('unsaved');persistenceOK=true;}return true;}
-  catch(error){persistenceOK=false;$('save-state').textContent='저장 실패 · 백업 권장';fail(error);}
+  try{await saveChain;if(revision===saveRevision){$('save-state').hidden=true;persistenceOK=true;}return true;}
+  catch(error){persistenceOK=false;showSaveWarning('저장하지 못했습니다. 설정 · 백업에서 현재 수업을 백업해 주세요.');fail(error);}
 }
 // A tab can close between a button click and its IndexedDB commit.
 const warmupRepeatFields=['warmupRepeat','warmupAutoNext','warmupListRepeat'];
@@ -186,7 +188,7 @@ function renderWarmups(){
 function renderView(){
  document.querySelector('.app-shell').classList.toggle('is-home',homeOpen);
  viewMotion.show(homeOpen);
- $('workspace-label').textContent=homeOpen?'수업 홈':'수업 플레이어';
+ if(homeOpen)placeControl('aux-standby-toggle',$('home-actions'));
  if(homeOpen)$('go-home').setAttribute('aria-current','page');else $('go-home').removeAttribute('aria-current');
 }
 function showHome(){
@@ -223,7 +225,7 @@ function render(){
   $('connect-audio').setAttribute('aria-label',song?.hasAudio?'음원 변경':'음원 연결');
   $('song-count').textContent=`${t.tracks.length} TRACK${t.tracks.length===1?'':'S'}`;
   $('track-list').innerHTML=t.tracks.length?t.tracks.map(s=>`<button class="track-row ${!isWarmup()&&s.id===song?.id?'active':''}" data-track="${esc(s.id)}"><span class="track-icon">${icon('music')}</span><span class="track-info"><strong>${esc(s.title)} <span style="color:#8b9c82;font-weight:400">· ${esc(s.artist||'아티스트 미등록')}</span></strong><small>${esc(s.fileName||s.expectedFile||'음원을 연결해 주세요')}</small></span><span class="track-status">${s.hasAudio?icon('check'):icon('upload')}${s.hasAudio?'연결됨':'연결 필요'}</span>${icon('chevron')}</button>`).join(''):'<div class="track-empty">곡 추가를 눌러 첫 음원을 등록해 주세요.</div>';
-  $('connect-audio').parentElement.classList.toggle('hidden',Boolean(song?.hasAudio));
+  $('connect-audio').classList.toggle('hidden',Boolean(song?.hasAudio));
   renderWarmups();
   renderWeeks(); renderControls(); drawWaveform();
 }
@@ -304,6 +306,10 @@ function renderControls(){
 function emptyTargetKey(){
  return JSON.stringify([isWarmup()?'warmup':teacher()?.id,track()?.id||'']);
 }
+function placeControl(id,host){
+ const button=$(id);
+ if(button.parentElement!==host)host.append(button);
+}
 function renderEmptyPlayer(){
  const panel=$('empty-upload-panel'),button=$('player-empty-drop');
  button.disabled=sourceSwitching||emptyUploadPending||!firstSourceResolved;
@@ -321,13 +327,13 @@ function renderEmptyPlayer(){
  card.classList.toggle('is-empty-player',empty);
  deck.inert=empty;
  if(empty)deck.setAttribute('aria-hidden','true');else deck.removeAttribute('aria-hidden');
- // Keep access to a connected sibling even when the current track's deck is inert.
+ // An empty deck is inert. Its song controls live on the drop card until audio is connected.
+ const actions=$('empty-player-actions'), toolbar=$('track-toolbar');
  const pool=isWarmup()?library.warmupTracks:teacher()?.tracks||[];
- const outside=empty&&(isWarmup()||pool.length>1);
- const slot=$('empty-playlist-slot'),home=deck.querySelector('.track-toolbar'),playlist=$('open-playlist');
- const parent=outside?slot:home;
- if(playlist.parentElement!==parent)parent.append(playlist);
- slot.hidden=!outside;
+ placeControl('open-playlist',empty&&(isWarmup()||pool.length>1)?actions:toolbar);
+ placeControl('edit-teacher',empty?actions:toolbar);
+ placeControl('back-to-class',empty?actions:toolbar);
+ if(!homeOpen)placeControl('aux-standby-toggle',empty?actions:$('song-actions'));
 }
 function renderQueueControls(){
  const navBlocked=sourceSwitching || restoring || isImporting || !!warmupQueue?.busy || engine.rateChanging ||
@@ -1621,7 +1627,7 @@ $('warmup-list-repeat').onclick=()=>{warmupQueue.cancel();warmupQueue.invalidate
 $('audio-input').onchange=e=>importAudio(e.target.files).catch(fail);
 $('backup-input').onchange=e=>{if(e.target.files[0])importBackup(e.target.files[0]);};
 $('edit-teacher').onclick=()=>manageClass();$('add-teacher').onclick=()=>manageClass({creating:true,warmup:false});
-$('open-settings').onclick=showSettings;$('mobile-settings').onclick=showSettings;$('fade-shortcut').onclick=showSettings;
+$('open-settings').onclick=showSettings;$('fade-shortcut').onclick=showSettings;
 $('aux-standby-toggle').onclick=async()=>{
  const enable=!auxStandby.enabled;
  await setAuxStandbyEnabled(enable);
@@ -1756,7 +1762,7 @@ async function init(){
  if(priorWarmups>library.warmupTracks.length)await persist();
  library.selectedTeacher=teacher().id;library.selectedTrack=lessonTrack()?.id||null;library.selectedWeek=Math.max(0,Math.min(3,library.selectedWeek||0));
  firstSourceResolved=true;$('warmup-nav').disabled=false;applySettings();render();
- if(!persistenceOK){$('save-state').textContent='저장소 연결 실패';$('save-state').classList.add('unsaved');}
+ if(!persistenceOK)showSaveWarning('저장소에 연결할 수 없습니다. 설정 · 백업에서 현재 수업을 백업해 주세요.');
 }
 init().catch(fail);
 
