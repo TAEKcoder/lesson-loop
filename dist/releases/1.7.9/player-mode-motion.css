@@ -1,0 +1,17 @@
+/* The card clips the moving controls at its outer edge, including on narrow screens. */
+#player-card[data-mode-moving] .player-main { overflow:visible; }
+#player-card [data-mode-exit] {
+  position:absolute !important;
+  inset:var(--mode-y) auto auto var(--mode-x) !important;
+  width:var(--mode-w) !important;
+  height:var(--mode-h) !important;
+  margin:0 !important;
+  overflow:hidden;
+  pointer-events:none !important;
+  user-select:none;
+  z-index:1;
+}
+#player-card [data-mode-exit].player-weeksrail,
+#player-card [data-mode-exit].player-weeksrail .weeks-section,
+#player-card #warmup-queue-controls[data-mode-exit] { display:block !important; }
+#player-card #empty-upload-panel[data-mode-exit] { display:grid !important; }

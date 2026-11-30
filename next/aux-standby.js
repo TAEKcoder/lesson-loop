@@ -1,8 +1,9 @@
 const INTERVAL_MS = 10 * 60 * 1000;
-const PROFILES = {
-  original: { frequency:10, seconds:1.5, maxGain:0.001 },
-  stage320: { frequency:80, seconds:3, maxGain:0.01 }
-};
+const FREQUENCY_HZ = 80;
+const PULSE_SECONDS = 3;
+const MAX_GAIN = 0.01;
+// Media may already be paused while a fade or the final stop seek is still settling.
+const BUSY_STATES = new Set(['starting', 'playing', 'pausing', 'stopping', 'changing-rate']);
 
 // This output is separate from the music transport, its fades and optional boost.
 export function createAuxStandby({
@@ -21,7 +22,6 @@ export function createAuxStandby({
   let timer = null;
   let pulse = null;
   let lastPulseAt = null;
-  let profile = 'original';
   let status = 'off';
 
   function currentStatus() {
@@ -57,15 +57,14 @@ export function createAuxStandby({
   function sendPulse() {
     if (pulse) return false;
     try {
-      const { frequency, seconds, maxGain } = PROFILES[profile];
       const gain = context.createGain();
       const oscillator = context.createOscillator();
       pulse = { oscillator, gain };
       const start = context.currentTime;
-      const end = start + seconds;
-      const peak = maxGain * volume;
+      const end = start + PULSE_SECONDS;
+      const peak = MAX_GAIN * volume;
       oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(frequency, start);
+      oscillator.frequency.setValueAtTime(FREQUENCY_HZ, start);
       gain.gain.setValueAtTime(0, start);
       gain.gain.linearRampToValueAtTime(peak, start + 0.5);
       gain.gain.setValueAtTime(peak, end - 0.5);
@@ -117,15 +116,6 @@ export function createAuxStandby({
     }
   }
 
-  function setProfile(value) {
-    if (!Object.hasOwn(PROFILES, value) || profile === value) return;
-    cancelTimer();
-    clearPulse();
-    profile = value;
-    lastPulseAt = null;
-    sync();
-  }
-
   function preview() {
     if (currentStatus() !== 'waiting') return false;
     const started = sendPulse();
@@ -170,16 +160,15 @@ export function createAuxStandby({
     // A pulse already in flight must never exceed the newly selected volume.
     if (nextVolume < volume) clearPulse();
     volume = nextVolume;
-    playing = Boolean(state.playing);
+    playing = Boolean(state.playing) || BUSY_STATES.has(state.transportState);
     sync();
   }
 
   return {
     get enabled() { return enabled; },
     get status() { return status; },
-    get profile() { return profile; },
     get lastPulseAt() { return lastPulseAt; },
-    setEnabled, activate, setPlayback, setProfile, preview,
+    setEnabled, activate, setPlayback, preview,
     dispose: () => setEnabled(false)
   };
 }

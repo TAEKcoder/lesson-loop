@@ -74,7 +74,7 @@ function harness(createContext = () => new VirtualContext(), onPulse) {
   return { unit, timers, contexts, advance };
 }
 
-test('AUX stays off until enabled and activated, then emits one softly edged 10 Hz pulse per ten idle minutes', async () => {
+test('AUX stays off until enabled and activated, then emits one softly edged 80 Hz pulse per ten idle minutes', async () => {
   const { unit, timers, contexts, advance } = harness();
   const transport = { playing:false, volume:0.5 };
   unit.setPlayback(transport);
@@ -95,14 +95,14 @@ test('AUX stays off until enabled and activated, then emits one softly edged 10 
   advance(1);
   const [osc] = ctx.oscillators;
   assert.equal(osc.type, 'sine');
-  assert.deepEqual(osc.frequency.events, [['set', 10, 21]]);
+  assert.deepEqual(osc.frequency.events, [['set', 80, 21]]);
   assert.equal(osc.startTime, 21);
-  assert.equal(osc.stopTime, 22.5);
+  assert.equal(osc.stopTime, 24);
   const gain = osc.output;
   assert.equal(gain.output, ctx.destination);
   assert.deepEqual(gain.gain.events, [
-    ['set', 0, 21], ['ramp', 0.0005, 21.5],
-    ['set', 0.0005, 22], ['ramp', 0, 22.5]
+    ['set', 0, 21], ['ramp', 0.005, 21.5],
+    ['set', 0.005, 23.5], ['ramp', 0, 24]
   ]);
   osc.onended();
   assert.equal(osc.output, null);
@@ -150,6 +150,28 @@ test('playing, muting or switching off cancels an active pulse and its timer; id
   assert.equal(timers.size, 1);
 });
 
+test('a song started after 9:59 of silence requires another full ten minutes of silence after it stops', async () => {
+  const { unit, contexts, advance, timers } = harness();
+  unit.setPlayback({ playing:false, volume:1 });
+  unit.setEnabled(true);
+  await unit.activate();
+  const [ctx] = contexts;
+  advance(tenMinutes - 1000);
+  const [oldTimer] = timers.keys();
+  unit.setPlayback({ playing:true, volume:1 });
+  assert.equal(timers.size, 0);
+  oldTimer();
+  advance(3 * tenMinutes);
+  assert.equal(unit.preview(), false);
+  assert.equal(ctx.oscillators.length, 0);
+
+  unit.setPlayback({ playing:false, volume:1 });
+  advance(tenMinutes - 1);
+  assert.equal(ctx.oscillators.length, 0);
+  advance(1);
+  assert.equal(ctx.oscillators.length, 1);
+});
+
 test('only natural pulse endings in the current session update the completion time', async () => {
   const completed = [];
   const { unit, contexts, advance } = harness(undefined, time => completed.push(time));
@@ -160,10 +182,10 @@ test('only natural pulse endings in the current session update the completion ti
   advance(tenMinutes);
   const finishFirst = ctx.oscillators[0].onended;
   assert.equal(unit.lastPulseAt, null);
-  advance(1500);
+  advance(3000);
   finishFirst();
   finishFirst();
-  const firstTime = tenMinutes + 1500;
+  const firstTime = tenMinutes + 3000;
   assert.deepEqual(completed, [firstTime]);
   assert.equal(unit.lastPulseAt, firstTime);
 
@@ -184,9 +206,9 @@ test('only natural pulse endings in the current session update the completion ti
   finishBeforeDisable();
   assert.equal(unit.lastPulseAt, null);
   assert.deepEqual(completed, [firstTime]);
-  advance(1500);
+  advance(3000);
   contexts[1].oscillators[0].onended();
-  assert.equal(unit.lastPulseAt, 4 * tenMinutes + 3000);
+  assert.equal(unit.lastPulseAt, 4 * tenMinutes + 6000);
   assert.deepEqual(completed, [firstTime, unit.lastPulseAt]);
 });
 
@@ -198,7 +220,7 @@ test('reduced master volume cuts the old pulse and context interruption discards
   const [ctx] = contexts;
   advance(tenMinutes);
   const [first] = ctx.oscillators;
-  assert.equal(first.output.gain.events[1][1], 0.001);
+  assert.equal(first.output.gain.events[1][1], 0.01);
   unit.setPlayback({ playing:false, volume:0.2 });
   assert.equal(first.output, null);
   advance(tenMinutes - 1);
@@ -210,7 +232,7 @@ test('reduced master volume cuts the old pulse and context interruption discards
   advance(tenMinutes - 1);
   assert.equal(ctx.oscillators.length, 1);
   advance(1);
-  assert.equal(ctx.oscillators[1].output.gain.events[1][1], 0.0002);
+  assert.equal(ctx.oscillators[1].output.gain.events[1][1], 0.002);
   unit.dispose();
   assert.equal(ctx.state, 'closed');
   assert.equal(timers.size, 0);
@@ -241,40 +263,9 @@ test('unsupported, blocked and late browser activation never send a signal or re
   assert.equal(ctx.oscillators.length, 0);
 });
 
-test('selecting the Stage 320 trial restarts idle time and applies its bounded 80 Hz envelope', async () => {
-  const { unit, contexts, advance } = harness();
-  assert.equal(unit.profile, 'original');
-  unit.setPlayback({ playing:false, volume:0.4 });
-  unit.setEnabled(true);
-  await unit.activate();
-  const [ctx] = contexts;
-  advance(tenMinutes - 1);
-  unit.setProfile('stage320');
-  advance(tenMinutes - 1);
-  assert.equal(ctx.oscillators.length, 0);
-  unit.setProfile('stage320');
-  advance(1);
-  const [pulse] = ctx.oscillators;
-  assert.equal(pulse.type, 'sine');
-  assert.deepEqual(pulse.frequency.events, [['set', 80, 21]]);
-  assert.deepEqual(pulse.output.gain.events, [
-    ['set', 0, 21], ['ramp', 0.004, 21.5], ['set', 0.004, 23.5], ['ramp', 0, 24]
-  ]);
-  assert.equal(pulse.stopTime, 24);
-  advance(3000);
-  pulse.onended();
-  assert.notEqual(unit.lastPulseAt, null);
-  unit.setEnabled(false);
-  assert.equal(unit.profile, 'stage320');
-  unit.setProfile('original');
-  assert.equal(unit.lastPulseAt, null);
-  assert.equal(harness().unit.profile, 'original');
-});
-
-test('manual preview sends a single pulse using the chosen profile and reschedules the next one from that click', async () => {
+test('manual preview sends the same 80 Hz pulse as the automatic timer and reschedules the next one from that click', async () => {
   const { unit, contexts, timers, advance } = harness();
   unit.setPlayback({ playing:false, volume:1 });
-  unit.setProfile('stage320');
   assert.equal(unit.preview(), false);
   unit.setEnabled(true);
   assert.equal(unit.preview(), false);
@@ -287,7 +278,13 @@ test('manual preview sends a single pulse using the chosen profile and reschedul
   supersededTimer();
   const [first] = ctx.oscillators;
   assert.equal(ctx.oscillators.length, 1);
-  assert.equal(first.output.gain.events[1][1], 0.01);
+  const previewEnvelope = first.output.gain.events;
+  assert.deepEqual(first.frequency.events, [['set', 80, 21]]);
+  assert.equal(first.type, 'sine');
+  assert.equal(first.stopTime - first.startTime, 3);
+  assert.deepEqual(previewEnvelope, [
+    ['set', 0, 21], ['ramp', 0.01, 21.5], ['set', 0.01, 23.5], ['ramp', 0, 24]
+  ]);
   advance(3000);
   first.onended();
   assert.equal(unit.lastPulseAt, tenMinutes - 12 + 3000);
@@ -295,14 +292,10 @@ test('manual preview sends a single pulse using the chosen profile and reschedul
   assert.equal(ctx.oscillators.length, 1);
   advance(1);
   assert.equal(ctx.oscillators.length, 2);
-  const finishOldProfile = ctx.oscillators[1].onended;
-  unit.setProfile('original');
-  assert.equal(ctx.oscillators[1].stopTime, 'now');
-  assert.equal(unit.lastPulseAt, null);
-  assert.equal(unit.preview(), true);
-  finishOldProfile();
-  assert.equal(unit.lastPulseAt, null);
-  assert.deepEqual(ctx.oscillators[2].frequency.events, [['set', 10, 21]]);
+  const automatic = ctx.oscillators[1];
+  assert.deepEqual(automatic.frequency.events, first.frequency.events);
+  assert.deepEqual(automatic.output.gain.events, previewEnvelope);
+  assert.equal(automatic.stopTime - automatic.startTime, 3);
 });
 
 test('manual preview never plays later on audio recovery, unmuting or stopping playback', async () => {
@@ -327,4 +320,25 @@ test('manual preview never plays later on audio recovery, unmuting or stopping p
   assert.equal(pulse.stopTime, 'now');
   finishAborted();
   assert.equal(unit.lastPulseAt, null);
+});
+
+test('an already paused media element cannot run the idle timer or preview until its stop finishes', async () => {
+  const {unit, timers, contexts, advance} = harness();
+  unit.setPlayback({playing:false, transportState:'ready', volume:0.5});
+  unit.setEnabled(true);
+  await unit.activate();
+  advance(tenMinutes - 1);
+  for (const transportState of ['starting', 'playing', 'changing-rate', 'pausing', 'stopping']) {
+    unit.setPlayback({playing:false, transportState, volume:0.5});
+    assert.equal(timers.size, 0);
+    assert.equal(unit.preview(), false);
+    advance(tenMinutes);
+    assert.equal(contexts[0].oscillators.length, 0);
+  }
+  unit.setPlayback({playing:false, transportState:'stopped', volume:0.5});
+  advance(tenMinutes - 1);
+  assert.equal(contexts[0].oscillators.length, 0);
+  advance(1);
+  assert.equal(contexts[0].oscillators.length, 1);
+  unit.dispose();
 });
