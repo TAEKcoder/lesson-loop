@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bindPlaybackSpace } from './next/playback-shortcut.js';
+import { bindLessonShortcuts, bindPlaybackSpace } from './next/playback-shortcut.js';
 
 function control(tagName, properties = {}) {
   return { tagName, isContentEditable: false, ...properties };
@@ -83,4 +83,76 @@ test('Enter can change a focused checkbox while Space controls playback', () => 
   assert.equal(s.key('keydown', { code: 'Enter', key: 'Enter' }), true);
   assert.equal(clicks, 1);
   assert.equal(s.count(), 1);
+});
+
+test('number row and keypad select each week; arrows adjust volume five points and one Tab press toggles speed once', () => {
+  const s = setup(), weeks = [], volumeChanges = [];
+  let rateChanges = 0;
+  bindLessonShortcuts(s.win, {
+    available: () => true, selectWeek: n => weeks.push(n),
+    adjustVolume: delta => volumeChanges.push(delta), toggleRate: () => { rateChanges++; },
+  });
+  for (const prefix of ['Digit', 'Numpad']) {
+    s.focus(prefix === 'Digit' ? control('BUTTON') : control('INPUT', { type: 'range' }));
+    for (let n = 1; n <= 4; n++) {
+      const fields = { key: String(n), code: prefix + n };
+      assert.equal(s.key('keydown', fields), true);
+      assert.equal(s.key('keydown', { ...fields, repeat: true }), true);
+      assert.equal(s.key('keyup', fields), true);
+    }
+  }
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp']) {
+    assert.equal(s.key('keydown', { key, code: key }), true);
+    assert.equal(s.key('keyup', { key, code: key }), true);
+  }
+  const tab = { code: 'Tab', key: 'Tab' };
+  for (const element of [control('BUTTON'), control('INPUT', { type: 'range' })]) {
+    s.focus(element);
+    assert.equal(s.key('keydown', tab), true);
+    assert.equal(s.key('keydown', { ...tab, repeat: true }), true);
+    assert.equal(s.key('keyup', tab), true);
+  }
+  assert.deepEqual(weeks, [0,1,2,3,0,1,2,3]);
+  assert.deepEqual(volumeChanges, [-5,-5,5,5]);
+  assert.equal(rateChanges, 2);
+  assert.equal(s.count(), 0);
+});
+
+test('lesson shortcuts respect inactive views, editors, IME, modifiers and native keypad navigation', () => {
+  const s = setup(), calls = [];
+  let available = false;
+  bindLessonShortcuts(s.win, { available: () => available, selectWeek: n => calls.push(n), adjustVolume: delta => calls.push(delta), toggleRate: () => calls.push('speed') });
+  function native(fields) {
+    assert.equal(s.key('keydown', fields), false);
+    assert.equal(s.key('keyup', fields), false);
+  }
+  const week = { code: 'Digit1', key: '1' }, arrow = { code: 'ArrowDown', key: 'ArrowDown' }, tab = { code: 'Tab', key: 'Tab' };
+  native(week);native(arrow);native(tab);
+  available = true;
+  for (const element of [control('INPUT', { type: 'number' }), control('TEXTAREA'), control('DIV', { isContentEditable: true }), control('SELECT')]) {
+    s.focus(element);native(week);native(arrow);native(tab);
+  }
+  s.focus(control('BUTTON'));
+  for (const flags of [{isComposing:true}, {keyCode:229}, {altKey:true}, {ctrlKey:true}, {shiftKey:true}, {metaKey:true}]) {
+    native({...week,...flags});native({...arrow,...flags});native({...tab,...flags});
+  }
+  native({code:'Numpad2', key:'ArrowDown'});native({code:'',key:'ArrowUp',location:3});
+  native({code:'Digit5',key:'5'});native({code:'ArrowRight',key:'ArrowRight'});native({code:'KeyS',key:'s'});
+  assert.deepEqual(calls, []);
+});
+
+test('a held key stays consumed across focus changes and blur releases a lost keyup', () => {
+  const s = setup(), weeks = [];
+  let available = true;
+  const press = { code: 'Digit2', key: '2' };
+  bindLessonShortcuts(s.win, { available: () => available, selectWeek: n => weeks.push(n), adjustVolume: () => assert.fail(), toggleRate: () => assert.fail() });
+  assert.equal(s.key('keydown', press), true);
+  s.focus(control('INPUT', { type: 'text' }));available = false;
+  assert.equal(s.key('keydown', { ...press, repeat: true }), true);
+  assert.equal(s.key('keyup', { ...press, key:'@', shiftKey:true }), true);
+  s.focus(control('BUTTON'));available = true;
+  assert.equal(s.key('keydown', press), true);
+  s.win.dispatchEvent(new Event('blur'));
+  assert.equal(s.key('keydown', press), true);
+  assert.deepEqual(weeks, [1,1,1]);
 });

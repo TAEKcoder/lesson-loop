@@ -54,6 +54,7 @@ export class AudioEngine extends EventTarget {
 
   get state() { return this._state; }
   get queuedPlay() { return this._queuedPlay; }
+  get stopCompletion() { return this._stopRequest?.promise ?? null; }
   get isPlaying() { return !this.audio.paused && !this.audio.ended; }
   get fading() { return Boolean(this._ramp && this._context && this._context.currentTime < this._ramp.endAt); }
   /** Display-only master fade telemetry; this is not a signal/VU meter.
