@@ -118,7 +118,7 @@ test('number row and keypad select each week; arrows adjust volume five points a
   assert.equal(s.count(), 0);
 });
 
-test('lesson shortcuts respect inactive views, editors, IME, modifiers and native keypad navigation', () => {
+test('lesson shortcuts respect inactive views, editors, IME and modifiers', () => {
   const s = setup(), calls = [];
   let available = false;
   bindLessonShortcuts(s.win, { available: () => available, selectWeek: n => calls.push(n), adjustVolume: delta => calls.push(delta), toggleRate: () => calls.push('speed') });
@@ -133,10 +133,11 @@ test('lesson shortcuts respect inactive views, editors, IME, modifiers and nativ
     s.focus(element);native(week);native(arrow);native(tab);
   }
   s.focus(control('BUTTON'));
-  for (const flags of [{isComposing:true}, {keyCode:229}, {altKey:true}, {ctrlKey:true}, {shiftKey:true}, {metaKey:true}]) {
+  for (const flags of [{isComposing:true}, {altKey:true}, {ctrlKey:true}, {shiftKey:true}, {metaKey:true}]) {
     native({...week,...flags});native({...arrow,...flags});native({...tab,...flags});
   }
-  native({code:'Numpad2', key:'ArrowDown'});native({code:'',key:'ArrowUp',location:3});
+  native({...week,keyCode:229});native({...tab,keyCode:229});
+  native({code:'Numpad8',key:'8',location:3});native({code:'ArrowUp',key:'PageUp'});
   native({code:'Digit5',key:'5'});native({code:'ArrowRight',key:'ArrowRight'});native({code:'KeyS',key:'s'});
   assert.deepEqual(calls, []);
 });
@@ -155,4 +156,66 @@ test('a held key stays consumed across focus changes and blur releases a lost ke
   s.win.dispatchEvent(new Event('blur'));
   assert.equal(s.key('keydown', press), true);
   assert.deepEqual(weeks, [1,1,1]);
+});
+
+test('volume follows repeated arrows and fresh presses after a missed keyup, without a ready source', () => {
+  const s = setup(), changes = [];
+  let volumeEnabled = true;
+  bindLessonShortcuts(s.win, {
+    available: () => false, volumeAvailable: () => volumeEnabled,
+    adjustVolume: step => changes.push(step), selectWeek: () => assert.fail(), toggleRate: () => assert.fail(),
+  });
+  const up = { code:'ArrowUp', key:'ArrowUp' }, down = { code:'ArrowDown', key:'ArrowDown' };
+  s.focus(control('INPUT', { type:'range', id:'seek' }));
+  assert.equal(s.key('keydown', down), true);
+  assert.equal(s.key('keydown', { ...down,repeat:true }), true);
+  assert.equal(s.key('keydown', down), true); // Prior keyup went to another window.
+  assert.equal(s.key('keyup', down), true);
+  s.focus(control('INPUT', { type:'range', id:'volume' }));
+  assert.equal(s.key('keydown', up), true);
+  s.focus(control('BUTTON'));
+  assert.equal(s.key('keydown', { ...up,repeat:true }), true);
+  s.focus(control('INPUT', { type:'text' }));
+  assert.equal(s.key('keydown', { ...up,repeat:true }), false);
+  assert.equal(s.key('keyup', up), false);
+  s.focus(control('BUTTON'));
+  volumeEnabled = false;
+  assert.equal(s.key('keydown', down), false);
+  assert.deepEqual(changes, [-5,-5,-5,5,5]);
+});
+
+test('logical keypad arrows, legacy names, and identifiable IME arrow events control volume', () => {
+  const s = setup(), changes = [], weeks = [];
+  bindLessonShortcuts(s.win, {
+    available: () => true, adjustVolume: step => changes.push(step),
+    selectWeek: week => weeks.push(week), toggleRate: () => assert.fail(),
+  });
+  const keys = [
+    { code:'Numpad8',key:'ArrowUp',location:3 }, { code:'Numpad2',key:'ArrowDown',location:3 },
+    { code:'',key:'Up' }, { code:'',key:'Down' },
+    { code:'ArrowUp',key:'Process',keyCode:229 }, { code:'ArrowDown',key:'ArrowDown',keyCode:229 },
+    { code:'ArrowUp',key:'Unidentified' }, { code:'Unidentified',key:'Unidentified',keyCode:40 },
+  ];
+  s.focus(control('BUTTON'));
+  for (const key of keys) {
+    assert.equal(s.key('keydown', key), true);
+    assert.equal(s.key('keyup', key), true);
+  }
+  for (const key of [
+    { code:'KeyA',key:'Process',keyCode:229 }, { ...keys[4],isComposing:true },
+    { ...keys[0],key:'8' }, { code:'ArrowUp',key:'PageUp' },
+  ]) {
+    assert.equal(s.key('keydown', key), false);
+    assert.equal(s.key('keyup', key), false);
+  }
+  const digit = { ...keys[1],key:'2' };
+  assert.equal(s.key('keydown', digit), true);
+  assert.equal(s.key('keyup', digit), true);
+  for (const element of [control('INPUT', { type:'text' }), control('SELECT'), control('DIV', { isContentEditable:true })]) {
+    s.focus(element);
+    assert.equal(s.key('keydown', keys[4]), false);
+    assert.equal(s.key('keyup', keys[4]), false);
+  }
+  assert.deepEqual(weeks, [1]);
+  assert.deepEqual(changes, [5,-5,5,-5,5,-5,5,-5]);
 });

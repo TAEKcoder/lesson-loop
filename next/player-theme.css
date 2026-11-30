@@ -635,3 +635,14 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   .shortcut-readout { gap:1px 5px; padding:2px 6px; }
   .shortcut-readout .shortcut-detail { font-size:12px; }
 }
+
+/* Keep master volume visible on Home, on an empty deck, and above an open playlist. */
+#volume-key-feedback {
+  position:fixed; inset:auto 0 max(20px,env(safe-area-inset-bottom)); margin:0 auto;
+  width:max-content; max-width:90vw; padding:8px 16px; border:1px solid var(--hairline,#5c535e);
+  border-radius:20px; background:var(--album-surface,#322e34); color:var(--album-text,#f4eef4);
+  font:600 15px/1.4 var(--font,sans-serif); font-variant-numeric:tabular-nums;
+  z-index:10002; pointer-events:none;
+}
+#volume-key-feedback[hidden] { display:none; }
+#volume-key-feedback::backdrop { background:transparent; pointer-events:none; }

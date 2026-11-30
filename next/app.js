@@ -1,3 +1,4 @@
+import { bindSidebarLayout } from './sidebar-layout.js';
 import { bindInteractionMotion, revealWeekSelection, changeDialogPanel } from './interaction-motion.js';
 import { createViewMotion } from './view-motion.js';
 import { createPlayerModeMotion } from './player-mode-motion.js';
@@ -15,7 +16,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.3';
+import AudioEngine from './audio-engine.js?v=1.7.4';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { bindMarkerGestures } from './marker-gestures.js';
@@ -25,6 +26,7 @@ import { WarmupQueue } from './warmup-controller.js';
 import { normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
+bindSidebarLayout(document);
 bindInteractionMotion(document);
 const modeMotion=createPlayerModeMotion($('player-card'));
 const showShortcut=createShortcutFeedback($('shortcut-feedback'));
@@ -155,7 +157,7 @@ function renderSidebar(){
  if(roster!==sidebarClasses){
    sidebarClasses=roster;
    const focus=list.contains(document.activeElement)?document.activeElement.dataset.teacher:null;
-   const teacherButton=t=>`<button class="teacher-button" data-teacher="${esc(t.id)}"><span class="teacher-avatar">${esc(t.name.slice(0,1))}</span><span class="teacher-info"><strong>${esc(t.name)} 선생님</strong><small>${esc(t.schedule||'수업 시간 미설정')}</small></span>${icon('chevron')}</button>`;
+   const teacherButton=t=>`<button class="teacher-button" data-teacher="${esc(t.id)}" title="${esc(t.name+' 선생님 · '+(t.schedule||'수업 시간 미설정'))}"><span class="teacher-avatar">${esc(t.name.slice(0,1))}</span><span class="teacher-info"><strong>${esc(t.name)} 선생님</strong><small>${esc(t.schedule||'수업 시간 미설정')}</small></span>${icon('chevron')}</button>`;
    list.innerHTML=groupClassesByDay(library.teachers).map(group=>
      `<section class="class-day" aria-label="${group.label} 수업"><h3 class="class-day-label">${group.label}</h3><div class="class-day-entries">${group.teachers.map(teacherButton).join('')}</div></section>`
    ).join('');
@@ -487,6 +489,7 @@ function moveWarmup(id,direction){
 
 function applySettings(){engine.setRate(library.settings.rate);engine.setVolume(library.settings.volume);engine.setFade(library.settings.fade);engine.setOutputGainDb(library.settings.outputGainDb);}
 function wireEngine(){
+ $('go-home').toggleAttribute('data-playing',engine.isPlaying);
  engine.on('timeupdate',updateTime);
  engine.on('outputgainchange',snapshot=>{
   const changed=library.settings.outputGainDb!==snapshot.outputGainDb;
@@ -495,6 +498,7 @@ function wireEngine(){
   renderControls();if(changed)persist();
  });
  engine.on('statechange',snapshot=>{
+  $('go-home').toggleAttribute('data-playing',snapshot.isPlaying);
   if((snapshot.state==='stopped'||snapshot.state==='paused') && deferredMarker){deferredMarker=false;applyLoop();renderWeekStop(lessonTrack(),library.selectedWeek);}
   renderControls();
   if(snapshot.state==='ended'&&activeBlob&&activeTrackId===track()?.id&&!sourceSwitching&&!warmupQueue?.busy)engine.stop(week().start);
@@ -1237,7 +1241,7 @@ function showSettings(){
  $('import-backup').onclick=()=>{$('backup-input').value='';$('backup-input').click();};
 }
 function showHelp(){
- showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장해 두면, 왼쪽 주차 버튼으로 시작점을 고를 수 있어요. ‘주차만 재생’을 켜면 주차 끝 시간부터 설정한 시간 동안 음량이 줄어든 뒤 시작점으로 돌아갑니다. 음원이나 앞뒤 자르기의 끝에 닿으면 거기서 멈춥니다.</div></li><li><div><strong>M으로 정지할 위치를 표시하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 정지 · 글 입력 중에는 띄어쓰기</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 볼륨 ±5%</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
+ showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장해 두면, 왼쪽 주차 버튼으로 시작점을 고를 수 있어요. ‘주차만 재생’을 켜면 주차 끝 시간부터 설정한 시간 동안 음량이 줄어든 뒤 시작점으로 돌아갑니다. 음원이나 앞뒤 자르기의 끝에 닿으면 거기서 멈춥니다.</div></li><li><div><strong>M으로 정지할 위치를 표시하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 정지 · 글 입력 중에는 띄어쓰기</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 볼륨 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
 }
 
 async function exportBackup(includeAudio){
@@ -1463,11 +1467,39 @@ $('loop').onclick=()=>{
  }
  applyLoop();renderWeeks();renderWarmups();renderControls();persistRepeatChoice();prefetchWarmup();
 };
+let volumeFeedbackTimer;
+function hideVolumeFeedback(){
+ const readout=$('volume-key-feedback');
+ clearTimeout(volumeFeedbackTimer);
+ if(readout.hidePopover && readout.matches(':popover-open'))readout.hidePopover();
+ readout.hidden=true;
+}
+function showVolumeFeedback(value){
+ const title='볼륨 '+value+'%',detail=value===0?'음소거':value===100?'최대 음량':'';
+ const dialog=document.querySelector('dialog[open]');
+ ++shortcutRevision;
+ if(!homeOpen && !dialog && $('empty-upload-panel').hidden){
+   const clock=$('shortcut-feedback').parentElement.getBoundingClientRect();
+   if(clock.height && clock.bottom>0 && clock.top<window.innerHeight){
+     hideVolumeFeedback();showShortcut(title,detail);return;
+   }
+ }
+ showShortcut('');
+ const readout=$('volume-key-feedback'),host=dialog||document.body;
+ if(readout.parentElement!==host)host.append(readout);
+ readout.textContent=detail?title+' · '+detail:title;
+ readout.hidden=false;
+ if(readout.showPopover && !readout.matches(':popover-open'))readout.showPopover();
+ clearTimeout(volumeFeedbackTimer);
+ volumeFeedbackTimer=setTimeout(hideVolumeFeedback,1500);
+}
 function setPlayerVolume(percent){
- const value=Math.max(0,Math.min(100,Math.round(percent)));
- library.settings.volume=value/100;engine.setVolume(library.settings.volume);
+ const value=Math.max(0,Math.min(100,Math.round(percent))),previous=library.settings.volume;
+ library.settings.volume=value/100;
+ if(engine.volume!==library.settings.volume)engine.setVolume(library.settings.volume);
  $('volume').value=String(value);$('volume-label').textContent=value+'%';renderFadeMonitor();
- ++shortcutRevision;showShortcut('볼륨 '+value+'%',value===0?'음소거':value===100?'최대 음량':'');
+ showVolumeFeedback(value);
+ return previous!==library.settings.volume;
 }
 $('volume').oninput=e=>setPlayerVolume(Number(e.target.value));
 $('volume').onchange=()=>persist();
@@ -1559,12 +1591,19 @@ $('edit-teacher').onclick=()=>manageClass();$('add-teacher').onclick=()=>manageC
 $('open-settings').onclick=showSettings;$('mobile-settings').onclick=showSettings;$('fade-shortcut').onclick=showSettings;
 $('open-help').onclick=showHelp;$('close-modal').onclick=closeModal;
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}};
-window.addEventListener('resize',drawWaveform);
+if(window.ResizeObserver){
+ new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
+}else window.addEventListener('resize',drawWaveform);
 bindLessonShortcuts(window,{
  available:event=>!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!waveTrim.active&&!markerMenuTarget&&
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
+ // Master volume works before a track is ready and inside the playlist. Arrow-driven editors keep their own keys.
+ volumeAvailable:event=>{
+   const editor='[role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume), input[type="radio"]';
+   return firstSourceResolved&&!restoring&&!event.target?.closest?.(editor)&&!document.activeElement?.closest?.(editor);
+ },
  selectWeek:index=>selectWeek(index).catch(fail),
- adjustVolume:step=>{setPlayerVolume(library.settings.volume*100+step);void persist();},
+ adjustVolume:step=>{if(setPlayerVolume(library.settings.volume*100+step))void persist();},
  toggleRate:()=>selectRate(library.settings.rate===1?.8:1,document.activeElement).catch(fail)
 });
 window.addEventListener('keydown',e=>{

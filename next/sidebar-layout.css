@@ -1,0 +1,75 @@
+.sidebar-navigation, .sidebar-links { display:contents; }
+.sidebar-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:5px; flex:none;
+  margin-bottom:23px;
+}
+.sidebar .sidebar-heading .brand { min-width:0; padding:0; margin:0; }
+.sidebar-toggle {
+  display:grid; place-items:center; flex:none; width:32px; height:32px;
+  color:var(--album-muted,var(--muted)); border-radius:7px;
+}
+.sidebar-toggle:hover { background:var(--album-hover,#38353b); color:var(--album-text,var(--text)); }
+.sidebar-toggle svg { width:21px; height:21px; }
+.sidebar-toggle-direction { transform-origin:15px 12px; }
+.sidebar-collapsed .sidebar-toggle-direction { transform:rotate(180deg); }
+@media (min-width:601px) and (max-width:1230px) {
+  .sidebar .sidebar-heading .brand { gap:5px; }
+  .sidebar-heading .brand small { white-space:nowrap; font-size:10px; }
+}
+@media (min-width:601px) {
+  .sidebar.sidebar-collapsed {
+    position:sticky; top:0; width:64px; height:100vh; height:100dvh; padding:17px 8px 12px;
+  }
+  .sidebar-collapsed .sidebar-heading { flex-direction:column; gap:8px; margin-bottom:13px; }
+  .sidebar-collapsed .brand { min-height:35px; justify-content:center; }
+  .sidebar-collapsed :is(.brand > :not(.brand-mark), .warmup-nav span, .teacher-button > svg,
+      .sidebar-label, .local-note, .sidebar-foot, .sidebar-link > span) { display:none; }
+  .sidebar-collapsed :is(.teacher-info,#update-status) {
+    position:absolute; width:1px; height:1px; padding:0 !important; overflow:hidden;
+    clip-path:inset(50%); white-space:nowrap;
+  }
+  .sidebar.sidebar-collapsed :is(.warmup-nav,.teacher-button,.add-teacher,.sidebar-link,#apply-update) {
+    display:flex; justify-content:center; align-items:center; width:100%; min-height:40px;
+    padding:6px; gap:0; font-size:0;
+  }
+  .sidebar-collapsed .warmup-nav { margin:0 0 14px; }
+  .sidebar.sidebar-collapsed .teacher-list {
+    display:grid; gap:12px; margin:0; min-height:0; overflow:auto; scrollbar-width:thin;
+  }
+  .sidebar-collapsed .class-day-entries { display:grid; gap:3px; }
+  .sidebar.sidebar-collapsed .class-day-label {
+    display:block; margin:0 0 4px; text-align:center; font-size:10px; letter-spacing:0;
+  }
+  .sidebar-collapsed .class-day-label::after { display:none; }
+  .sidebar-collapsed .teacher-avatar { width:29px; height:29px; font-size:13px; }
+  .sidebar-collapsed .add-teacher { margin-top:12px; }
+  .sidebar.sidebar-collapsed .sidebar-bottom { margin-top:auto; padding-top:12px; }
+  .sidebar-collapsed #apply-update { position:relative; }
+  .sidebar-collapsed #apply-update:has(+ [data-state="available"])::after {
+    content:""; position:absolute; top:6px; right:7px; width:6px; height:6px;
+    border-radius:50%; background:var(--album-accent,var(--accent));
+  }
+}
+@media (min-width:601px) and (max-height:640px) {
+  .sidebar { overflow-y:auto; scrollbar-width:thin; }
+  .sidebar :is(.warmup-nav,.add-teacher,.sidebar-bottom) { flex-shrink:0; }
+  .sidebar .teacher-list, .sidebar.sidebar-collapsed .teacher-list { flex:none; overflow:visible; }
+}
+@media (max-width:600px) {
+  .sidebar-heading { min-height:35px; margin-bottom:0; }
+  .sidebar-toggle { width:36px; height:36px; }
+  .sidebar-navigation { display:grid; grid-template-rows:1fr; opacity:1; }
+  .sidebar-links { display:block; min-height:0; overflow:hidden; }
+  .sidebar .add-teacher { right:63px; top:15px; }
+  .sidebar-collapsed .sidebar-navigation { grid-template-rows:0fr; opacity:0; visibility:hidden; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sidebar-motion .sidebar-toggle-direction { transition:transform 170ms ease; }
+  @media (min-width:601px) {
+    .sidebar.sidebar-motion { transition:width 190ms ease-out, padding-inline 190ms ease-out; }
+  }
+  @media (max-width:600px) {
+    .sidebar-motion .sidebar-navigation { transition:grid-template-rows 190ms ease, opacity 160ms ease, visibility 0s; }
+    .sidebar-motion.sidebar-collapsed .sidebar-navigation { transition-delay:0s,0s,190ms; }
+  }
+}

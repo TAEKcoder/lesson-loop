@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.3">
+<html lang="ko" data-release="1.7.4">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
 <meta name="description" content="선생님과 주차를 고르면, 수업 준비 끝. 주차별 재생, 음정 유지 느린 재생, 부드러운 페이드를 한곳에서.">
-<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="material-import.css"><link rel="stylesheet" href="player-theme.css"><link rel="stylesheet" href="class-home.css"><link rel="stylesheet" href="wave-trim.css"><link rel="stylesheet" href="fade-monitor.css"><link rel="stylesheet" href="player-mode-motion.css"><link rel="stylesheet" href="view-motion.css"><link rel="stylesheet" href="interaction-motion.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="material-import.css"><link rel="stylesheet" href="player-theme.css"><link rel="stylesheet" href="class-home.css"><link rel="stylesheet" href="wave-trim.css"><link rel="stylesheet" href="fade-monitor.css"><link rel="stylesheet" href="player-mode-motion.css"><link rel="stylesheet" href="view-motion.css"><link rel="stylesheet" href="interaction-motion.css"><link rel="stylesheet" href="brand-playback.css"><link rel="stylesheet" href="sidebar-layout.css">
 </head>
 <body>
 <svg class="svg-defs" aria-hidden="true"><defs>
@@ -35,18 +35,23 @@
 <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
 </defs></svg>
 <div class="app-shell is-home">
-<aside class="sidebar">
-<button type="button" id="go-home" class="brand" aria-label="Lesson Loop 수업 홈" aria-controls="class-home"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>lesson<span class="brand-light">loop</span><small>수업의 흐름을 이어가다</small></span></button>
-<button class="warmup-nav" id="warmup-nav" aria-pressed="false" disabled><svg aria-hidden="true"><use href="#i-music"/></svg><span>준비운동곡</span></button>
+<aside class="sidebar" aria-label="수업 메뉴">
+<div class="sidebar-heading">
+<button type="button" id="go-home" class="brand" title="수업 홈" aria-label="Lesson Loop 수업 홈" aria-controls="class-home"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>lesson<span class="brand-light">loop</span><small>수업의 흐름을 이어가다</small></span></button>
+<button type="button" class="sidebar-toggle" id="toggle-sidebar" aria-expanded="true" aria-controls="sidebar-navigation" aria-label="메뉴 접기" title="메뉴 접기"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path class="sidebar-toggle-direction" d="m16.5 9-3 3 3 3"/></svg></button>
+</div>
+<div class="sidebar-navigation" id="sidebar-navigation"><div class="sidebar-links">
+<button class="warmup-nav" id="warmup-nav" aria-pressed="false" aria-label="준비운동곡" title="준비운동곡" disabled><svg aria-hidden="true"><use href="#i-music"/></svg><span>준비운동곡</span></button>
 <div class="sidebar-label"><span>MY CLASSES</span><span id="teacher-count">03</span></div>
 <div class="teacher-list" id="teacher-list" aria-label="선생님별 수업"></div>
-<button class="add-teacher" id="add-teacher"><svg><use href="#i-plus"/></svg> 선생님 추가</button>
+<button class="add-teacher" id="add-teacher" aria-label="선생님 추가" title="선생님 추가"><svg><use href="#i-plus"/></svg> 선생님 추가</button>
 <div class="sidebar-bottom">
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
-<button class="sidebar-link" id="open-settings"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
-<button class="sidebar-link" id="open-help"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.3</span></div>
+<button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
+<button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.4</span></div>
 </div>
+</div></div>
 </aside>
 <main>
 <header class="topbar"><span class="workspace-label" id="workspace-label">수업 홈</span><div class="topbar-right"><div class="heading-actions"><span id="empty-playlist-slot" hidden></span><button class="secondary-button hidden" id="back-to-class">수업곡으로 돌아가기</button><button class="secondary-button" id="edit-teacher"><svg><use href="#i-settings"/></svg> 수업 관리</button></div><span id="save-state" class="save-state"><svg><use href="#i-check"/></svg> 자동 저장됨</span><button class="icon-button mobile-settings" aria-label="설정" id="mobile-settings"><svg><use href="#i-settings"/></svg></button></div></header>
@@ -132,5 +137,6 @@
 <dialog id="class-manager" aria-labelledby="manager-title"><div class="modal-header"><h2 id="manager-title">수업 관리</h2><button type="button" class="icon-button" id="manager-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="manager-body"></div></dialog>
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.3"></script>
+<output id="volume-key-feedback" popover="manual" role="status" aria-live="polite" aria-atomic="true" hidden></output>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.4"></script>
 </body></html>

@@ -9,9 +9,25 @@ function consume(event) {
   event.stopPropagation();
 }
 
-function modifiedOrComposing(event) {
+function modifiedOrComposing(event, identifiedArrow = false) {
   return event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
-    event.isComposing || event.keyCode === 229;
+    event.isComposing || (event.keyCode === 229 && !identifiedArrow);
+}
+
+function volumeStep(event) {
+  let key = event.key;
+  // Some input methods report Process/229 even on non-editable player controls.
+  // A reported character still wins over its physical key (including Num Lock).
+  if (!key || key === 'Process' || key === 'Unidentified') {
+    key = event.code;
+    if (key !== 'ArrowUp' && key !== 'ArrowDown') {
+      if (event.keyCode === 38) key = 'ArrowUp';
+      if (event.keyCode === 40) key = 'ArrowDown';
+    }
+  }
+  if (key === 'ArrowUp' || key === 'Up') return 5;
+  if (key === 'ArrowDown' || key === 'Down') return -5;
+  return 0;
 }
 
 // Reserve the whole physical key press, even if playing changes the focused button.
@@ -46,31 +62,35 @@ export function bindPlaybackSpace(win, toggle) {
 }
 
 // In the player, digits select a week, arrows adjust volume, and Tab toggles speed.
-export function bindLessonShortcuts(win, { available, selectWeek, adjustVolume, toggleRate }) {
+export function bindLessonShortcuts(win, { available, volumeAvailable = available, selectWeek, adjustVolume, toggleRate }) {
   const doc = win.document;
   const held = new Set();
-  const physicalKey = event => event.code && event.code !== 'Unidentified' ? event.code : event.key;
+  const physicalKey = (event, step) => event.code && event.code !== 'Unidentified' ? event.code : step || event.key;
 
   win.addEventListener('keydown', event => {
-    const id = physicalKey(event);
-    if (held.has(id)) { consume(event); return; }
+    const step = volumeStep(event);
+    const id = physicalKey(event, step);
+    if (!step && held.has(id)) { consume(event); return; }
     const week = /^[1-4]$/.test(event.key);
-    // With Num Lock off, keypad navigation (e.g. Numpad2 → ArrowDown) stays native.
-    const keypad = event.location === 3 || id?.startsWith('Numpad');
-    const arrow = !keypad && (event.key === 'ArrowUp' || event.key === 'ArrowDown');
     const tab = event.key === 'Tab';
-    if ((!week && !arrow && !tab) || event.defaultPrevented || modifiedOrComposing(event) ||
+    const enabled = step ? volumeAvailable : available;
+    if ((!week && !step && !tab) || event.defaultPrevented || modifiedOrComposing(event, Boolean(step)) ||
         acceptsText(event.target) || acceptsText(doc.activeElement) ||
-        event.target?.tagName === 'SELECT' || doc.activeElement?.tagName === 'SELECT' || !available(event)) return;
+        event.target?.tagName === 'SELECT' || doc.activeElement?.tagName === 'SELECT' || !enabled(event)) {
+      if (step) held.delete(id);
+      return;
+    }
     consume(event);
     held.add(id);
-    if (event.repeat) return;
-    if (week) selectWeek(Number(event.key) - 1);
-    else if (arrow) adjustVolume(event.key === 'ArrowUp' ? 5 : -5);
-    else toggleRate();
+    // Volume follows every repeat. Week and speed changes fire once per press.
+    if (step) adjustVolume(step);
+    else if (!event.repeat) {
+      if (week) selectWeek(Number(event.key) - 1);
+      else toggleRate();
+    }
   }, true);
   win.addEventListener('keyup', event => {
-    if (held.delete(physicalKey(event))) consume(event);
+    if (held.delete(physicalKey(event, volumeStep(event)))) consume(event);
   }, true);
   win.addEventListener('blur', () => held.clear());
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) held.clear(); });
