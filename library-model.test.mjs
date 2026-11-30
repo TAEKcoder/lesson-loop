@@ -191,6 +191,21 @@ test('only a filename-confirmed tag pair from the original source disambiguates 
  assert.notDeepEqual(artworkIdentity(song,fileName,teacher.name),song.fileTags);
 });
 
+test('old lesson repeat does not enable week-only playback; new choices round-trip per teacher',()=>{
+ const library=legacy();
+ const [owner]=library.teachers;
+ owner.weekRepeat=true;
+ library.settings.warmupRepeat=true;
+ assert.equal(normalizeLibrary(library).teachers[0].weekOnly===true,false);
+ owner.weekOnly=true;
+ library.teachers.push({id:'other',name:'다른 수업',tracks:[],weekOnly:false});
+ const restored=normalizeLibrary(validateBackup(backup(structuredClone(library))).library);
+ assert.deepEqual(restored.teachers.map(t=>t.weekOnly),[true,false]);
+ assert.equal(restored.settings.warmupRepeat,true);
+ owner.weekOnly='true';
+ assert.throws(()=>validateBackup(backup(library)));
+});
+
 test('teacher repeat choices and warmup repeat settings survive backup and reopening independently',()=>{
  const library=legacy(), other={id:'other-teacher',name:'다른 수업',schedule:'',tracks:[]};
  library.teachers[0].weekRepeat=true;

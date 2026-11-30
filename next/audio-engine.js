@@ -74,6 +74,9 @@ export class AudioEngine extends EventTarget {
     const phase = active ? visual?.phase || 'idle' : 'idle';
     return { masterGain, envelopeLevel, phase, progress: phase === 'idle' ? 1 : progress, muted: this._volume === 0 || this.audio.muted === true };
   }
+  // A stable visual trajectory lets the fader interpolate between audio render quanta.
+  // A suspended audio clock must also freeze its display.
+  get visualTransition() { return this._context?.state==='running' ? this._visualRamp : null; }
   get currentTime() { return this._positionHint !== null && this._positionHint !== undefined && this.audio.readyState < 1 ? this._positionHint : this.audio.currentTime || 0; }
   get duration() { return Number.isFinite(this.audio.duration) ? this.audio.duration : this._duration || 0; }
   get playbackRate() { return this._rate; }
@@ -821,7 +824,7 @@ export class AudioEngine extends EventTarget {
       : this._state === 'starting' ? 1 : previousVisual.envelopeLevel;
     const fromEnvelope = seconds > 0 ? previousVisual.envelopeLevel : envelopeTarget;
     const phase = envelopeTarget > fromEnvelope ? 'in' : envelopeTarget < fromEnvelope ? 'out' : 'idle';
-    this._visualRamp = { from: fromEnvelope, to: envelopeTarget, phase };
+    this._visualRamp = Object.freeze({ from: fromEnvelope, to: envelopeTarget, phase, duration: seconds * 1000 });
 
     if (seconds > 0) this._fadeTimer = this._setTimeout(() => this._emit('statechange'), seconds * 1000 + 10);
   }

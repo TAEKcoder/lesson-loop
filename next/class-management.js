@@ -1,5 +1,5 @@
 import { trackFileTitle, readTrackIdentity } from './track-identity.js';
-import { readManualWeeks } from './material-import-dialog.js';
+import { readManualWeeks, enableWeekTimeShortcuts } from './material-import-dialog.js';
 import { formatTime } from './storage.js';
 
 function weekText(seconds) {
@@ -47,7 +47,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     ${warmup?'':`<section id="manage-weeks-panel" role="tabpanel" aria-labelledby="manage-weeks-tab">
       <div class="week-edit-header"><span>주차</span><span>시작</span><span>끝</span></div>
       ${Array.from({length:4},(_,i)=>markup((i+1)+'주차',i)).join('')}
-      <p class="modal-note">끝 시간을 비우면 곡 끝까지 재생합니다.</p>
+      <p class="modal-note">103은 1분 3초, 3은 3초로 입력됩니다. 끝 시간을 비우면 곡 끝까지 재생합니다.</p>
     </section>`}
     <p id="manage-error" class="form-error" role="alert"></p>
     <div class="manage-actions"><button type="button" class="text-button" id="import-materials">캡처·음원 자료 가져오기</button>
@@ -56,6 +56,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   </form>`;
   get('manager-title').textContent=creating?'선생님 추가':warmup?'준비운동 관리':'수업 관리';
   const form=get('manage-form'),select=get('manage-track'),title=get('manage-title'),artist=get('manage-artist');
+  if (!warmup) enableWeekTimeShortcuts(get('manage-weeks-panel'));
   const error=get('manage-error'),nameField=get('manage-teacher-name');
   if(nameField)nameField.value=classProfile.name;
   const readSchedule=warmup?null:initSchedulePicker(classProfile.schedule||'');

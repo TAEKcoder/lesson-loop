@@ -24,3 +24,13 @@ test('a partially entered or invalid interval identifies the week that needs att
     assert.throws(() => readManualWeeks([{start:'0',end:''},range]), /2주차/);
   }
 });
+
+test('weekly shortcuts treat three or more digits as minutes plus two seconds digits', () => {
+  const rows = [['3','103'],['60','90'],['001','1234'],['000','']];
+  assert.deepEqual(readManualWeeks(rows.map(([start,end]) => ({start,end}))), [
+    {start:3,end:63}, {start:60,end:90}, {start:1,end:754}, {start:0,end:null}
+  ]);
+  for (const end of ['160','199','1269']) {
+    assert.throws(() => readManualWeeks([{start:'3',end}]), /1주차/);
+  }
+});

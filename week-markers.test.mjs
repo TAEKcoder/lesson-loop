@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getWeekStopMarkers, selectWeekStopMarker, removeWeekStopMarker,
+import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker,
   reconcileWeekMarkers, validWeekMarkers } from './next/week-markers.js';
 import { normalizeLibrary, validateBackup } from './next/library-model.js';
 import { mergeMaterialRows } from './next/material-import-store.js';
@@ -103,4 +103,31 @@ test('new backup rejects invalid list entries and dangling selection; legacy bac
   assert.ok(validWeekMarkers({...base,stopAt:null,stopEnabled:false}));
   assert.ok(validWeekMarkers({...base,stopMarkers:[3.1,7]}));
   assert.equal(effectiveLessonStop({weeks:[{...base,stopMarkers:[5],stopAt:4,stopEnabled:true}]},0,10),null);
+});
+
+test('moving a marker preserves its selection, disabled state and neighboring points', () => {
+  const week = {start:2, end:7, stopAt:4.111, stopEnabled:false, stopMarkers:[3,4.111,6]};
+  assert.ok(moveWeekStopMarker(week,4.111,6.755));
+  assert.deepEqual(week.stopMarkers,[3,6,6.755]);
+  assert.equal(week.stopAt,6.755);
+  assert.equal(week.stopEnabled,false);
+  week.stopEnabled = true;
+  assert.ok(moveWeekStopMarker(week,3,5.125));
+  assert.equal(week.stopAt,6.755);
+  assert.equal(week.stopEnabled,true);
+  const saved = structuredClone(week);
+  for (const [from,to] of [[3,4],[6,5.125],[6,5.1251],[6,2.099],[6,7.001],[6,NaN]]) {
+    assert.equal(moveWeekStopMarker(week,from,to),false);
+    assert.deepEqual(week,saved);
+  }
+  assert.ok(moveWeekStopMarker(week,6.755,2.1));
+  assert.ok(removeWeekStopMarker(week,2.1));
+  reconcileWeekMarkers({weeks:[week]});
+  assert.deepEqual(week.stopMarkers,[5.125,6]);
+  assert.equal(week.stopAt,undefined);
+  assert.equal(week.stopEnabled,false);
+  const legacy = {start:0,end:8,stopAt:3.14,stopEnabled:true};
+  assert.ok(moveWeekStopMarker(legacy,3.14,4));
+  assert.deepEqual(getWeekStopMarkers(legacy),[4]);
+  assert.equal(legacy.stopAt,4);
 });

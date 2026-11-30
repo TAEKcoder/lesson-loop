@@ -2,6 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTime, formatTime, inspectAudio } from './dist/storage.js';
 
+test('a WebKit Blob rejection retries with identical bytes and file metadata', async () => {
+  const {writeOriginalAudio}=await import('./next/storage.js?original-byte-fallback');
+  const file=new File([new Uint8Array([0,255,19,8])],'Original.wav',{type:'audio/wav',lastModified:120});
+  const writes=[];
+  const commit = async value => {
+    const stored=value(file);
+    writes.push(stored);
+    if (stored instanceof Blob) throw new Error('저장 실패',{cause:new DOMException('Error preparing Blob/File data to be stored in object store','UnknownError')});
+    return stored;
+  };
+  const stored=await writeOriginalAudio([file],commit);
+  assert.equal(writes.length,2);
+  assert.deepEqual([...new Uint8Array(stored.originalBytes)],[0,255,19,8]);
+  assert.equal(stored.name,file.name);
+  assert.equal(stored.type,file.type);
+  assert.equal(stored.lastModified,file.lastModified);
+  await writeOriginalAudio([file],commit);
+  assert.equal(writes.length,3);
+});
+
+test('quota errors leave the existing library intact without retrying the audio write', async () => {
+  const {writeOriginalAudio}=await import('./next/storage.js?original-quota');
+  const failure=new DOMException('Quota exceeded','QuotaExceededError');
+  let attempts=0;
+  await assert.rejects(writeOriginalAudio([new Blob(['x'])],async()=>{attempts++;throw failure;}),error=>error===failure);
+  assert.equal(attempts,1);
+});
+
 test('parses minute and hour timestamps, fractional seconds, and integer seconds', () => {
   assert.equal(parseTime('01:23'), 83);
   assert.equal(parseTime('1:23.125'), 83.125);

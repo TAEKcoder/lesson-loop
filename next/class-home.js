@@ -2,6 +2,7 @@ import { groupClassesByDay } from './class-schedule.js';
 import { getAudio } from './storage.js';
 import { readAlbumArt, artworkIdentity } from './track-identity.js';
 import { readCachedOnlineCover } from './online-cover.js';
+import { manualCoverBlob } from './manual-cover.js';
 
 const escapeHomeText=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const homeIcon=name=>`<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -19,6 +20,10 @@ export function createClassHome(container,openTeacher){
  async function loadCover(item){
    // Only read tag slices for a visible track. This never creates an audio player or starts a network lookup.
    const {song,teacherName}=item;
+   if(song.manualCover){
+     const blob=manualCoverBlob(song.manualCover);
+     return blob?{blob,source:'manual'}:null;
+   }
    let original=null;
    if(!song.fileName)original=await getAudio(song.id);
    const identity=artworkIdentity(song,song.fileName||original?.name||'',teacherName);
@@ -55,7 +60,7 @@ export function createClassHome(container,openTeacher){
  },{rootMargin:'96px'}):null;
 
  function render(teachers,revisions){
-   const next=JSON.stringify(teachers.map(t=>[t.id,t.name,t.schedule,t.tracks.filter(song=>song.hasAudio).map(song=>[song.id,song.title,song.artist,song.fileName,revisions.get(song.id)||0])]));
+   const next=JSON.stringify(teachers.map(t=>[t.id,t.name,t.schedule,t.tracks.filter(song=>song.hasAudio).map(song=>[song.id,song.title,song.artist,song.fileName,song.manualCover?.stamp,song.manualCover?.url,revisions.get(song.id)||0])]));
    if(next===signature)return;
    const focus=groups.contains(document.activeElement)?[document.activeElement.dataset.homeTeacher,document.activeElement.dataset.homeSong]:null;
    reset();signature=next;

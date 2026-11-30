@@ -25,6 +25,19 @@ export function selectWeekStopMarker(week, seconds) {
   return true;
 }
 
+export function moveWeekStopMarker(week, from, to) {
+  if (!week || !fitsMarkerRange(to, week.start, week.end ?? Infinity)) return false;
+  const markers = getWeekStopMarkers(week);
+  const index = markers.indexOf(from);
+  if (index === -1) return false;
+  if (from === to) return true;
+  if (markers.some(value => value !== from && Math.round(value * 1000) === Math.round(to * 1000))) return false;
+  markers[index] = to;
+  week.stopMarkers = markers.sort((a, b) => a - b);
+  if (week.stopAt === from) week.stopAt = to;
+  return true;
+}
+
 export function removeWeekStopMarker(week, seconds) {
   const markers = getWeekStopMarkers(week);
   const index = markers.indexOf(seconds);

@@ -1,6 +1,7 @@
 import { applyAlbumPalette, resetAlbumPalette } from './art-palette.js';
 import { artworkIdentity } from './track-identity.js';
 import { getCoverCredit } from './online-cover.js';
+import { manualCoverBlob } from './manual-cover.js';
 
 // Covers are optional. Keep network and image decoding outside the audio transport.
 export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onAppearanceChange, onReviewChange) {
@@ -17,14 +18,21 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   let current=null;
   let objectUrl='';
 
-  function clear() {
+  function setCoverButton(manual) {
+    const label=manual?'커버 관리':'커버 새로고침';
+    button.querySelector('span').textContent=label;
+    button.title='앨범 '+label;
+    button.setAttribute('aria-label',button.title);
+  }
+  function clear(notify=true) {
     current?.controller.abort();
     current=null;
-    onReviewChange?.(null);
+    if (notify) onReviewChange?.(null);
     container.classList.remove('has-cover');
     container.removeAttribute('data-cover-source');
     container.removeAttribute('title');
     button.disabled=true;
+    setCoverButton(false);
     button.removeAttribute('aria-busy');
     image.removeAttribute('src');
     background.removeAttribute('src');
@@ -37,7 +45,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   }
 
   async function show(blob, source, request) {
-    if (!blob || current !== request) return false;
+    if (!blob || current !== request || (request.manualCover && source!=='manual')) return false;
     const url=URL.createObjectURL(blob);
     try {
       const probe=new Image();
@@ -55,7 +63,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       container.dataset.coverSource=source;
       request.credit=source==='online' ? getCoverCredit(blob) : null;
       request.source=source;
-      container.title=source==='file' ? '음원에 포함된 앨범 커버' : request.credit ?
+      container.title=source==='manual' ? '링크로 지정한 앨범 커버' : source==='file' ? '음원에 포함된 앨범 커버' : request.credit ?
         request.credit.artist+' · '+request.credit.title : '온라인 앨범 커버';
       container.classList.add('has-cover');
       applyAlbumPalette(probe);
@@ -67,6 +75,14 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   }
 
   async function load(request) {
+    if (request.manualCover) {
+      const shown=await show(manualCoverBlob(request.manualCover),'manual',request);
+      if (current===request) {
+        request.status=shown?'manual':'manual-missing';
+        onReviewChange?.(request);
+      }
+      return;
+    }
     const signal=request.controller.signal;
     const embedded=readEmbedded(request.blob,request.identity)
       .then(cover=>show(cover,'file',request));
@@ -84,16 +100,22 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     const filename=song.fileName || blob.name || '';
     teacherName=song.fileTeacher || teacherName;
     const identity=artworkIdentity(song,filename,teacherName);
-    if (current?.id===song.id && current.blob===blob && current.filename===filename && current.teacherName===teacherName &&
-        current.identity.title===identity.title && current.identity.artist===identity.artist) return;
-    clear();
-    current={id:song.id,blob,filename,teacherName,identity,title:identity.title || '음원',controller:new AbortController(),status:'searching',source:null,credit:null};
+    const manualCover=song.manualCover || null;
+    const sameSource=current?.id===song.id && current.blob===blob && current.filename===filename;
+    if (sameSource && current.teacherName===teacherName && current.identity.title===identity.title &&
+        current.identity.artist===identity.artist && current.manualCover?.stamp===manualCover?.stamp &&
+        current.manualCover?.url===manualCover?.url && current.manualCover?.data===manualCover?.data) return;
+    clear(!sameSource);
+    current={id:song.id,blob,filename,teacherName,identity,manualCover,title:identity.title || '음원',
+      controller:new AbortController(),status:manualCover?'manual-loading':'searching',source:null,credit:null};
+    setCoverButton(Boolean(manualCover));
     button.disabled=false;
     onReviewChange?.(current);
     void load(current);
   }
   async function refresh() {
     if (!current || button.disabled) return;
+    if (current.manualCover) return;
     current.controller.abort();
     const request={...current,status:'refreshing',controller:new AbortController()};
     current=request;

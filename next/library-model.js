@@ -1,5 +1,6 @@
 import { reconcileWeekMarkers, validWeekMarkers } from './week-markers.js';
 import { trackFileTitle, coverFileIdentity } from './track-identity.js';
+import { validManualCover } from './manual-cover.js';
 
 // A teacher prefix is a filing convention, not an artist. Remember it if a class is later renamed.
 export function rememberFileTeacher(song, teacherName) {
@@ -88,11 +89,12 @@ export function normalizeLibrary(library) {
   library.settings.outputGainDb = [0, 1, 2, 3].includes(outputGain) ? outputGain : 0;
   // Speed changes are session controls: reopening or restoring always starts at original speed.
   library.settings.rate = 1;
-  // Older builds shared one global flag. Only a teacher’s own weekRepeat preference applies.
+  // Older repeat flags do not opt a teacher into the new one-pass week mode.
   library.settings.repeat = false;
   // Trims use original-source timestamps. In particular, never subtract the head trim from weeks.
   for (const track of allLibraryTracks(library)) {
     if (!isRecord(track)) continue;
+    if (track.manualCover!=null && !validManualCover(track.manualCover)) delete track.manualCover;
     if (track.trim === undefined) track.trim = { start: 0, end: null };
     else if (isRecord(track.trim)) {
       if (track.trim.start === undefined) track.trim.start = 0;
@@ -142,6 +144,7 @@ export function validateBackup(value) {
     const message = isWarmup ? '백업의 준비운동곡 정보를 확인해 주세요.' : '백업의 곡 정보를 확인해 주세요.';
     if (!isRecord(song) || typeof song.title !== 'string' || !optionalText(song.artist) ||
         !optionalText(song.fileName) || !optionalText(song.expectedFile)) throw new Error(message);
+    if (song.manualCover!=null && !validManualCover(song.manualCover)) throw new Error('백업의 앨범 커버를 확인해 주세요.');
     claimId(song.id, message);
     songIds.add(song.id);
     if (song.trim !== undefined && (!isRecord(song.trim) ||
@@ -164,6 +167,7 @@ export function validateBackup(value) {
   for (const teacher of value.library.teachers) {
     if (!isRecord(teacher) || typeof teacher.name !== 'string' || !optionalText(teacher.schedule) ||
         (teacher.weekRepeat!==undefined && typeof teacher.weekRepeat!=='boolean') ||
+        (teacher.weekOnly!==undefined && typeof teacher.weekOnly!=='boolean') ||
         !Array.isArray(teacher.tracks) || teacher.tracks.length > 500) {
       throw new Error('백업의 수업 정보를 확인해 주세요.');
     }

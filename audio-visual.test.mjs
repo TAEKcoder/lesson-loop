@@ -112,3 +112,20 @@ test('muting during fade stabilizes a coherent normalized envelope without claim
   s.context.currentTime = 1.4; s.run(1000); await paused;
   s.engine.dispose();
 });
+
+test('the display trajectory is stable between clock samples and replaced on reversal or reset', async () => {
+  const s=setup();await s.loaded();await s.engine.play();
+  const ramp=s.engine.visualTransition;
+  assert.equal(ramp.from,0);assert.equal(ramp.to,1);assert.equal(ramp.duration,1000);
+  assert.ok(Object.isFrozen(ramp));
+  s.context.currentTime=.4;
+  assert.equal(s.engine.visualTransition,ramp);
+  const paused=s.engine.pause(),out=s.engine.visualTransition;
+  assert.notEqual(out,ramp);close(out.from,.4);assert.equal(out.to,0);
+  s.context.state='suspended';
+  assert.equal(s.engine.visualTransition,null);close(s.engine.visualState.envelopeLevel,.4);
+  s.context.state='running';assert.equal(s.engine.visualTransition,out);
+  s.context.currentTime=.9;await s.engine.play();assert.equal(await paused,false);
+  close(s.engine.visualTransition.from,.2);assert.equal(s.engine.visualTransition.to,1);
+  s.engine.dispose();
+});

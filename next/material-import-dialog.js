@@ -12,6 +12,20 @@ function timeField(seconds) {
   return formatTime(Math.floor(ms / 1000)) + (fraction ? '.' + fraction : '');
 }
 
+function parseWeekTime(text) {
+  const value = text.trim();
+  if (/^\d{3,}$/.test(value)) return parseTime(value.slice(0,-2) + ':' + value.slice(-2));
+  return parseTime(value);
+}
+
+export function enableWeekTimeShortcuts(panel) {
+  panel.addEventListener('focusout', ({target}) => {
+    if (!target.matches('input') || !/^\d+$/.test(target.value.trim())) return;
+    const seconds = parseWeekTime(target.value);
+    if (seconds !== null) target.value = timeField(seconds);
+  });
+}
+
 export function readManualWeeks(fields, original = []) {
   return fields.map((range, index) => {
     const startText = range.start.trim(), endText = range.end.trim();
@@ -21,9 +35,9 @@ export function readManualWeeks(fields, original = []) {
       return {...previous};
     }
     if (!startText && !endText) return {start:0, end:null};
-    const start = parseTime(startText), end = endText ? parseTime(endText) : null;
+    const start = parseWeekTime(startText), end = endText ? parseWeekTime(endText) : null;
     if (start === null || (endText && end === null)) {
-      throw new Error(`${index+1}주차 시간을 확인해 주세요. 예를 들어 1분 24초는 1:24로 입력합니다.`);
+      throw new Error(`${index+1}주차 시간을 확인해 주세요. 1분 3초는 103 또는 1:03으로 입력합니다. 분 뒤의 초는 00~59 사이여야 합니다.`);
     }
     if (end !== null && end - start < 0.1 - 1e-9) {
       throw new Error(`${index+1}주차 끝 시간은 시작보다 0.1초 이상 뒤여야 합니다.`);
@@ -67,7 +81,7 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
               <div id="mi-weeks">
                 <div class="mi-week mi-week-heading" aria-hidden="true"><span>주차</span><span>시작</span><span>끝</span></div>
                 ${weekMarkup}
-                <p class="mi-hint">끝 시간을 비우면 곡 끝까지 재생합니다.</p>
+                <p class="mi-hint">103은 1분 3초, 3은 3초로 입력됩니다. 끝 시간을 비우면 곡 끝까지 재생합니다.</p>
               </div>
             </div>
           </div>
@@ -85,6 +99,7 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
   const owner = el('mi-teacher'), trackSelect = el('mi-track'), audioSelect = el('mi-audio');
   const title = el('mi-title'), artist = el('mi-artist');
   const weeks = Array.from({length:4}, (_,index) => ({start:el('mi-start-'+index), end:el('mi-end-'+index)}));
+  enableWeekTimeShortcuts(el('mi-weeks'));
   const audio = [], images = [], seenImages = new Set();
   const lifetime = new AbortController(), events = {signal:lifetime.signal};
   let reading = false, saving = false, closed = false, metadataVersion = 0, readingTags = false;

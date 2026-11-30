@@ -77,8 +77,35 @@ export function readLibrary(repair) {
   });
 }
 export const saveLibrary = library => transaction('library', 'readwrite', store => store.put(library, 'main'));
-export const putAudio = (id, blob) => transaction('audio', 'readwrite', store => store.put(blob, id));
-export const getAudio = id => transaction('audio', 'readonly', store => store.get(id));
+// Some WebKit stores accept ArrayBuffers but reject Blob/File writes at commit.
+// Retry the complete transaction, retaining the original bytes, type and name.
+let storeAudioAsBytes=false;
+export async function writeOriginalAudio(blobs, commit) {
+  if (!blobs.length) return commit(blob=>blob);
+  if (!storeAudioAsBytes) {
+    try { return await commit(blob=>blob); }
+    catch (error) {
+      const cause=error.cause || error;
+      if (!(cause.name==='UnknownError' && /blob|file data/i.test(cause.message)) && cause.name!=='DataCloneError') throw error;
+    }
+  }
+  const values=new Map();
+  for (const blob of new Set(blobs)) {
+    const bytes=await blob.arrayBuffer();
+    values.set(blob,{originalBytes:bytes,type:blob.type,name:blob.name,lastModified:blob.lastModified});
+  }
+  const result=await commit(blob=>values.get(blob));
+  storeAudioAsBytes=true;
+  return result;
+}
+export const putAudio = (id, blob) => writeOriginalAudio([blob], value =>
+  transaction('audio', 'readwrite', store => store.put(value(blob), id)));
+export async function getAudio(id) {
+  const stored=await transaction('audio', 'readonly', store => store.get(id));
+  if (!(stored?.originalBytes instanceof ArrayBuffer)) return stored;
+  const options={type:stored.type,lastModified:stored.lastModified};
+  return typeof stored.name==='string' ? new File([stored.originalBytes],stored.name,options) : new Blob([stored.originalBytes],options);
+}
 export const deleteAudio = id => transaction('audio', 'readwrite', store => store.delete(id));
 
 /** Restore settings and embedded originals together; quota errors roll back every overwrite. */
@@ -90,7 +117,7 @@ export async function restoreLibrary(library, audioEntries = []) {
     }
   }
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  return writeOriginalAudio(audioEntries.map(entry=>entry.blob), value => new Promise((resolve, reject) => {
     let tx;
     try {
       tx = db.transaction(['library', 'audio'], 'readwrite');
@@ -98,14 +125,14 @@ export async function restoreLibrary(library, audioEntries = []) {
       tx.onabort = () => reject(storageError(tx.error));
       tx.onerror = () => { /* Do not prevent the default abort: both stores must roll back. */ };
       const audioStore = tx.objectStore('audio');
-      for (const { id, blob } of audioEntries) audioStore.put(blob, id);
+      for (const { id, blob } of audioEntries) audioStore.put(value(blob), id);
       // Keep existing blobs so settings-only backups can reconnect on this device.
       tx.objectStore('library').put(library, 'main');
     } catch (error) {
       try { tx?.abort(); } catch { /* It may already have aborted. */ }
       reject(storageError(error));
     }
-  });
+  }));
 }
 
 /** Parse seconds, m:ss(.sss), or h:mm:ss(.sss). Empty or invalid input returns null. */
