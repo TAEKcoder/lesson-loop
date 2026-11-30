@@ -15,8 +15,16 @@
 @media (min-width:601px) and (max-width:1230px) {
   .sidebar .sidebar-heading .brand { gap:5px; }
   .sidebar-heading .brand small { white-space:nowrap; font-size:10px; }
+  .sidebar:not(.sidebar-collapsed) .teacher-button { column-gap:5px; padding-inline:8px; }
 }
 @media (min-width:601px) {
+  .sidebar .teacher-list, .sidebar .class-day-entries {
+    display:grid; grid-template-columns:minmax(0,1fr);
+  }
+  .sidebar:not(.sidebar-collapsed) .teacher-button {
+    display:grid; grid-template-columns:auto minmax(0,1fr) auto; width:100%;
+  }
+  .sidebar .teacher-info { min-width:0; overflow-wrap:anywhere; }
   .sidebar.sidebar-collapsed {
     position:sticky; top:0; width:64px; height:100vh; height:100dvh; padding:17px 8px 12px;
   }

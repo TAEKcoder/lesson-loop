@@ -689,23 +689,36 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 }
 
 .lesson-week-record {
+  container:lesson-record / inline-size;
   margin-top:14px; padding:14px 18px; border:1px solid var(--hairline,#48434b);
   border-radius:14px; background:var(--panel,#232127); color:var(--text,#f1eef3);
 }
 .lesson-week-record[hidden], .lesson-week-record [hidden] { display:none; }
-.lesson-record-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
-.lesson-record-header h2 { margin:0; font-size:16px; line-height:1.4; font-weight:650; }
+.lesson-record-header {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"heading edit";
+  align-items:center; justify-items:start; gap:8px 12px;
+}
+.lesson-record-header:has(#lesson-record-week:not([hidden])) {
+  grid-template-columns:auto auto minmax(0,1fr) auto; grid-template-areas:"heading week count edit";
+}
+.lesson-record-header h2 { grid-area:heading; margin:0; font-size:16px; line-height:1.4; font-weight:650; }
 .lesson-record-header :is(select,button) {
   min-height:34px; padding:4px 10px; border:1px solid var(--hairline,#504b53); border-radius:8px;
   background:var(--surface,#302d33); color:inherit; font:inherit; font-size:14px; cursor:pointer;
 }
-.empty-attendance { display:inline-flex; align-items:center; gap:3px; color:var(--muted,#c6bec8); font-size:14px; }
+.empty-attendance { grid-area:count; display:inline-flex; align-items:center; gap:3px; color:var(--muted,#c6bec8); font-size:14px; }
 .empty-attendance input { width:4ch; min-width:0; min-height:32px; padding:3px; color:var(--text); background:var(--surface); border:1px solid var(--hairline); border-radius:6px; font:inherit; text-align:center; }
-#lesson-record-week { width:auto; max-width:100%; }
-#lesson-record-edit { margin-left:auto; color:var(--accent,#ffc4d7); }
+#lesson-record-week { grid-area:week; width:auto; max-width:100%; }
+#lesson-record-edit { grid-area:edit; justify-self:end; color:var(--accent,#ffc4d7); }
 #lesson-record-meta { margin:6px 0 0; color:var(--muted,#c6bec8); font-size:14px; }
 #lesson-record-memo { margin:7px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; font-size:15px; }
 @media (max-width:520px) { .lesson-week-record { padding:12px; } }
+@container lesson-record (max-width:355px) {
+  .lesson-record-header:has(#lesson-record-week:not([hidden])) {
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"heading heading edit" "week count count";
+  }
+}
 
 #player-card .week-entry {
   container-type:inline-size;
@@ -754,4 +767,56 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #player-card .week-attendance-field { min-height:30px; padding-inline:3px; gap:1px; font-size:11px; }
   #player-card .week-attendance-field input { width:2.4ch; font-size:16px; }
   #player-card .week-heading-space { height:30px; }
+}
+
+/* Use the deck's available width so its controls still line up when the week rail or sidebar changes. */
+#player-card:not(.is-empty-player) .player-main { container: playback-pane / inline-size; }
+#player-card:not(.is-empty-player) .player-divider { margin-inline:var(--edge); }
+#player-card:not(.is-empty-player) .player-top {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"sleeve song speaker"; align-items:center;
+}
+#player-card:not(.is-empty-player) .player-top .record-art { grid-area:sleeve; }
+#player-card:not(.is-empty-player) .player-top .song-heading { grid-area:song; }
+#player-card:not(.is-empty-player) .player-top .song-actions {
+  grid-area:speaker; justify-self:end; justify-content:flex-end; margin:0;
+}
+@container playback-pane (max-width:595px) {
+  #player-card:not(.is-empty-player) .player-top {
+    grid-template-columns:auto minmax(0,1fr);
+    grid-template-areas:"sleeve song" "speaker speaker";
+  }
+  #player-card:not(.is-empty-player) .player-top .song-actions { justify-self:stretch; }
+}
+@container playback-pane (max-width:380px) {
+  #player-card:not(.is-empty-player) .player-top {
+    grid-template-areas:none; grid-template-rows:auto repeat(3,auto) auto;
+    row-gap:4px;
+  }
+  #player-card:not(.is-empty-player) .player-top .song-heading {
+    grid-area:1 / 1 / span 4 / -1; display:grid;
+    grid-template-columns:subgrid; grid-template-rows:subgrid; align-items:center;
+  }
+  #player-card:not(.is-empty-player) .song-heading .track-toolbar { grid-area:1 / 1 / 2 / -1; }
+  #player-card:not(.is-empty-player) .song-heading :is(h2,p,.quality-row) { grid-column:2; margin-block:0; }
+  #player-card:not(.is-empty-player) .player-top .record-art { grid-area:2 / 1 / 5 / 2; z-index:1; }
+  #player-card:not(.is-empty-player) .player-top .song-actions { grid-area:5 / 1 / 6 / -1; margin-top:6px; }
+}
+#player-card:not(.is-empty-player) .player-main .playback-meta {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"section state trim";
+  align-items:center; gap:3px 8px;
+}
+#player-card .playback-meta #active-week-tag { grid-area:section; }
+#player-card .playback-meta #playback-state { grid-area:state; width:auto; margin:0; }
+#player-card .playback-meta #wave-trim-open { grid-area:trim; justify-self:end; }
+@container playback-pane (max-width:360px) {
+  #player-card:not(.is-empty-player) .player-main .playback-meta {
+    grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"section trim" "state trim";
+  }
+  #player-card .playback-meta #playback-state { justify-self:start; text-align:start; }
+}
+@container (max-width:116px) {
+  #player-card:not(.is-empty-player) .player-weeksrail .week-times i {
+    display:block; height:9px; line-height:8px; font-size:9px; margin:0;
+  }
 }
