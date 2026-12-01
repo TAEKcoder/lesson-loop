@@ -1,15 +1,7 @@
 import { changeDialogPanel } from './interaction-motion.js';
 import { trackFileTitle, readTrackIdentity } from './track-identity.js';
-import { readManualWeeks, enableWeekTimeShortcuts } from './material-import-dialog.js';
-import { formatTime } from './storage.js';
+import { readManualWeeks, enableWeekTimeShortcuts, formatWeekField } from './material-import-dialog.js';
 import { readWeekRecords, parseWeekRecord, changedWeekRecordFields } from './library-model.js';
-
-function weekText(seconds) {
-  if (!Number.isFinite(seconds)) return '';
-  const ms=Math.round(seconds*1000);
-  const part=String(ms%1000).padStart(3,'0').replace(/0+$/,'');
-  return formatTime(Math.floor(ms/1000))+(part?'.'+part:'');
-}
 
 /** The three panels share one form. Tab and track switches preserve every unsaved draft. */
 export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, focusRecord=false, initSchedulePicker, save, openTool}) {
@@ -25,7 +17,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     if (!drafts.has(id)) {
       const song=tracks.find(item=>item.id===id);
       drafts.set(id,{song,title:song?.title||'',artist:song?.artist||'',file:null,fileIdentity:null,
-        fields:Array.from({length:4},(_,i)=>({start:weekText(song?.weeks?.[i]?.start),end:weekText(song?.weeks?.[i]?.end)}))});
+        fields:Array.from({length:4},(_,i)=>({start:formatWeekField(song?.weeks?.[i]?.start),end:formatWeekField(song?.weeks?.[i]?.end)}))});
     }
     return drafts.get(id);
   }
@@ -126,7 +118,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   }
   function changed(d){
     return Boolean(d.file||d.title!==(d.song?.title||'')||d.artist!==(d.song?.artist||'')||
-      (!warmup&&d.fields.some((field,i)=>field.start!==weekText(d.song?.weeks?.[i]?.start)||field.end!==weekText(d.song?.weeks?.[i]?.end))));
+      (!warmup&&d.fields.some((field,i)=>field.start!==formatWeekField(d.song?.weeks?.[i]?.start)||field.end!==formatWeekField(d.song?.weeks?.[i]?.end))));
   }
   function recordChanges(focusInvalid=false) {
     const changes=[];

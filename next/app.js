@@ -13,13 +13,13 @@ import { createWaveTrim } from './wave-trim.js';
 import { createWaveformSampler, paintWaveformBar } from './waveform-bars.js';
 import { openClassManager } from './class-management.js';
 import { groupClassesByDay, schedulePickerValues } from './class-schedule.js';
-import { openMaterialImport } from './material-import-dialog.js';
+import { openMaterialImport, readManualWeeks, formatWeekField } from './material-import-dialog.js';
 import { readTrackIdentity, readAlbumArt } from './track-identity.js';
 import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.22';
+import AudioEngine from './audio-engine.js?v=1.7.23';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -442,12 +442,24 @@ function renderControls(){
 const miniPlayer=createMiniPlayer({
  button:$('open-mini-player'),template:$('mini-player-template'),
  read:()=>{
-   const warmup=isWarmup(),range=week();
-   return {song:track()?.title || '음원 연결 대기',warmup,
-     context:warmup?'준비운동':teacher().name+' 선생님 · '+(library.selectedWeek+1)+'주차',
+   const warmup=isWarmup(),range=week(),owner=teacher(),song=track();
+   const navigationBlocked=homeOpen || restoring || isImporting || sourceSwitching;
+   return {song:song?.title || '음원 연결 대기',artist:song?.artist||'',warmup,
+     teacherId:owner.id,trackId:song?.id,teachers:library.teachers,
+     warmups:library.warmupTracks,attendance:displayedWeekRecords(owner).map(record=>record?.attendance??null),
+     ranges:lessonTrack()?.weeks||[],navigationBlocked,
+     context:warmup?'준비운동':owner.name+' 선생님 · '+(library.selectedWeek+1)+'주차',
      range:timeText(range.start)+' – '+(range.end===null?'곡 끝':timeText(range.end)),
-     blocked:homeOpen || restoring || isImporting || !$('empty-upload-panel').hidden};
+     blocked:navigationBlocked || !$('empty-upload-panel').hidden};
  },
+ selectTeacher,
+ selectWarmup:id=>selectWarmup(id??library.selectedWarmupTrack),
+ setAttendance:(ownerId,index,value)=>{
+   if(isWarmup()||homeOpen||teacher()?.id!==ownerId||isImporting||restoring)
+     throw new Error('수업을 다시 선택한 뒤 참석 인원을 입력해 주세요.');
+   return saveWeekAttendance(ownerId,index,parseWeekRecord({date:'',attendance:value,memo:''})?.attendance??null);
+ },
+ saveWeekRange:saveMiniWeekRange,
  clock:()=>formatTime(displayPosition()),
  readWave:()=>{
    const song=track(), ready=!!activeBlob && activeTrackId===song?.id;
@@ -459,7 +471,7 @@ const miniPlayer=createMiniPlayer({
      markers:item?.stopMarkers,stopAt:item?.stopAt,activeStop:item?.stopEnabled && !weekOnly?item.stopAt:null,
      enabled:ready && !homeOpen && !restoring && !isImporting && !waveTrim.active && !$('seek').disabled};
  },
- seekWave:seekInPlayer,formatWaveTime:timeText,
+ seekWave:seekInPlayer,formatWaveTime:timeText,formatWeekField,
  adjustVolume:step=>{if(setPlayerVolume(library.settings.volume*100+step))void persist();},
  onError:message=>toast(message,true)
 });
@@ -923,7 +935,7 @@ function addPlayerAudio(files,target=directAudioTarget()){
      navigator.storage?.persist?.().catch(()=>{});
    }catch(error){report(error.message||'음원을 추가하지 못했습니다.',true);}
    finally{
-     directPending--;isImporting=directPending>0;emptyUploadPending=isImporting;if(!isImporting)panel.removeAttribute('aria-busy');renderEmptyPlayer();renderQueueControls();
+     directPending--;isImporting=directPending>0;emptyUploadPending=isImporting;if(!isImporting)panel.removeAttribute('aria-busy');renderEmptyPlayer();renderQueueControls();miniPlayer.sync();
    }
  }
  directQueue=directQueue.then(save,save);
@@ -981,7 +993,7 @@ async function importAudio(files){
   await loadCurrent();await persist();render();
   if(errors.length)toast(`${count}곡 연결 완료. ${errors.join(' ')}`,true);else toast(importingWarmup?`준비운동곡 ${count}곡을 연결했습니다. 기본 1배속으로 재생해요.`:`${count}곡을 연결했습니다. 주차를 고르고 재생하세요.`);
   navigator.storage?.persist?.().catch(()=>{});
- }finally{isImporting=false;$('connect-audio').disabled=false;renderQueueControls();}
+ }finally{isImporting=false;$('connect-audio').disabled=false;renderQueueControls();miniPlayer.sync();}
 }
 let disposeMusicMeter;
 function showModal(title,html,eyebrow='LESSON LOOP'){
@@ -1401,10 +1413,11 @@ async function saveClassManagement(profile,rows){
    const duration=info?.duration||(old?sourceDuration(old):0);
    // A direct audio replacement may retain old ranges; newly edited ranges must fit the source.
    for(const [i,w] of (row.weeks||[]).entries()){
+    if(!w)continue;
     const previous=old?.weeks?.[i];
     if(previous && w.start===previous.start && w.end===previous.end)continue;
     if(duration && (w.start>=duration || (w.end!==null && w.end>duration+.01)))
-      throw new Error(`‘${row.title}’ ${i+1}주차가 음원 길이 ${timeText(duration)}를 벗어났습니다.`);
+      throw new Error(`‘${row.title??old?.title}’ ${i+1}주차가 음원 길이 ${timeText(duration)}를 벗어났습니다.`);
     if(row.trackId===previouslySelected && i===library.selectedWeek)reload=true;
    }
    if(row.trackId===previouslySelected && row.file)reload=true;
@@ -1423,7 +1436,20 @@ async function saveClassManagement(profile,rows){
   if(newClass||firstClassSong)await persist();
   render();toast('변경 사항을 저장했습니다.');
   return {createdId};
- }finally{isImporting=false;renderQueueControls();}
+ }finally{isImporting=false;renderQueueControls();miniPlayer.sync();}
+}
+async function saveMiniWeekRange(ownerId,trackId,index,startText,endText){
+ const song=lessonTrack();
+ if(homeOpen||isWarmup()||teacher()?.id!==ownerId||!song||song.id!==trackId||
+    !Number.isInteger(index)||!song.weeks?.[index]||sourceSwitching){
+  throw new Error('편집할 수업과 곡을 다시 선택해 주세요.');
+ }
+ // A mini edit only patches one week in the same transaction used by class management.
+ const fields=[];
+ fields[index]={start:startText,end:endText};
+ const weeks=readManualWeeks(fields,song.weeks);
+ if(weeks[index].start===song.weeks[index].start&&weeks[index].end===song.weeks[index].end)return;
+ await saveClassManagement(null,[{teacherId:ownerId,trackId,weeks}]);
 }
 function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focusWeek,focusRecord=false}={}){
  const owner=library.teachers.find(item=>item.id===teacherId)||teacher();
@@ -1659,6 +1685,10 @@ function commitAttendance(input){
  input.value=attendance===null?'':String(attendance);
  if(input.value===input.dataset.savedAttendance)return;
  input.dataset.savedAttendance=input.value;
+ void saveWeekAttendance(id,index,attendance).catch(fail);
+}
+async function saveWeekAttendance(id,index,attendance){
+ if(!Number.isInteger(index)||index<0||index>3)throw new Error('참석 인원을 입력할 주차를 선택해 주세요.');
  const key=id+'/'+index, edit={attendance};
  pendingAttendance.set(key,edit);
  // Capture the teacher and week before navigation. Serialize with other library writes.
@@ -1674,15 +1704,17 @@ function commitAttendance(input){
   }
  });
  saveChain=write;
- write.then(()=>{
+ try{
+  await write;
   if(pendingAttendance.get(key)===edit && !homeOpen && !isWarmup() && teacher().id===id){
    toast(attendance===null?`${index+1}주차 참석 인원을 지웠습니다.`:`${index+1}주차 참석 ${attendance}명을 저장했습니다.`);
   }
- },fail).finally(()=>{
-  if(pendingAttendance.get(key)!==edit)return;
-  pendingAttendance.delete(key);
-  if(!homeOpen&&!isWarmup()&&teacher().id===id)renderWeeks();
- });
+ }finally{
+  if(pendingAttendance.get(key)===edit){
+   pendingAttendance.delete(key);
+   if(!homeOpen&&!isWarmup()&&teacher().id===id){renderWeeks();miniPlayer.sync();}
+  }
+ }
 }
 document.addEventListener('focusout',event=>{
  const input=event.target.closest?.('input[data-week-attendance], #empty-record-count');
@@ -2156,7 +2188,7 @@ async function applyMaterials(rows){
    else {render();if(isWarmup())prefetchWarmup();}
    toast('선택한 곡에 저장했습니다.');
    return library;
- }finally{isImporting=false;renderQueueControls();}
+ }finally{isImporting=false;renderQueueControls();miniPlayer.sync();}
 }
 function showMaterials(files=[]){
  if(isImporting || restoring){toast('진행 중인 음원 작업이 끝나면 자료를 추가해 주세요.');return;}

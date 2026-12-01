@@ -82,7 +82,7 @@ modules = [
     scoped_module('album-cover-display.js', ['createAlbumCoverDisplay']),
     scoped_module('image-ocr.js', ['recognizeLessonImages']),
     scoped_module('material-import-store.js', ['commitMaterialImport']),
-    scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks','enableWeekTimeShortcuts']),
+    scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks','enableWeekTimeShortcuts','formatWeekField']),
     scoped_module('class-home.js', ['createClassHome']),
     scoped_module('class-management.js', ['openClassManager']),
     'const { effectivePlaybackRange, effectiveLessonStop, nextWarmup } = (() => {\n' + inline_module('playback-plan.js') + '\nreturn { effectivePlaybackRange, effectiveLessonStop, nextWarmup }; })();',

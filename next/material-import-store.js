@@ -38,12 +38,14 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
   const audio = [];
   const touched = new Set();
   for (const row of rows) {
-    const title = row.title?.trim();
-    if (!title) throw new Error('곡 제목을 입력해 주세요.');
     const teacher = row.warmup ? null : library.teachers.find(item => item.id === row.teacherId);
     if (!row.warmup && !teacher) throw new Error('저장할 선생님을 선택해 주세요.');
     const tracks = row.warmup ? library.warmupTracks : teacher.tracks;
     let song = row.trackId ? tracks.find(item => item.id === row.trackId) : null;
+    // A single-week edit supplies only ranges. Read the current title inside the transaction.
+    const rangesOnly = row.title === undefined && !row.file && !row.createNew && row.weeks?.length > 0;
+    const title = (rangesOnly ? song?.title : row.title)?.trim();
+    if (!title) throw new Error('곡 제목을 입력해 주세요.');
     // A second tab may have filled the empty slot while these files were being inspected.
     const occupied = row.fillIfEmpty === true && song?.hasAudio === true;
     if (occupied || (row.createNew === true && !row.trackId)) {
@@ -100,6 +102,8 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
         if (i>3 || !Number.isFinite(w.start) || w.start<0 ||
             (w.end!==null && (!Number.isFinite(w.end) || w.end-w.start<0.1-1e-9)))
           throw new Error(`‘${title}’ ${i+1}주차의 시작·끝 시간을 확인해 주세요.`);
+        if (rangesOnly && song.duration && (w.start>=song.duration || (w.end!==null && w.end>song.duration+.01)))
+          throw new Error(`‘${title}’ ${i+1}주차 시간이 음원 길이를 넘습니다.`);
         song.weeks[i]={...song.weeks[i],start:w.start,end:w.end};
       }
       if (!keepSavedRanges && song.duration) song.weeks.forEach((w,i)=>{

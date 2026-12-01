@@ -110,6 +110,23 @@ test('changing one week by teacher and track ID leaves every other record and th
   assert.deepEqual(result.audio,[]);
 });
 
+test('a range-only mini player edit preserves the latest song name, markers and other weeks', () => {
+  const library=existingLibrary(), song=library.teachers[0].tracks[0];
+  song.title='수업용 편집본';
+  song.titleEdited=true;
+  song.weeks[3].stopMarkers=[65];
+  song.weeks[3].stopEnabled=false;
+  const expected=structuredClone(song);
+  expected.weeks[3].end=75;
+  const weeks=[];
+  weeks[3]={start:54,end:75};
+  const row={teacherId:'tue',trackId:song.id,weeks};
+  mergeMaterialRows(library,[row],new Map(),{keepSavedRanges:true});
+  assert.deepEqual(song,expected);
+  weeks[3].end=100;
+  assert.throws(()=>mergeMaterialRows(library,[row],new Map(),{keepSavedRanges:true}),/음원 길이/);
+});
+
 test('a matching name, schedule, song title or filename cannot substitute for the selected IDs', () => {
   const library=existingLibrary();
   library.teachers.push({id:'another',name:'수빈',schedule:'화요일 19:00',tracks:[]});

@@ -2,7 +2,8 @@ import { createMiniWaveform } from './mini-waveform.js';
 import { bindPlaybackSpace, bindLessonShortcuts } from './playback-shortcut.js';
 
 // Both window types control the original deck and share its audio transport.
-export function createMiniPlayer({button, template, read, clock, readWave, seekWave, formatWaveTime, adjustVolume, onError}) {
+export function createMiniPlayer({button, template, read, clock, readWave, seekWave, formatWaveTime, formatWeekField, adjustVolume,
+  selectTeacher, selectWarmup, setAttendance, saveWeekRange, onError}) {
   const owner = button.ownerDocument;
   const host = owner.defaultView;
   const api = host.documentPictureInPicture;
@@ -15,13 +16,23 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
   function setText(element, text) {
     if (element.textContent !== text) element.textContent = text;
   }
+  function notify(message) {
+    if (!view) { onError(message); return; }
+    setText(view.feedback, message);
+    view.feedbackUntil = host.performance.now() + 3400;
+  }
   function refreshClock() {
     if (!view) return;
     setText(view.time, clock());
     view.waveform.update();
-    if (!view.cueNote.hidden && host.performance.now() >= view.feedbackUntil) {
-      setText(view.cueNote, owner.getElementById('loop-note').textContent.trim());
+    const wall = new Date().toTimeString().slice(0,5);
+    if (view.wallClock.textContent !== wall) {
+      view.wallClock.dateTime = wall;
+      setText(view.wallClock, wall);
     }
+    const playing = String(owner.getElementById('go-home').hasAttribute('data-playing'));
+    if (view.main.dataset.playing !== playing) view.main.dataset.playing = playing;
+    if (view.feedback.textContent && host.performance.now() >= view.feedbackUntil) setText(view.feedback, '');
   }
   function syncVolume() {
     if (!view || !liveWindow()) return;
@@ -42,24 +53,119 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
   function refreshTheme() {
     if (!liveWindow()) return;
     const colors = owner.documentElement.style;
-    for (const key of ['bg','surface','text','muted','accent']) {
+    for (const key of ['bg','surface','text','muted','accent','on-accent','selected']) {
       const value = colors.getPropertyValue('--album-' + key);
       if (value) miniWindow.document.documentElement.style.setProperty('--' + key, value);
       else miniWindow.document.documentElement.style.removeProperty('--' + key);
     }
     view?.waveform?.refreshTheme();
   }
+  function syncCover() {
+    if (!view || !liveWindow()) return;
+    const src = owner.querySelector('#record-art .album-cover').getAttribute('src');
+    if (src && view.cover.getAttribute('src') !== src) view.cover.src = src;
+    if (!src && view.cover.hasAttribute('src')) view.cover.removeAttribute('src');
+    view.cover.hidden = !src;
+  }
+  function syncNavigation(state) {
+    const doc = view.main.ownerDocument;
+    const roster = JSON.stringify(state.teachers.map(t => [t.id,t.name,t.schedule]));
+    if (view.roster !== roster) {
+      view.roster = roster;
+      view.context.replaceChildren(...state.teachers.map(teacher => {
+        const option = doc.createElement('option');
+        option.value = teacher.id;
+        option.textContent = teacher.name + ' 수업';
+        option.title = teacher.schedule || teacher.name;
+        return option;
+      }));
+    }
+    view.context.value = state.teacherId;
+    view.context.disabled = view.warmButton.disabled = view.back.disabled = state.navigationBlocked;
+    view.warmButton.setAttribute('aria-pressed', String(state.warmup));
+    view.back.hidden = !state.warmup;
+    setText(view.back, (state.teachers.find(t => t.id === state.teacherId)?.name || '') + ' 수업');
+    setText(view.railHeading, state.warmup ? '재생목록' : '주차별 구간');
+    view.playlist.hidden = !state.warmup;
+    if (!state.warmup) return;
+    const tracks = JSON.stringify(state.warmups.map(t => [t.id,t.title,t.artist]));
+    if (view.tracks !== tracks) {
+      const focusId = doc.activeElement?.dataset.miniTrack;
+      view.tracks = tracks;
+      view.playlist.replaceChildren(...state.warmups.map(track => {
+        const row = doc.createElement('button');
+        row.type = 'button';
+        row.dataset.miniTrack = track.id;
+        const title = doc.createElement('strong'), artist = doc.createElement('small');
+        title.textContent = track.title;
+        artist.textContent = track.artist || '';
+        row.title = [track.title, track.artist].filter(Boolean).join(' · ');
+        row.append(title,artist);
+        return row;
+      }));
+      if (focusId) Array.from(view.playlist.children).find(row => row.dataset.miniTrack === focusId)?.focus({preventScroll:true});
+    }
+    for (const row of view.playlist.children) {
+      const selected = row.dataset.miniTrack === state.trackId;
+      const changed = row.getAttribute('aria-pressed') !== String(selected);
+      row.disabled = state.navigationBlocked;
+      row.setAttribute('aria-pressed', String(selected));
+      if (changed && selected) {
+        const box = view.playlist.getBoundingClientRect(), bounds = row.getBoundingClientRect();
+        if (bounds.bottom > box.bottom) view.playlist.scrollTop += bounds.bottom - box.bottom;
+        else if (bounds.top < box.top) view.playlist.scrollTop += bounds.top - box.top;
+      }
+    }
+  }
+  async function commitCount(field) {
+    const id = field.dataset.teacherId;
+    if (!id || field.value === field.dataset.saved) return;
+    const raw = field.value.trim(), value = raw === '' ? null : Number(raw);
+    if (raw && (!/^\d+$/.test(raw) || !Number.isSafeInteger(value))) {
+      field.value = field.dataset.saved;
+      notify('참석 인원은 0 이상의 정수로 입력해 주세요.');
+      return;
+    }
+    field.value = value === null ? '' : String(value);
+    field.dataset.saved = field.value;
+    try {
+      await setAttendance(id, Number(field.dataset.miniAttendance), value);
+    } catch (error) {
+      if (view?.main.ownerDocument === field.ownerDocument) {
+        sync();
+        notify(error.message || '참석 인원을 저장하지 못했어요.');
+      } else onError(error.message || '참석 인원을 저장하지 못했어요.');
+    }
+  }
+  function syncWeekFields(state) {
+    const active = view.editorTarget;
+    if (active && (state.warmup || state.teacherId !== active.owner || state.trackId !== active.track)) view.dialog.close();
+    for (const field of view.counts) {
+      const i = Number(field.dataset.miniAttendance);
+      const changed = field.dataset.teacherId !== state.teacherId || state.warmup;
+      if (changed) field.dataset.teacherId = ''; // Disabling a focused input can fire blur synchronously.
+      field.disabled = state.navigationBlocked || state.warmup;
+      if (!changed && field.ownerDocument.activeElement === field) continue;
+      field.dataset.teacherId = state.warmup ? '' : state.teacherId;
+      field.dataset.saved = String(state.attendance[i] ?? '');
+      field.value = field.dataset.saved;
+    }
+    for (const edit of view.edits) edit.disabled = state.navigationBlocked || state.warmup || !state.ranges[Number(edit.dataset.miniEditWeek)];
+  }
   function sync() {
     if (!view || !liveWindow()) return;
     const state = read();
     setText(view.song, state.song);
-    setText(view.context, state.context);
+    setText(view.artist, state.artist || '');
+    syncNavigation(state);
+    syncWeekFields(state);
     setText(view.range, state.range);
     setText(view.state, owner.getElementById('playback-state').textContent);
     setText(view.duration, owner.getElementById('duration').textContent);
     view.main.classList.toggle('warmup', state.warmup);
     view.weeks.hidden = view.lessonActions.hidden = view.cueNote.hidden = state.warmup;
-    if (state.warmup) view.feedbackUntil = 0;
+    view.weekOnly.hidden = state.warmup;
+    if (!state.warmup) setText(view.cueNote, owner.getElementById('loop-note').textContent.trim());
     view.previous.hidden = view.next.hidden = view.warmupActions.hidden = view.nextInfo.hidden = !state.warmup;
     if (state.warmup) {
       const next = owner.getElementById('warmup-next-label');
@@ -87,6 +193,8 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
   function release(win, detached = false) {
     if (miniWindow !== win) return;
     view?.themeObserver?.disconnect();
+    view?.coverObserver?.disconnect();
+    if (view) for (const field of view.counts) commitCount(field);
     view?.waveform?.dispose();
     if (view && !detached && !win.closed) win.clearInterval(view.timer);
     miniWindow = null;
@@ -101,6 +209,95 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
       release(win);
       win.close();
     }
+  }
+  function bindMiniControls(win, panel) {
+    const doc = win.document;
+    const el = id => doc.getElementById(id);
+    const tools = el('mini-tools'), toolsPanel = el('mini-tools-panel');
+    function showTools(open) {
+      toolsPanel.hidden = !open;
+      tools.setAttribute('aria-expanded', String(open));
+      panel.main.classList.toggle('tools-open', open);
+    }
+    tools.addEventListener('click', () => showTools(toolsPanel.hidden));
+    doc.addEventListener('pointerdown', event => {
+      if (!toolsPanel.hidden && !tools.contains(event.target) && !toolsPanel.contains(event.target)) showTools(false);
+    });
+    doc.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || toolsPanel.hidden || panel.dialog.open) return;
+      event.preventDefault();
+      showTools(false);
+      tools.focus();
+    });
+    function navigate(action) {
+      if (miniWindow !== win || read().navigationBlocked) return;
+      Promise.resolve().then(action).catch(error => {
+        if (miniWindow === win) notify(error.message || '곡을 열지 못했어요.');
+      });
+    }
+    panel.context.addEventListener('change', () => navigate(() => selectTeacher(panel.context.value)));
+    panel.back.addEventListener('click', () => navigate(() => selectTeacher(read().teacherId)));
+    panel.warmButton.addEventListener('click', () => {
+      if (!read().warmup) navigate(() => selectWarmup(null));
+    });
+    panel.playlist.addEventListener('click', event => {
+      const track = event.target.closest('[data-mini-track]');
+      if (track && !track.disabled) navigate(() => selectWarmup(track.dataset.miniTrack));
+    });
+    el('mini-main-window').addEventListener('click', () => host.focus());
+    for (const field of panel.counts) {
+      field.addEventListener('focus', () => field.select());
+      field.addEventListener('blur', () => commitCount(field));
+      field.addEventListener('keydown', event => {
+        if (event.isComposing || !['Enter','Escape'].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key === 'Escape') field.value = field.dataset.saved;
+        field.blur();
+      });
+    }
+    const dialog = panel.dialog, form = dialog.querySelector('form');
+    const start = el('mini-start'), end = el('mini-end'), errorText = el('mini-week-error');
+    for (const edit of panel.edits) {
+      edit.addEventListener('click', () => {
+        const index = Number(edit.dataset.miniEditWeek);
+        const state = read(), range = state.ranges[index];
+        if (state.navigationBlocked || state.warmup || !range || dialog.open) return;
+        panel.editorTarget = {owner:state.teacherId, track:state.trackId, index};
+        start.value = formatWeekField(range.start);
+        end.value = range.end == null ? '' : formatWeekField(range.end);
+        setText(el('mini-week-heading'), (index + 1) + '주차 시간 수정');
+        errorText.textContent = '';
+        errorText.hidden = true;
+        dialog.showModal();
+        start.focus();
+        start.select();
+      });
+    }
+    el('mini-week-cancel').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => { panel.editorTarget = null; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const target = panel.editorTarget, state = read(), submit = form.querySelector('[type=submit]');
+      if (!target || submit.disabled || state.navigationBlocked || state.warmup ||
+          state.teacherId !== target.owner || state.trackId !== target.track) return;
+      submit.disabled = true;
+      errorText.hidden = true;
+      try {
+        await saveWeekRange(target.owner, target.track, target.index, start.value, end.value);
+        if (miniWindow === win && panel.editorTarget === target && dialog.open) {
+          dialog.close();
+          notify((target.index + 1) + '주차 시간을 저장했어요.');
+        }
+      } catch (error) {
+        if (miniWindow === win && panel.editorTarget === target && dialog.open) {
+          errorText.textContent = error.message || '주차 시간을 저장하지 못했어요.';
+          errorText.hidden = false;
+        }
+      } finally {
+        submit.disabled = false;
+        if (miniWindow === win) sync();
+      }
+    });
   }
   function build(win) {
     const doc = win.document;
@@ -129,6 +326,10 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
     for (const target of rates) buttons.set(target, '[data-rate="'+target.dataset.miniRate+'"]');
 
     view = {play,buttons,time:el('mini-time'),context:el('mini-context'),song:el('mini-song'),
+      artist:el('mini-artist'),cover:el('mini-cover'),wallClock:el('mini-wall-clock'),
+      railHeading:el('mini-rail-heading'),playlist:el('mini-warmup-list'),warmButton:el('mini-warmup'),back:el('mini-return'),
+      dialog:el('mini-week-editor'),weekOnly:el('mini-week-only'),feedback:el('mini-feedback'),
+      counts:[...doc.querySelectorAll('[data-mini-attendance]')],edits:[...doc.querySelectorAll('[data-mini-edit-week]')],
       range:el('mini-range'),state:el('mini-state'),weeks:el('mini-weeks'),duration:el('mini-duration'),
       main:doc.querySelector('main'),lessonActions:el('mini-lesson-actions'),warmupActions:el('mini-warmup-actions'),
       previous:el('mini-previous'),next:el('mini-next'),nextInfo:el('mini-next-info'),
@@ -137,6 +338,10 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
     const themeObserver = new host.MutationObserver(refreshTheme);
     themeObserver.observe(owner.documentElement, {attributes:true,attributeFilter:['style']});
     view.themeObserver = themeObserver;
+    view.coverObserver = new host.MutationObserver(syncCover);
+    view.coverObserver.observe(owner.querySelector('#record-art .album-cover'), {attributes:true, attributeFilter:['src']});
+    syncCover();
+    bindMiniControls(win, view);
     // The opener's animation frames can be suspended while another app is in front.
     view.timer = win.setInterval(refreshClock, 200);
     for (const [target, selector] of buttons) {
@@ -145,8 +350,7 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
         view.feedbackUntil = 0;
         owner.querySelector(selector)?.click();
         if (selector === '#add-stop-marker' && view && owner.getElementById('toast').classList.contains('show')) {
-          setText(view.cueNote, owner.getElementById('toast').textContent);
-          view.feedbackUntil = host.performance.now() + 3000;
+          notify(owner.getElementById('toast').textContent);
         }
       });
     }
@@ -161,18 +365,22 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
     }
     win.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.repeat || event.metaKey || event.altKey || event.ctrlKey ||
-          event.shiftKey || event.isComposing || miniWindow !== win) return;
+          event.shiftKey || event.isComposing || miniWindow !== win || view.dialog.open ||
+          event.target?.matches?.('input:not([type=range]),select,textarea,[contenteditable=true]')) return;
       const key = event.key.toLowerCase();
       if (key !== 'm' && key !== 'l') return;
       const state = read();
       if (state.blocked || (state.warmup && key === 'm')) return;
       event.preventDefault();
-      el(key === 'm' ? 'mini-marker' : state.warmup ? 'mini-repeat' : 'mini-week-only').click();
+      if (key === 'm') {
+        owner.getElementById('add-stop-marker').click();
+        if (owner.getElementById('toast').classList.contains('show')) notify(owner.getElementById('toast').textContent);
+      } else owner.getElementById('loop').click();
     });
-    bindPlaybackSpace(win, () => play.click());
+    bindPlaybackSpace(win, () => { if (miniWindow === win && !view.dialog.open) play.click(); });
     bindLessonShortcuts(win, {
-      available: event => miniWindow === win && !read().blocked && (event.key === 'Tab' || !read().warmup),
-      volumeAvailable: () => miniWindow === win && !read().blocked,
+      available: event => miniWindow === win && !view.dialog.open && !read().blocked && (event.key === 'Tab' || !read().warmup),
+      volumeAvailable: () => miniWindow === win && !view.dialog.open && !read().blocked,
       selectWeek: index => weeks[index]?.click(),
       toggleRate: () => rates.find(target => target.getAttribute('aria-pressed') !== 'true')?.click(),
       adjustVolume
@@ -190,8 +398,8 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
     try {
       // Safari needs window.open directly inside the click's user activation.
       const win = alwaysOnTop
-        ? await api.requestWindow({width:430, height:375})
-        : host.open('', '_blank', 'popup=yes,width=430,height=375,resizable=yes');
+        ? await api.requestWindow({width:574, height:292})
+        : host.open('', '_blank', 'popup=yes,width=574,height=292,resizable=yes');
       if (!win || win.closed) {
         onError('미니창을 열 수 없어요. 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.');
         return;

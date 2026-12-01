@@ -5,7 +5,7 @@ import { parseTime, formatTime } from './storage.js';
 const imageExtension = /\.(?:jpe?g|png|webp|gif|bmp|tiff?|avif|heic|heif)$/i;
 const audioExtension = /\.(?:mp3|wav|wave|flac|m4a|mp4|aac|ogg|opus|aiff?|webm|alac)$/i;
 
-function timeField(seconds) {
+export function formatWeekField(seconds) {
   if (!Number.isFinite(seconds)) return '';
   const ms = Math.round(seconds * 1000);
   const fraction = String(ms % 1000).padStart(3, '0').replace(/0+$/, '');
@@ -22,7 +22,7 @@ export function enableWeekTimeShortcuts(panel) {
   panel.addEventListener('focusout', ({target}) => {
     if (!target.matches('input') || !/^\d+$/.test(target.value.trim())) return;
     const seconds = parseWeekTime(target.value);
-    if (seconds !== null) target.value = timeField(seconds);
+    if (seconds !== null) target.value = formatWeekField(seconds);
   });
 }
 
@@ -31,7 +31,7 @@ export function readManualWeeks(fields, original = []) {
     const startText = range.start.trim(), endText = range.end.trim();
     const previous = original[index];
     // Preserve the original precision when only the file or a different week was edited.
-    if (previous && startText === timeField(previous.start) && endText === timeField(previous.end)) {
+    if (previous && startText === formatWeekField(previous.start) && endText === formatWeekField(previous.end)) {
       return {...previous};
     }
     if (!startText && !endText) return {start:0, end:null};
@@ -172,8 +172,8 @@ export function openMaterialImport({files = [], library, showModal, closeModal, 
     el('mi-song').hidden = !trackSelect.value;
     el('mi-weeks').hidden = isWarmup();
     for (const [index, fields] of weeks.entries()) {
-      fields.start.value = timeField(song?.weeks?.[index]?.start);
-      fields.end.value = timeField(song?.weeks?.[index]?.end);
+      fields.start.value = formatWeekField(song?.weeks?.[index]?.start);
+      fields.end.value = formatWeekField(song?.weeks?.[index]?.end);
     }
     el('mi-error').textContent = '';
     void fillSongInfo();
