@@ -102,3 +102,77 @@
     .sidebar-motion.sidebar-collapsed .sidebar-navigation { transition-delay:0s,0s,190ms; }
   }
 }
+
+/* Keep the same navigation and file drop target when the class shares a display. */
+.sidebar .strip-only {display:none}
+.app-shell.compact-session {display:block;min-width:0}
+.compact-session .sidebar {
+  position:sticky;top:0;z-index:15;display:block;width:100%;height:auto;min-height:0;
+  padding:0;overflow:visible;border:0;border-bottom:1px solid var(--hairline);
+  background:var(--album-rail,var(--surface));box-shadow:none;
+}
+.compact-session .sidebar-heading {
+  display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:start;gap:5px;
+  height:42px;min-height:0;padding:3px clamp(6px,1.4vw,18px);margin:0;
+}
+.compact-session .sidebar-heading .brand {
+  display:flex;flex:none;gap:6px;align-items:center;min-height:0;height:32px;margin:0 8px 0 0;padding:0;
+  font-size:20px;line-height:1;letter-spacing:-.075em;
+}
+.compact-session .sidebar-heading .brand .brand-mark {transform:scale(.82);transform-origin:left center;margin-right:-4px}
+.compact-session .sidebar-heading .brand small,.compact-session .sidebar-toggle-label {display:none}
+.compact-session .sidebar-heading :is(#toggle-sidebar,#compact-return-lesson,#warmup-nav,#compact-tools) {
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;height:32px;
+  padding:3px 8px;margin:0;min-width:0;width:auto;border:1px solid transparent;
+  border-radius:7px;color:var(--album-muted,var(--muted));font-size:13px;line-height:1;
+}
+.compact-session .sidebar-heading #toggle-sidebar {flex:0 1 auto;max-width:32%;flex-direction:row-reverse}
+.compact-session #strip-teacher,.compact-session .sidebar-heading #compact-return-lesson {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.compact-session #strip-teacher {display:inline-block}
+.compact-session .sidebar-heading #toggle-sidebar svg,.compact-session .sidebar-heading #warmup-nav svg {display:none}
+.compact-session #toggle-sidebar::before {
+  content:"";flex:none;width:6px;height:6px;margin:0 2px 3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
+}
+.compact-session #toggle-sidebar[aria-expanded=true]::before {transform:rotate(225deg);margin:3px 2px 0}
+.compact-session .sidebar-heading :is(#warmup-nav[aria-pressed=true],#compact-tools[aria-expanded=true]),
+.compact-session:not(.compact-warmup) .sidebar-heading #toggle-sidebar {
+  background:var(--album-selected,var(--surface-2));color:var(--album-text,var(--text));border-color:var(--hairline)
+}
+.compact-session .sidebar-heading #warmup-nav {flex:none;background:transparent}
+.compact-session .sidebar-heading #compact-return-lesson {display:none}
+.compact-session.compact-warmup .sidebar-heading #compact-return-lesson {display:block;max-width:32%;padding-right:1px}
+.compact-session.compact-warmup #strip-teacher {display:none}
+.compact-session.compact-warmup .sidebar-heading #toggle-sidebar {padding-inline:5px;margin-left:-5px}
+.compact-session .sidebar-heading #compact-clock {
+  display:block;flex:none;margin-left:auto;color:var(--album-text,var(--text));font-variant-numeric:tabular-nums;font-size:16px;line-height:1;font-weight:600
+}
+.compact-session .sidebar-heading #compact-tools {display:flex;flex:none;padding:0 5px}
+.compact-session #compact-tools .tools-ellipsis {display:block;color:var(--album-text,var(--text));font:600 15px/1 system-ui;letter-spacing:1px;}
+.compact-session .sidebar-navigation {
+  position:absolute;top:100%;left:clamp(5px,1vw,16px);width:min(320px,calc(100% - 10px));
+  max-height:calc(100dvh - 46px);overflow:auto;overscroll-behavior:contain;display:block;
+  padding:10px;background:var(--album-rail,var(--surface));border:1px solid var(--hairline);border-radius:0 0 12px 12px;
+  box-shadow:0 12px 26px #0005;opacity:1;visibility:visible;
+}
+.compact-session .sidebar-navigation[inert] {display:none}
+.compact-session .sidebar-navigation .sidebar-links {display:block;overflow:visible}
+.compact-session .sidebar-navigation .teacher-list {display:grid;grid-template-columns:1fr;max-height:none;margin:6px 0;overflow:visible}
+.compact-session .sidebar-navigation .sidebar-label,.compact-session .sidebar-navigation .local-note,.compact-session .sidebar-navigation .sidebar-foot {display:none}
+.compact-session .sidebar-navigation .teacher-button {display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) auto;min-height:40px;align-items:center;padding:5px 8px}
+.compact-session .sidebar-navigation .teacher-info {display:grid}
+.compact-session .sidebar-navigation .teacher-info small {display:block}
+.compact-session .sidebar-navigation .add-teacher {position:static;display:block;width:100%;margin:6px 0}
+.compact-session .sidebar-navigation .sidebar-bottom {display:flex;flex-wrap:wrap;gap:4px;padding:6px 0 0}
+.compact-session .sidebar-bottom :is(#open-settings,#open-help,#apply-update) {display:inline-flex;align-items:center;width:auto;min-height:30px;margin:0;padding:3px 6px;font-size:12px}
+.compact-session main {width:100%;min-width:0;margin:0;padding:0}
+.compact-session .main-content {width:100%;max-width:none;margin:0;padding:clamp(3px,.65vw,9px)}
+.compact-session .main-footer {display:none}
+@media (max-width:425px) {
+  .compact-session .sidebar-heading .brand {margin-right:1px}
+  .compact-session .sidebar-heading .brand > :not(.brand-mark) {display:none}
+}
+@media (max-height:510px) {
+  .compact-session:has(#compact-tools[aria-expanded=false]) #lesson-week-record {display:none}
+}

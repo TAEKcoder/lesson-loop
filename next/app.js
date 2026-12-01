@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.21';
+import AudioEngine from './audio-engine.js?v=1.7.22';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -33,7 +33,7 @@ const $ = (id) => document.getElementById(id);
 const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
 let waveVolumeDrag=null, unsavedWaveVolume=null;
-const wallClock=$('current-clock');
+const wallClock=$('current-clock'), compactClock=$('compact-clock');
 const clockHourMinute=$('clock-hour-minute'), clockSeconds=$('clock-seconds');
 let wallClockTimer;
 function updateWallClock(){
@@ -45,6 +45,7 @@ function updateWallClock(){
  wallClock.dateTime=time;
  const hourMinute=time.slice(0,5);
  if(clockHourMinute.textContent!==hourMinute)clockHourMinute.textContent=hourMinute;
+ if(compactClock.textContent!==hourMinute){compactClock.dateTime=hourMinute;compactClock.textContent=hourMinute;}
  clockSeconds.textContent=time.slice(5);
  wallClockTimer=setTimeout(updateWallClock,1000-now.getMilliseconds());
 }
@@ -52,9 +53,13 @@ document.addEventListener('visibilitychange',updateWallClock);
 window.addEventListener('pageshow',updateWallClock);
 window.addEventListener('pagehide',()=>clearTimeout(wallClockTimer));
 
-bindSidebarLayout(document);
+const sidebarLayout=bindSidebarLayout(document);
 const compactTools=$('compact-tools');
-compactTools.onclick=()=>compactTools.setAttribute('aria-expanded',String(compactTools.getAttribute('aria-expanded')!=='true'));
+compactTools.onclick=()=>{
+ const expanded=compactTools.getAttribute('aria-expanded')!=='true';
+ compactTools.setAttribute('aria-expanded',String(expanded));
+ $('player-card').dataset.toolsOpen=String(expanded);
+};
 bindInteractionMotion(document);
 const modeMotion=createPlayerModeMotion($('player-card'));
 const showShortcut=createShortcutFeedback($('shortcut-feedback'));
@@ -200,6 +205,7 @@ async function restorePendingRepeat(){
 }
 let sidebarClasses='';
 function renderSidebar(){
+ sidebarLayout.setSession(homeOpen?null:isWarmup()?'warmup':'lesson',teacher()?.name||'');
  const warmActive=!homeOpen&&isWarmup(),activeTeacher=!homeOpen&&!warmActive?teacher()?.id:null;
  $('warmup-nav').classList.toggle('active',warmActive);
  $('warmup-nav').setAttribute('aria-pressed',String(warmActive));
@@ -221,10 +227,37 @@ function renderSidebar(){
    button.setAttribute('aria-pressed',String(selected));
  }
 }
+let warmupRailMarkup='';
+function revealWarmupRow(){
+ const list=$('compact-warmup-list'), row=list.querySelector('[aria-pressed="true"]');
+ if(!list.clientHeight||!row)return;
+ const top=row.offsetTop, bottom=top+row.offsetHeight;
+ if(top<list.scrollTop)list.scrollTop=top;
+ else if(bottom>list.scrollTop+list.clientHeight)list.scrollTop=bottom-list.clientHeight;
+}
+function renderWarmupRail(){
+ $('compact-warmup-rail').hidden=!isWarmup();
+ if(!isWarmup())return;
+ const list=$('compact-warmup-list'), selected=track()?.id;
+ const markup=library.warmupTracks.map(song=>{
+  const subtitle=song.hasAudio?song.artist:'음원 연결 필요';
+  const label=[song.title,subtitle].filter(Boolean).join(' · ');
+  return `<button type="button" data-rail-track="${esc(song.id)}" aria-pressed="${song.id===selected}" aria-label="${esc(label)}" title="${esc(label)}"><strong>${esc(song.title)}</strong>${subtitle?`<small>${esc(subtitle)}</small>`:''}</button>`;
+ }).join('');
+ if(markup===warmupRailMarkup)return;
+ const focusId=list.contains(document.activeElement)?document.activeElement.dataset.railTrack:null;
+ const selectedChanged=list.dataset.selected!==(selected||'');
+ list.innerHTML=markup;
+ warmupRailMarkup=markup;
+ list.dataset.selected=selected||'';
+ if(focusId)list.querySelector(`[data-rail-track="${CSS.escape(focusId)}"]`)?.focus({preventScroll:true});
+ if(selectedChanged)revealWarmupRow();
+}
 function renderWarmups(){
  $('warmup-nav').classList.toggle('active',isWarmup());$('warmup-nav').setAttribute('aria-pressed',String(isWarmup()));
  $('warmup-count').textContent=`${library.warmupTracks.length}곡`;
  const next=isWarmup()?nextWarmup(library,track()?.id):null;
+ renderWarmupRail();
  $('warmup-list').innerHTML=library.warmupTracks.length?library.warmupTracks.map((s,i)=>{
   const duration=s.duration?effectivePlaybackRange(s,'warmup',0,s.duration):null;
   const trim=s.trim&&(s.trim.start>0||s.trim.end!==null);
@@ -1586,14 +1619,21 @@ $('home-add-teacher').onclick=()=>manageClass({creating:true,warmup:false});
 $('teacher-list').onclick=e=>{const b=e.target.closest('[data-teacher]');if(b)selectTeacher(b.dataset.teacher).catch(fail);};
 const playlistDialog = $('playlist-dialog');
 let playlistEditTrigger;
-$('open-playlist').onclick=()=>{
+function openPlaylist(){
  const warmup=isWarmup();
  $('warmup-library').classList.toggle('hidden',!warmup);
  $('lesson-library').classList.toggle('hidden',warmup);
  playlistDialog.setAttribute('aria-labelledby',warmup?'warmup-heading':'lesson-list-heading');
  playlistDialog.showModal();
  $('close-playlist').focus({preventScroll:true});
+}
+$('open-playlist').onclick=openPlaylist;
+$('compact-warmup-manage').onclick=openPlaylist;
+$('compact-warmup-list').onclick=event=>{
+ const button=event.target.closest('[data-rail-track]');
+ if(button)selectWarmup(button.dataset.railTrack).catch(fail);
 };
+if(typeof ResizeObserver==='function')new ResizeObserver(revealWarmupRow).observe($('compact-warmup-list'));
 $('close-playlist').onclick=()=>playlistDialog.close();
 playlistDialog.addEventListener('click',event=>{
  if(event.target!==playlistDialog)return;
@@ -2014,7 +2054,7 @@ $('player-audio-file').onchange=event=>{
 $('add-track').onclick=()=>chooseAudio('add');
 $('add-warmup').onclick=()=>chooseAudio('warmup');
 $('warmup-nav').onclick=()=>selectWarmup(library.selectedWarmupTrack).catch(fail);
-$('back-to-class').onclick=()=>selectTeacher(library.selectedTeacher).catch(fail);
+$('compact-return-lesson').onclick=$('back-to-class').onclick=()=>selectTeacher(library.selectedTeacher).catch(fail);
 $('warmup-list').onclick=e=>{
  const button=e.target.closest('button');
  if(!button)return;
