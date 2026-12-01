@@ -90,7 +90,7 @@
   #player-card #compact-tools { display:inline-flex; }
   #player-card #compact-tools::after { content:""; width:5px; height:5px; margin-inline:3px 1px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg); }
   #player-card #compact-tools[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg); }
-  #track-toolbar:has(#compact-tools[aria-expanded=false]) :is(#edit-teacher,#open-lyrics,#review-cover) { display:none; }
+  #track-toolbar:has(#compact-tools[aria-expanded=false]) :is(#edit-teacher,#review-cover) { display:none; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .sidebar-motion .sidebar-toggle-direction { transition:transform 170ms ease; }

@@ -1,4 +1,4 @@
-const INTERVAL_MS = 10 * 60 * 1000;
+const INTERVAL_MS = 15 * 60 * 1000;
 const FREQUENCY_HZ = 80;
 const PULSE_SECONDS = 3;
 const MAX_GAIN = 0.01;

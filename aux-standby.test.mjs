@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuxStandby } from './next/aux-standby.js';
 
-const tenMinutes = 600_000;
+const fifteenMinutes = 900_000;
 
 function fakeParam() {
   return {
@@ -91,18 +91,18 @@ test('on startup a permitted context counts automatically and a restricted one w
     assert.equal(unit.needsActivation, restricted);
     if (restricted) {
       assert.equal(unit.status, 'needs-gesture');
-      advance(tenMinutes);
+      advance(fifteenMinutes);
       assert.equal(ctx.oscillators.length, 0);
       assert.equal(await unit.activate(), 'waiting');
       assert.equal(resumes, 1);
     }
     assert.equal(contexts.length, 1);
     assert.equal(unit.needsActivation, false);
-    assert.equal(unit.remainingSeconds, 600);
+    assert.equal(unit.remainingSeconds, 900);
     unit.setPlayback({ playing:true, volume:0 });
     assert.equal(unit.status, 'playing');
     assert.equal(unit.remainingSeconds, null);
-    advance(tenMinutes);
+    advance(fifteenMinutes);
     assert.equal(ctx.oscillators.length, 0);
     unit.setPlayback({ playing:false, volume:0 });
     assert.equal(unit.status, 'muted');
@@ -119,42 +119,42 @@ test('the countdown reports the next scheduled signal and resets only when that 
   unit.setEnabled(true);
   assert.equal(unit.remainingSeconds, null);
   await unit.activate();
-  assert.equal(unit.remainingSeconds, 600);
+  assert.equal(unit.remainingSeconds, 900);
   advance(32_400);
   unit.setPlayback(idle);
-  assert.equal(unit.remainingSeconds, 568);
+  assert.equal(unit.remainingSeconds, 868);
   for (const transportState of ['playing', 'stopping']) {
     unit.setPlayback({ ...idle, transportState });
     assert.equal(unit.remainingSeconds, null);
   }
   unit.setPlayback(idle);
-  assert.equal(unit.remainingSeconds, 600);
-  advance(tenMinutes - 1);
+  assert.equal(unit.remainingSeconds, 900);
+  advance(fifteenMinutes - 1);
   assert.equal(unit.remainingSeconds, 1);
   // The clock can redraw before a throttled pulse callback is dispatched.
   advance(20_000, false);
   assert.equal(unit.remainingSeconds, 0);
   advance(0);
   assert.equal(contexts[0].oscillators.length, 1);
-  assert.equal(unit.remainingSeconds, 600);
+  assert.equal(unit.remainingSeconds, 900);
   advance(3000);
   contexts[0].oscillators[0].onended();
-  assert.equal(unit.remainingSeconds, 597);
+  assert.equal(unit.remainingSeconds, 897);
   assert.equal(unit.preview(), true);
-  assert.equal(unit.remainingSeconds, 600);
+  assert.equal(unit.remainingSeconds, 900);
   contexts[0].setState('suspended');
   assert.equal(unit.remainingSeconds, null);
   await unit.activate();
-  assert.equal(unit.remainingSeconds, 600);
+  assert.equal(unit.remainingSeconds, 900);
   unit.setPlayback({ ...idle, volume:0 });
   assert.equal(unit.remainingSeconds, null);
   unit.setPlayback(idle);
-  assert.equal(unit.remainingSeconds, 600);
+  assert.equal(unit.remainingSeconds, 900);
   unit.dispose();
   assert.equal(unit.remainingSeconds, null);
 });
 
-test('AUX stays off until enabled and activated, then emits one softly edged 80 Hz pulse per ten idle minutes', async () => {
+test('AUX stays off until enabled and activated, then emits one softly edged 80 Hz pulse per fifteen idle minutes', async () => {
   const { unit, timers, contexts, advance } = harness();
   const transport = { playing:false, volume:0.5 };
   unit.setPlayback(transport);
@@ -169,7 +169,7 @@ test('AUX stays off until enabled and activated, then emits one softly edged 80 
   assert.equal(contexts.length, 1);
   assert.equal(timers.size, 1);
   const [ctx] = contexts;
-  advance(tenMinutes - 1);
+  advance(fifteenMinutes - 1);
   unit.setPlayback(transport);
   assert.equal(ctx.oscillators.length, 0);
   advance(1);
@@ -187,9 +187,9 @@ test('AUX stays off until enabled and activated, then emits one softly edged 80 
   osc.onended();
   assert.equal(osc.output, null);
   assert.equal(gain.output, null);
-  advance(tenMinutes * 9);
+  advance(fifteenMinutes * 9);
   assert.equal(ctx.oscillators.length, 2, 'a delayed timer never catches up past pulses');
-  advance(tenMinutes);
+  advance(fifteenMinutes);
   assert.equal(ctx.oscillators.length, 2, 'a missing ended event cannot overlap oscillators');
 });
 
@@ -200,7 +200,7 @@ test('playing, muting or switching off cancels an active pulse and its timer; id
   await unit.activate();
   const [ctx] = contexts;
   for (const state of [{ playing:true, volume:1 }, { playing:false, volume:0 }]) {
-    advance(tenMinutes);
+    advance(fifteenMinutes);
     const pulse = ctx.oscillators.at(-1);
     const [stale] = timers.keys();
     unit.setPlayback(state);
@@ -210,7 +210,7 @@ test('playing, muting or switching off cancels an active pulse and its timer; id
     assert.equal(timers.size, 0);
     unit.setPlayback({ playing:false, volume:1 });
     stale();
-    advance(tenMinutes - 1);
+    advance(fifteenMinutes - 1);
     assert.equal(ctx.oscillators.at(-1), pulse);
     assert.equal(timers.size, 1);
   }
@@ -230,23 +230,23 @@ test('playing, muting or switching off cancels an active pulse and its timer; id
   assert.equal(timers.size, 1);
 });
 
-test('a song started after 9:59 of silence requires another full ten minutes of silence after it stops', async () => {
+test('a song started after 14:59 of silence requires another full fifteen minutes of silence after it stops', async () => {
   const { unit, contexts, advance, timers } = harness();
   unit.setPlayback({ playing:false, volume:1 });
   unit.setEnabled(true);
   await unit.activate();
   const [ctx] = contexts;
-  advance(tenMinutes - 1000);
+  advance(fifteenMinutes - 1000);
   const [oldTimer] = timers.keys();
   unit.setPlayback({ playing:true, volume:1 });
   assert.equal(timers.size, 0);
   oldTimer();
-  advance(3 * tenMinutes);
+  advance(3 * fifteenMinutes);
   assert.equal(unit.preview(), false);
   assert.equal(ctx.oscillators.length, 0);
 
   unit.setPlayback({ playing:false, volume:1 });
-  advance(tenMinutes - 1);
+  advance(fifteenMinutes - 1);
   assert.equal(ctx.oscillators.length, 0);
   advance(1);
   assert.equal(ctx.oscillators.length, 1);
@@ -259,36 +259,36 @@ test('only natural pulse endings in the current session update the completion ti
   unit.setEnabled(true);
   await unit.activate();
   const [ctx] = contexts;
-  advance(tenMinutes);
+  advance(fifteenMinutes);
   const finishFirst = ctx.oscillators[0].onended;
   assert.equal(unit.lastPulseAt, null);
   advance(3000);
   finishFirst();
   finishFirst();
-  const firstTime = tenMinutes + 3000;
+  const firstTime = fifteenMinutes + 3000;
   assert.deepEqual(completed, [firstTime]);
   assert.equal(unit.lastPulseAt, firstTime);
 
-  advance(tenMinutes);
+  advance(fifteenMinutes);
   const finishInterrupted = ctx.oscillators[1].onended;
   ctx.setState('interrupted');
   finishInterrupted();
   assert.equal(unit.lastPulseAt, firstTime);
 
   await unit.activate();
-  advance(tenMinutes);
+  advance(fifteenMinutes);
   const finishBeforeDisable = ctx.oscillators[2].onended;
   unit.setEnabled(false);
   assert.equal(unit.lastPulseAt, null);
   unit.setEnabled(true);
   await unit.activate();
-  advance(tenMinutes);
+  advance(fifteenMinutes);
   finishBeforeDisable();
   assert.equal(unit.lastPulseAt, null);
   assert.deepEqual(completed, [firstTime]);
   advance(3000);
   contexts[1].oscillators[0].onended();
-  assert.equal(unit.lastPulseAt, 4 * tenMinutes + 6000);
+  assert.equal(unit.lastPulseAt, 4 * fifteenMinutes + 6000);
   assert.deepEqual(completed, [firstTime, unit.lastPulseAt]);
 });
 
@@ -298,18 +298,18 @@ test('reduced master volume cuts the old pulse and context interruption discards
   unit.setPlayback({ playing:false, volume:4 });
   await unit.activate();
   const [ctx] = contexts;
-  advance(tenMinutes);
+  advance(fifteenMinutes);
   const [first] = ctx.oscillators;
   assert.equal(first.output.gain.events[1][1], 0.01);
   unit.setPlayback({ playing:false, volume:0.2 });
   assert.equal(first.output, null);
-  advance(tenMinutes - 1);
+  advance(fifteenMinutes - 1);
   ctx.setState('interrupted');
   assert.equal(unit.status, 'needs-gesture');
   assert.equal(timers.size, 0);
-  advance(tenMinutes * 2);
+  advance(fifteenMinutes * 2);
   await unit.activate();
-  advance(tenMinutes - 1);
+  advance(fifteenMinutes - 1);
   assert.equal(ctx.oscillators.length, 1);
   advance(1);
   assert.equal(ctx.oscillators[1].output.gain.events[1][1], 0.002);
@@ -351,7 +351,7 @@ test('manual preview sends the same 80 Hz pulse as the automatic timer and resch
   assert.equal(unit.preview(), false);
   await unit.activate();
   const [ctx] = contexts;
-  advance(tenMinutes - 12);
+  advance(fifteenMinutes - 12);
   const [supersededTimer] = timers.keys();
   assert.equal(unit.preview(), true);
   assert.equal(unit.preview(), false);
@@ -367,8 +367,8 @@ test('manual preview sends the same 80 Hz pulse as the automatic timer and resch
   ]);
   advance(3000);
   first.onended();
-  assert.equal(unit.lastPulseAt, tenMinutes - 12 + 3000);
-  advance(tenMinutes - 3001);
+  assert.equal(unit.lastPulseAt, fifteenMinutes - 12 + 3000);
+  advance(fifteenMinutes - 3001);
   assert.equal(ctx.oscillators.length, 1);
   advance(1);
   assert.equal(ctx.oscillators.length, 2);
@@ -407,16 +407,16 @@ test('an already paused media element cannot run the idle timer or preview until
   unit.setPlayback({playing:false, transportState:'ready', volume:0.5});
   unit.setEnabled(true);
   await unit.activate();
-  advance(tenMinutes - 1);
+  advance(fifteenMinutes - 1);
   for (const transportState of ['starting', 'playing', 'changing-rate', 'pausing', 'stopping']) {
     unit.setPlayback({playing:false, transportState, volume:0.5});
     assert.equal(timers.size, 0);
     assert.equal(unit.preview(), false);
-    advance(tenMinutes);
+    advance(fifteenMinutes);
     assert.equal(contexts[0].oscillators.length, 0);
   }
   unit.setPlayback({playing:false, transportState:'stopped', volume:0.5});
-  advance(tenMinutes - 1);
+  advance(fifteenMinutes - 1);
   assert.equal(contexts[0].oscillators.length, 0);
   advance(1);
   assert.equal(contexts[0].oscillators.length, 1);

@@ -246,15 +246,9 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 #player-card .queue-next-preview,#player-card #warmup-next-label { color:#c3b9c8; }
 #player-card .queue-nav-button,#player-card .queue-toggle { background:#343037; color:#ddd6e1; border-color:#514953; border-radius:9px; }
 #player-card .queue-toggle[aria-pressed=true] { color:#ffd4df; background:#49343e; border-color:#775461; }
-#player-card .open-playlist,#player-card #open-lyrics { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:29px;
+#player-card .open-playlist { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:29px;
   padding:4px 10px; font-size:12px; font-weight:540; white-space:nowrap; color:#f1eaf2; background:rgba(31,27,33,.53); border:1px solid rgba(255,245,255,.18); border-radius:999px; }
-#player-card .open-playlist:hover,#player-card #open-lyrics:hover { background:#48404b; }
-#player-card #open-lyrics svg { width:14px; height:14px; }
-.track-lyrics { color:#eee9f1; overflow-wrap:anywhere; }
-.track-lyrics :is(pre,.lyric-line) { font-family:var(--font); line-height:1.72; white-space:pre-wrap; }
-.track-lyrics pre { margin:0; }
-.track-lyrics .lyric-line { color:#c5bfc9; }
-.track-lyrics .lyric-line.is-current { color:#ffcede; font-weight:650; }
+#player-card .open-playlist:hover { background:#48404b; }
 
 @media(min-width:801px) {
   .sidebar { width:clamp(207px,17vw,257px); padding:30px 17px 17px; }
@@ -327,7 +321,7 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #player-card .song-heading { grid-column:2; grid-row:1; min-width:0; }
   #player-card .track-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:5px; }
   #player-card .player-main .mini-label { display:none; }
-  #player-card .open-playlist,#player-card #open-lyrics { min-height:26px; font-size:11px; padding:3px 7px; }
+  #player-card .open-playlist { min-height:26px; font-size:11px; padding:3px 7px; }
   #player-card .song-heading h2 { margin:0; font-size:clamp(19px,4.8vw,29px); }
   #player-card .song-heading p { margin:2px 0 4px; font-size:13px; }
   #player-card .quality-row { gap:2px 5px; }
@@ -402,18 +396,6 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
     text-overflow:clip; line-height:1.22; max-width:100%;
   }
 }
-#modal[open]:has(.track-lyrics) { display:flex; flex-direction:column; max-height:86vh; max-height:86dvh; overflow:hidden; }
-#modal:has(.track-lyrics) .modal-header { flex:none; background:var(--panel); background-color:inherit; }
-#modal:has(.track-lyrics) #modal-body { display:flex; min-height:0; min-width:0; }
-.track-lyrics { display:flex; flex-direction:column; width:100%; min-height:0; min-width:0; }
-#lyrics-track-name { flex:none; margin:0 0 5px; font-size:clamp(17px,2.7vw,22px); line-height:1.32; letter-spacing:-.03em;
-  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
-#lyrics-source { flex:none; margin:0 0 11px; color:#bfb4c3; font-size:13px; }
-#lyrics-source:empty { display:none; }
-#lyrics-content { min-height:0; max-height:min(57vh,490px); max-height:min(57dvh,490px); overflow:auto;
-  overscroll-behavior:contain; scrollbar-gutter:stable; scrollbar-color:#685864 transparent; padding:2px 5px 2px 0; }
-#lyrics-content .lyric-line { margin:0; padding:5px 8px; border-radius:7px; font-size:clamp(16px,2.6vw,20px); line-height:1.45; overflow-wrap:anywhere; }
-#lyrics-content .lyric-line.is-current { color:#ffd6e3; background:#42313a; }
 
 .stop-marker-layer { position:absolute; inset:0; z-index:3; pointer-events:none; overflow:hidden; border-radius:inherit; container-type:inline-size; }
 .stop-marker-pin { --pin:#d6c9d3; position:absolute; top:0; bottom:0; width:0; }
@@ -547,9 +529,9 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 [data-album-palette] #player-card :is(.week-card h3,.week-card .week-times,.queue-caption) { color:var(--album-text); }
 [data-album-palette] #player-card :is(.week-card.active h3,.week-card.active .week-card-bottom,.section-tag,.loop-labels>span,.fade-curve,.loop-note svg) { color:var(--album-accent); }
 [data-album-palette] #player-card :is(.week-card .week-times i,.week-card-bottom,.volume-control span,.volume-control svg) { color:var(--album-muted); }
-[data-album-palette] #player-card :is(.open-playlist,#connect-audio,#open-lyrics,.week-stop-control,.week-edit-shortcut,#refresh-cover,.queue-toggle,.queue-nav-button),
+[data-album-palette] #player-card :is(.open-playlist,#connect-audio,.week-stop-control,.week-edit-shortcut,#refresh-cover,.queue-toggle,.queue-nav-button),
 [data-album-palette] #player-card .quality-badge { color:var(--album-text); background:var(--album-button); border-color:var(--hairline); }
-[data-album-palette] #player-card :is(.open-playlist,#open-lyrics,#connect-audio,.week-stop-control,.week-edit-shortcut,#refresh-cover,.queue-toggle,.queue-nav-button):hover:not(:disabled) {
+[data-album-palette] #player-card :is(.open-playlist,#connect-audio,.week-stop-control,.week-edit-shortcut,#refresh-cover,.queue-toggle,.queue-nav-button):hover:not(:disabled) {
   background:var(--album-hover); border-color:var(--album-border);
 }
 [data-album-palette] #player-card :is(.week-stop-control[data-active=true],.queue-toggle[aria-pressed=true],.loop-button.active),
@@ -588,7 +570,7 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 [data-album-palette] dialog .primary-button:hover:not(:disabled) { background:color-mix(in srgb,var(--album-accent) 84%,white); }
 [data-album-palette] dialog .text-button:not(.danger-button),[data-album-palette] #class-manager .manage-tabs button[aria-selected=true],
 [data-album-palette] #playlist-dialog :is(.track-row.active,.warmup-track-row.active,.track-icon,.warmup-row-index),
-[data-album-palette] #lyrics-content .lyric-line.is-current,[data-album-palette] #class-manager .week-edit-row:focus-within {
+[data-album-palette] #class-manager .week-edit-row:focus-within {
   color:var(--album-accent); background:var(--album-selected); border-color:var(--album-border);
 }
 [data-album-palette] dialog :is(input[type=text],input[type=number],textarea,select),[data-album-palette] #class-manager #manage-form :is(input[type=text],select),

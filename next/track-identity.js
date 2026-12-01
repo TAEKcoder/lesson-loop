@@ -133,48 +133,15 @@ function legacyText(bytes) {
   return decode(bytes,'windows-1252');
 }
 
-function decodeId3(encoding, body, bigEndian=false) {
-  switch (encoding) {
+function id3Text(bytes) {
+  const body=bytes.subarray(1);
+  switch (bytes[0]) {
     case 0: return legacyText(body);
-    case 1: return decode(body,(body[0]===0xfe && body[1]===0xff) || (bigEndian && !(body[0]===0xff && body[1]===0xfe))?'utf-16be':'utf-16le');
+    case 1: return decode(body,body[0]===0xfe && body[1]===0xff?'utf-16be':'utf-16le');
     case 2: return decode(body,'utf-16be');
     case 3: return decode(body);
     default: return '';
   }
-}
-
-function id3Text(bytes) {
-  return decodeId3(bytes[0],bytes.subarray(1));
-}
-
-function lyricFrame(bytes, timed, lyrics) {
-  const encoding=bytes[0], width=encoding===1 || encoding===2 ? 2 : 1;
-  if (encoding>3 || bytes.length<(timed?7:5)) return;
-  if (timed && (bytes[4]!==2 || ![0,1].includes(bytes[5]))) return;
-  let pos=timed?6:4;
-  const bigEndian=bytes[pos]===0xfe && bytes[pos+1]===0xff;
-  const nextString=()=>{
-    const start=pos;
-    while (pos+width<=bytes.length && (bytes[pos]!==0 || (width===2 && bytes[pos+1]!==0))) pos+=width;
-    const text=decodeId3(encoding,bytes.subarray(start,pos),bigEndian);
-    pos+=width;
-    return text;
-  };
-  nextString(); // Description, followed by the actual lyric text.
-  if (pos>=bytes.length) return;
-  if (!timed) {
-    lyrics.text ||= textValue(decodeId3(encoding,bytes.subarray(pos),bigEndian));
-    return;
-  }
-  const lines=[];
-  while (pos<bytes.length && lines.length<4096) {
-    const text=nextString().trim();
-    if (pos+4>bytes.length) return;
-    const time=uint(bytes,pos)/1000;
-    if (text) lines.push({time,text});
-    pos+=4;
-  }
-  if (lines.length && !lyrics.lines) lyrics.lines=lines.sort((a,b)=>a.time-b.time);
 }
 
 function unsync(bytes) {
@@ -258,7 +225,7 @@ async function id3Tags(read, start, end, tags) {
   }
   const frameHeader=version===2?6:10;
   const fields={TT2:'title',TIT2:'title',TP1:'artist',TPE1:'artist'};
-  while (at+frameHeader<=end && (tags.lyrics || !(tags.title && tags.artist)) && tags.art?.rank!==4) {
+  while (at+frameHeader<=end && !(tags.title && tags.artist) && tags.art?.rank!==4) {
     const frame=await read(at,frameHeader);
     const id=identifier(frame,0,version===2?3:4);
     if (!/^[A-Z0-9]{3,4}$/u.test(id)) return;
@@ -270,14 +237,12 @@ async function id3Tags(read, start, end, tags) {
     const unsupported=version===4 ? flags&0x0c : flags&0xc0;
     const picture=tags.art && (id==='APIC' || id==='PIC') && length<=pictureTagLimit;
     const text=!tags.art && field && !tags[field] && length<=tagTextLimit;
-    const lyric=tags.lyrics && ['USLT','ULT','SYLT','SLT'].includes(id) && length<=tagTextLimit;
-    if ((picture || text || lyric) && length>0 && !unsupported) {
+    if ((picture || text) && length>0 && !unsupported) {
       let bytes=await read(at,length);
       if (version===4 && ((flags&2) || (header[5]&0x80))) bytes=unsync(bytes);
       const grouped=(version===4 && (flags&0x40)) || (version===3 && (flags&0x20));
       const offset=(grouped ? 1 : 0)+(version===4 && (flags&1) ? 4 : 0);
       if (picture) id3Picture(tags.art,bytes.subarray(offset),version===2);
-      else if (lyric) lyricFrame(bytes.subarray(offset),id==='SYLT' || id==='SLT',tags.lyrics);
       else tags[field]=textValue(id3Text(bytes.subarray(offset)));
     }
     at+=length;
@@ -301,10 +266,6 @@ function vorbisTags(bytes, tags) {
       const comment=decode(bytes.subarray(at,at+length));
       const divider=comment.indexOf('=');
       const name=comment.slice(0,divider).toLowerCase();
-      if (tags.lyrics && divider>=0 && ['lyrics','unsyncedlyrics','syncedlyrics'].includes(name)) {
-        const key=name==='syncedlyrics'?'synced':'text';
-        tags.lyrics[key] ||= textValue(comment.slice(divider+1));
-      }
       if (divider>=0 && (name==='artist' || name==='title') && !tags[name])
         tags[name]=textValue(comment.slice(divider+1));
     }
@@ -374,7 +335,7 @@ async function mp4Tags(read,start,end,tags,field='',depth=0) {
     } else if (!size) size=end-at;
     if (size<headerSize || size>end-at) return;
     const value=at+headerSize, next=at+size;
-    const key=type==='©lyr' && tags.lyrics ? 'lyricText' : {'©nam':'title','©ART':'artist','aART':'albumArtist'}[type];
+    const key={'©nam':'title','©ART':'artist','aART':'albumArtist'}[type];
     const cover=tags.art && type==='covr';
     if (cover || (!tags.art && key) || ['moov','udta','meta','ilst'].includes(type)) {
       // QuickTime meta is a FullBox with four version/flag bytes.
@@ -436,13 +397,12 @@ async function webmTags(read, start, end, tags, simple, depth=0) {
       await webmTags(read,value,next,tags,entry,depth+1);
       const field=entry.name?.toLowerCase();
       if (entry.text && (field==='artist' || field==='title')) tags[field] ||= entry.text;
-      if (tags.lyrics && field==='lyrics') tags.lyrics.text ||= entry.text;
     } else if (size.value<=tagTextLimit && (id.value===0x7ba9 || (simple && (id.value===0x45a3 || id.value===0x4487)))) {
       const content=textValue(decode(await read(value,size.value)));
       if (id.value===0x7ba9) tags.title ||= content;
       else simple[id.value===0x45a3?'name':'text']=content;
     }
-    if (!tags.lyrics && tags.title && tags.artist) return;
+    if (tags.title && tags.artist) return;
     at=next;
   }
 }
@@ -456,16 +416,6 @@ async function scanTags(read,size,tags) {
   else if (identifier(head,4,4)==='ftyp') await mp4Tags(read,0,size,tags);
   else if (['RIFF','RF64','RIFX','FORM'].includes(type)) await riffTags(read,12,size,tags,type==='RIFF'||type==='RF64');
   return head;
-}
-
-/** Read optional local lyrics without decoding or altering the audio. */
-export async function readEmbeddedLyrics(file) {
-  const tags={lyrics:{}};
-  if (file?.size>=12) {
-    try { await scanTags(readerFor(file),file.size,tags); }
-    catch { /* Partial or unsupported tags do not affect playback. */ }
-  }
-  return {text:tags.lyrics.synced || tags.lyrics.text || tags.lyricText || '',lines:tags.lyrics.lines || [],artist:tags.artist || tags.albumArtist || ''};
 }
 
 /** Local embedded artwork only. The returned bitmap bytes are separate from the original file. */

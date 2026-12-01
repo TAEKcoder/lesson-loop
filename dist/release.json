@@ -1,5 +1,5 @@
 {
-  "version": "1.7.20",
-  "url": "/releases/1.7.20/index.html",
-  "summary": "강약과 순간 피크를 구분하는 파형, 작은 창 수업 배치"
+  "version": "1.7.21",
+  "url": "/releases/1.7.21/index.html",
+  "summary": "스피커 유지 신호를 대기 중 15분마다 출력하고 가사 기능을 제거했습니다."
 }

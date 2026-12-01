@@ -11,7 +11,6 @@ import { musicOutputSection, monitorMusicOutput } from './music-output-meter.js'
 import { createClassHome } from './class-home.js';
 import { createWaveTrim } from './wave-trim.js';
 import { createWaveformSampler, paintWaveformBar } from './waveform-bars.js';
-import { createLyricsDisplay } from './track-lyrics.js';
 import { openClassManager } from './class-management.js';
 import { groupClassesByDay, schedulePickerValues } from './class-schedule.js';
 import { openMaterialImport } from './material-import-dialog.js';
@@ -20,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.20';
+import AudioEngine from './audio-engine.js?v=1.7.21';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -64,7 +63,6 @@ function clearShortcut(){++shortcutRevision;showShortcut('');}
 const paintFadeMonitor=createFadeMonitor($('fade-monitor'));
 const coverLinkEditor=createCoverLinkEditor($('cover-review'),saveManualCover);
 const albumCover=createAlbumCoverDisplay($('record-art'),readAlbumArt,findOnlineCover,drawWaveform,updateCoverReview);
-const lyrics=createLyricsDisplay({button:$('open-lyrics'),showModal,position:()=>engine.currentTime});
 let homeOpen=true,homeNeedsLoad=true,homeStop=Promise.resolve(),navigationId=0;
 const classHome=createClassHome($('class-home'),(owner,id)=>selectTeacher(owner,id).catch(fail));
 const viewMotion=createViewMotion($('class-home'),$('player-card'),outgoing=>{
@@ -250,14 +248,13 @@ function showHome(){
  if(sourceSwitching){++switching;weekAction++;sourceSwitching=false;homeNeedsLoad=true;}
  homeStop=(engine.isPlaying || ['starting','stopping','pausing'].includes(engine.state)||engine.rateChanging)?
    stopPlayback().catch(fail):Promise.resolve();
- lyrics.clear();render();$('home-heading').focus({preventScroll:true});
+ render();$('home-heading').focus({preventScroll:true});
 }
 function render(){
   renderView();
   if(homeOpen){renderedSelection=null;renderSidebar();classHome.render(library.teachers,audioRevisions);return;}
   const t=teacher(), song=track();
   renderedSelection={mode:library.playbackMode,trackId:song?.id};
-  lyrics.update(song,activeTrackId===song?.id ? activeBlob : null,isWarmup()?'':t?.name,engine.duration);
   albumCover.update(song,coverSource?.id===song?.id ? coverSource?.blob : null,isWarmup()?'':t?.name);
   renderSidebar();
   $('breadcrumb-teacher').textContent=isWarmup()?'준비운동곡':`${t.name} 선생님`;
@@ -489,7 +486,6 @@ function displayPosition(){
 }
 function updateTime(){
  const position=displayPosition();
- lyrics.highlight(position,true);
  const text=formatTime(position);if($('current-time').textContent!==text)$('current-time').textContent=text;
  if(previewingSelection||engine.state==='stopped'||seekPointer===null)$('seek').value=position;
  if(!renderFrame)renderFrame=requestAnimationFrame(()=>{
@@ -534,7 +530,7 @@ async function loadCurrent(options={}){
    clearShortcut();waveTrim.cancel();deferredMarker=false;closeMarkerMenu();
    if(!options.fromQueue){warmupQueue?.cancel();if(!isWarmup())warmupQueue?.invalidate();}
    if(selectionChanged || coverSource?.id!==track()?.id){
-     coverSource=null;lyrics.clear();
+     coverSource=null;
      if(selectionChanged)albumCover.beginTrackChange(track());else albumCover.clear();
    }
    if(previewingSelection)render();else renderControls();
@@ -1450,9 +1446,9 @@ function renderAuxStandbySetting(){
  const state=auxStandby.status;
  const signal='작은 80Hz 저음을 3초간 출력합니다.';
  const [activity,detail]={
-  off:['',`켜면 음악이 멈춘 동안 10분마다 ${signal}`],
-  waiting:['',`음악이 멈춘 동안 10분마다 ${signal}`],
-  playing:['음악 재생 중','재생 중에는 신호를 쉬고, 음악이 완전히 멈추면 10분을 새로 셉니다.'],
+  off:['',`켜면 음악이 멈춘 동안 15분마다 ${signal}`],
+  waiting:['',`음악이 멈춘 동안 15분마다 ${signal}`],
+  playing:['음악 재생 중','재생 중에는 신호를 쉬고, 음악이 완전히 멈추면 15분을 새로 셉니다.'],
   muted:['음소거','플레이어 볼륨이 0이라 신호도 멈췄습니다.'],
   'needs-gesture':['화면을 눌러 시작','화면을 누르거나 키를 누르면 스피커 유지 신호를 준비합니다.'],
   unavailable:['출력 불가','이 브라우저에서 AUX 유지 신호를 출력할 수 없습니다.']
@@ -1489,7 +1485,7 @@ function showSettings(){
  const nativeOutput=engine.outputMode==='native';
  const auxSection=`<section class="settings-section" aria-labelledby="aux-settings-title">
   <h3 id="aux-settings-title">스피커 켜짐 유지</h3>
-  <p class="modal-note">음악을 멈춘 동안 10분마다 작은 80Hz 저음을 3초간 보냅니다. OBS로 이 브라우저의 소리를 캡처하면 유지 신호도 함께 들어갑니다. 켬·끔 선택은 이 브라우저에 저장됩니다.</p>
+  <p class="modal-note">음악을 멈춘 동안 15분마다 작은 80Hz 저음을 3초간 보냅니다. OBS로 이 브라우저의 소리를 캡처하면 유지 신호도 함께 들어갑니다. 켬·끔 선택은 이 브라우저에 저장됩니다.</p>
   <div class="button-row"><button type="button" class="secondary-button" id="aux-preview" aria-describedby="aux-preview-hint">신호 한 번 시험</button></div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
@@ -2180,7 +2176,7 @@ window.addEventListener('drop',event=>{
    else toast('음원을 넣을 선생님 카드나 준비운동곡 버튼에 놓아 주세요.');
  }else showMaterials(files);
 });
-window.addEventListener('beforeunload',()=>{viewMotion.cancel();modeMotion.cancel();classHome.reset();albumCover.clear();lyrics.clear();warmupQueue.cancel();warmupQueue.invalidate();trimAnalysisAbort?.abort();engine.dispose();});
+window.addEventListener('beforeunload',()=>{viewMotion.cancel();modeMotion.cancel();classHome.reset();albumCover.clear();warmupQueue.cancel();warmupQueue.invalidate();trimAnalysisAbort?.abort();engine.dispose();});
 async function init(){
  try{const stored=await readLibrary(repairFilenameTitles);if(stored?.version===1&&stored.teachers?.length)library=stored;else await saveLibrary(library);}
  catch(error){persistenceOK=false;fail(error);}
