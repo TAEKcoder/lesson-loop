@@ -1,7 +1,7 @@
 # Classroom player release rules
 
 - New work belongs in `next/`, then a new immutable `dist/releases/<version>/` directory. Keep older published release directories intact.
-- `dist/release.json` announces an available release. It must never automatically select it. Apply only after the user clicks the update button; persist their chosen release locally.
+- The GitHub Pages project homepage opens the latest published release on each visit. On an open player or update page, discovery only announces updates. Apply a new version there only after the user clicks Update and persist their explicit selection. The local player retains its manual update behavior.
 - Keep the legacy root player stable apart from the manual update entry point. Do not reload or navigate the user's active class tab while they are teaching.
 - The user has requested silent testing during class. Keep their player at volume 0, and route signal tests exclusively to a virtual audio sink. Do not restore audible volume without their instruction.
 - Use an isolated preview origin for update-button and layout QA, so tests cannot alter the active class's selected release or stored library.

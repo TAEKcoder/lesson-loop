@@ -22,11 +22,12 @@ function deferred() {
 
 function scenario({ path = previousPath, current = '1.4.3', pin = null,
   release = newest, prepare = null, bootstrap = false, initialRelease = initialVersion,
-  managerUrl = scriptUrl, entries = [] } = {}) {
+  managerUrl = scriptUrl, storageBlocked = false,
+  respond = () => ({ ok: true, json: async () => release }) } = {}) {
   const manager = new URL(managerUrl), base = new URL('./', manager);
   const key = `lessonloop.activeRelease:${base.pathname}`;
-  const events = [], fetches = [];
-  const storage = new Map(entries);
+  const events = [], fetches = [], storageAccesses = [];
+  const storage = new Map();
   if (pin !== null) storage.set(key, pin);
   const status = { dataset: {}, textContent: '' }, summary = { textContent: '' };
   const button = {
@@ -53,37 +54,45 @@ function scenario({ path = previousPath, current = '1.4.3', pin = null,
       replace: url => events.push(['replace', url]),
       assign: url => events.push(['assign', url]),
     },
-    localStorage: {
-      getItem: name => storage.get(name) ?? null,
-      setItem(name, value) { storage.set(name, value); events.push(['pin', name, value]); },
+    get localStorage() {
+      storageAccesses.push('localStorage');
+      if (storageBlocked) throw new Error('Browser storage unavailable');
+      return {
+        getItem: name => storage.get(name) ?? null,
+        setItem(name, value) { storage.set(name, value); events.push(['pin', name, value]); },
+      };
     },
     window: prepare ? { lessonLoopPrepareUpdate: () => { events.push(['prepare']); return prepare(); } } : {},
     fetch: async (url, options) => {
       fetches.push({ url: String(url), options });
-      return { ok: true, json: async () => release };
+      return respond();
     },
   };
   const source = fs.readFileSync(managerFile, 'utf8').replace(/\bimport\.meta\.url\b/g, JSON.stringify(managerUrl));
   new vm.Script(source, { filename: 'github-pages/release-manager.js' }).runInNewContext(sandbox);
-  return { events, storage, status, summary, button, fetches, key };
+  return { events, storage, storageAccesses, status, summary, button, fetches };
 }
 
-test('a first project-root visit pins the bundled initial release, independently of the newest manifest', async () => {
+test('both project entry URLs open the latest manifest release even with stale bootstrap HTML', async () => {
   for (const path of [basePath, `${basePath}index.html`]) {
-    const s = scenario({ path, current: 'bootstrap', bootstrap: true });
+    const s = scenario({ path, current: 'bootstrap', bootstrap: true, prepare: () => true });
     await flush();
-    assert.deepEqual(s.events, [['pin', pinKey, initialPath], ['replace', initialPath]]);
-    assert.equal(s.storage.get(pinKey), initialPath);
-    assert.equal(s.fetches.length, 0, 'bootstrap must not follow a newly announced release');
+    assert.deepEqual(s.events, [['replace', newestPath]]);
+    assert.deepEqual(s.storageAccesses, []);
+    assert.equal(s.fetches.length, 1);
+    assert.equal(new URL(s.fetches[0].url).pathname, basePath + 'release.json');
+    assert.equal(s.fetches[0].options.cache, 'no-store');
   }
 });
 
-test('the root reuses the previously chosen project release without changing its pin', async () => {
-  const s = scenario({ path: basePath, current: 'bootstrap', bootstrap: true, pin: previousPath });
+test('reopening the root ignores old version choices and works when storage is unavailable', async () => {
+  const s = scenario({ path: basePath, current: 'bootstrap', bootstrap: true, pin: previousPath,
+    storageBlocked: true, prepare: () => true });
   await flush();
-  assert.deepEqual(s.events, [['replace', previousPath]]);
+  assert.deepEqual(s.events, [['replace', newestPath]]);
+  assert.deepEqual(s.storageAccesses, []);
   assert.equal(s.storage.get(pinKey), previousPath);
-  assert.equal(s.fetches.length, 0);
+  assert.equal(s.fetches.length, 1);
 });
 
 test('a version page discovers a newer project release without writes, transport work, or navigation', async () => {
@@ -145,30 +154,36 @@ test('external, cross-project, traversal, query, hash, and version-mismatched re
   });
 });
 
-test('foreign project and legacy global pins do not choose a project release', async () => {
-  const foreignPath = '/other-project/releases/9.0.0/index.html';
-  const s = scenario({ path: basePath, current: 'bootstrap', bootstrap: true,
-    pin: foreignPath, entries: [['lessonloop.activeRelease', foreignPath], ['lessonloop.activeRelease:/other-project/', foreignPath]] });
-  await flush();
-  assert.deepEqual(s.events, [['pin', pinKey, initialPath], ['replace', initialPath]]);
-  assert.equal(s.storage.get(pinKey), initialPath);
-  assert.equal(s.storage.get('lessonloop.activeRelease:/other-project/'), foreignPath);
+test('the root falls back to its bundled release if the manifest is unavailable or invalid', async t => {
+  const failures = [
+    ['network failure', () => { throw new Error('offline'); }],
+    ['missing manifest', () => ({ ok: false })],
+    ['invalid manifest URL', () => ({ ok: true, json: async () => ({ ...newest, url: '//outside.test/a' }) })],
+  ];
+  for (const [name, respond] of failures) await t.test(name, async () => {
+    const s = scenario({ path: basePath, current: 'bootstrap', bootstrap: true, pin: previousPath,
+      prepare: () => true, storageBlocked: true, respond });
+    await flush();
+    assert.deepEqual(s.events, [['replace', initialPath]]);
+    assert.deepEqual(s.storageAccesses, []);
+  });
 });
 
-test('invalid project pins fall back to the bundled initial release', async t => {
-  const pins = [
-    'https://outside.test/lesson-loop/releases/1.4.3/index.html',
-    '/other-project/releases/1.4.3/index.html',
-    '/lesson-loop/releases/../releases/1.4.3/index.html',
-    '/lesson-loop/releases/%2e%2e/releases/1.4.3/index.html',
-    `${previousPath}?auto=1`, `${previousPath}#apply`,
-  ];
-  for (const pin of pins) await t.test(pin, async () => {
-    const s = scenario({ path: basePath, current: 'bootstrap', bootstrap: true, pin });
-    await flush();
-    assert.deepEqual(s.events, [['pin', pinKey, initialPath], ['replace', initialPath]]);
-    assert.equal(s.storage.get(pinKey), initialPath);
-  });
+test('an unusable manifest and embedded release leave the launcher available to retry', async () => {
+  let online = false;
+  const s = scenario({ path: basePath, current: 'bootstrap', bootstrap: true, initialRelease: '../bad',
+    pin: previousPath, storageBlocked: true, prepare: () => true,
+    respond: () => online ? { ok: true, json: async () => newest } : { ok: false } });
+  await flush();
+  assert.deepEqual(s.events, []);
+  assert.equal(s.status.dataset.state, 'error');
+  assert.equal(s.button.disabled, false);
+  online = true;
+  await s.button.click();
+  await flush();
+  assert.deepEqual(s.events, [['replace', newestPath]]);
+  assert.deepEqual(s.storageAccesses, []);
+  assert.equal(s.fetches.length, 2);
 });
 
 test('the standalone update page never automatically follows either a pin or a bootstrap marker', async () => {
@@ -205,8 +220,9 @@ test('script location supplies the deployment base for both user pages and neste
     const managerUrl = `https://site.test${path}release-manager.js`;
     const s = scenario({ path, current: 'bootstrap', bootstrap: true, managerUrl });
     await flush();
-    const key = `lessonloop.activeRelease:${path}`, target = `${path}releases/${initialVersion}/index.html`;
-    assert.deepEqual(s.events, [['pin', key, target], ['replace', target]]);
-    assert.equal(s.storage.get(key), target);
+    const target = `${path}releases/${newest.version}/index.html`;
+    assert.deepEqual(s.events, [['replace', target]]);
+    assert.deepEqual(s.storageAccesses, []);
+    assert.equal(new URL(s.fetches[0].url).pathname, path + 'release.json');
   }
 });

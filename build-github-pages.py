@@ -1,6 +1,7 @@
 """Package release assets for a GitHub Pages project path, without private media."""
 from pathlib import Path
 import json
+import hashlib
 import re
 import shutil
 
@@ -66,8 +67,8 @@ shutil.copy2(SOURCE / 'icon.svg', OUTPUT / 'icon.svg')
 manifest['url'] = f'releases/{version}/index.html'
 (OUTPUT / 'release.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
-# A new visitor starts on this build's release and pins it immediately.
-# Returning visitors retain their own pin until they click the update button.
+# Refresh the launcher script on changes even when the player release number stays the same.
+launcher_revision = hashlib.sha256((OUTPUT / 'release-manager.js').read_bytes()).hexdigest()[:12]
 (OUTPUT / 'index.html').write_text(f'''<!doctype html>
 <html lang="ko" data-release="bootstrap" data-initial-release="{version}">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -75,5 +76,5 @@ manifest['url'] = f'releases/{version}/index.html'
 <title>Lesson Loop · 수업용 음악 플레이어</title>
 <style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#151b17;color:#edf5e8;font:17px system-ui;line-height:1.7}}main{{max-width:520px;padding:30px}}button{{font:inherit;padding:12px 20px;background:#cbef9d;color:#172810;border:0;border-radius:7px;cursor:pointer}}a{{color:#cbef9d}}</style>
 <main><h1>Lesson Loop</h1><p id="update-status" role="status">플레이어를 준비하고 있습니다.</p><p id="update-summary"></p><button id="apply-update" type="button">플레이어 열기</button><noscript><p>플레이어를 사용하려면 JavaScript를 켜 주세요.</p></noscript></main>
-<script type="module" src="./release-manager.js"></script></html>''')
+<script type="module" src="./release-manager.js?v={launcher_revision}"></script></html>''')
 print(f'GitHub Pages release {version} packaged in {OUTPUT}')

@@ -1,5 +1,4 @@
-// A project may discover releases automatically, but applying one is always explicit.
-// Only the root bootstrap selects its declared initial release on the first visit.
+// The project homepage launches the latest release. An open deck updates only on request.
 const BASE_URL = new URL('./', import.meta.url);
 const BASE_PATH = BASE_URL.pathname;
 const MANIFEST_URL = new URL('release.json', BASE_URL).href;
@@ -29,15 +28,6 @@ function releasePath(version) {
   return `${BASE_PATH}releases/${version}/index.html`;
 }
 
-function validatePin(value) {
-  if (typeof value !== 'string') return null;
-  const prefix = `${BASE_PATH}releases/`;
-  if (!value.startsWith(prefix)) return null;
-  const match = /^([a-zA-Z0-9._-]+)\/index\.html$/.exec(value.slice(prefix.length));
-  if (!match || !validVersion(match[1])) return null;
-  return value === releasePath(match[1]) ? value : null;
-}
-
 function validateRelease(value) {
   if (!value || !validVersion(value.version) || typeof value.url !== 'string' ||
       !value.url || /[\\?#\u0000-\u0020]/.test(value.url)) {
@@ -55,7 +45,7 @@ function validateRelease(value) {
   if (!canonical) throw new Error('업데이트 주소가 올바르지 않습니다.');
   if (url.origin !== BASE_URL.origin || url.origin !== location.origin ||
       url.username || url.password || url.search || url.hash ||
-      url.pathname !== expected || !validatePin(url.pathname)) {
+      url.pathname !== expected) {
     throw new Error('업데이트 주소가 올바르지 않습니다.');
   }
   return {
@@ -115,51 +105,34 @@ async function applyUpdate() {
   }
 }
 
-function openRootSelection() {
-  const isRoot = location.pathname === BASE_PATH ||
-    location.pathname === `${BASE_PATH}index.html`;
-  if (!isRoot) return false;
-
-  let pin;
-  try { pin = validatePin(localStorage.getItem(PIN_KEY)); }
-  catch {
-    showStatus('저장된 버전을 읽지 못했습니다. 브라우저의 저장소 설정을 확인한 뒤 업데이트 적용을 눌러 주세요.', 'error');
-    if (applyButton) applyButton.disabled = false;
-    return true;
+async function openLatestRelease() {
+  if (applyButton) applyButton.disabled = true;
+  showStatus('최신 플레이어를 열고 있습니다.');
+  let path;
+  try {
+    path = (await fetchRelease()).path;
+  } catch {
+    // A cached homepage still has a local, build-verified destination when the manifest is unavailable.
+    if (!validVersion(initialVersion)) {
+      showStatus('최신 버전을 확인하지 못했습니다. 플레이어 열기를 눌러 다시 시도해 주세요.', 'error');
+      if (applyButton) applyButton.disabled = false;
+      return;
+    }
+    path = releasePath(initialVersion);
   }
-  if (pin) {
-    showStatus('선택한 버전을 열고 있습니다.');
-    location.replace(pin);
-    return true;
-  }
-
-  // The bootstrap's initial version is fixed by its build, not by the manifest.
-  if (!validVersion(initialVersion)) {
-    showStatus('기본 버전 정보를 확인하지 못했습니다. 업데이트 적용을 눌러 다시 시도해 주세요.', 'error');
-    if (applyButton) applyButton.disabled = false;
-    return true;
-  }
-  const path = releasePath(initialVersion);
-  try { localStorage.setItem(PIN_KEY, path); }
-  catch {
-    // Do not navigate without retaining the chosen version: that would lose the
-    // manual-update preference or repeatedly select a new default on reopening.
-    showStatus('기본 버전을 저장하지 못했습니다. 브라우저의 저장소 설정을 확인한 뒤 업데이트 적용을 눌러 주세요.', 'error');
-    if (applyButton) applyButton.disabled = false;
-    return true;
-  }
-  showStatus(`기본 버전 ${initialVersion}을 열고 있습니다.`);
   location.replace(path);
-  return true;
 }
 
 function initialize() {
+  if (location.pathname === BASE_PATH || location.pathname === `${BASE_PATH}index.html`) {
+    applyButton?.addEventListener('click', openLatestRelease);
+    void openLatestRelease();
+    return;
+  }
   if (applyButton) {
     applyButton.disabled = true;
     applyButton.addEventListener('click', applyUpdate);
   }
-  if (openRootSelection()) return;
-
   showStatus('업데이트를 확인하고 있습니다.');
   fetchRelease().then(showRelease).catch(error => {
     showStatus(error?.message || '업데이트 정보를 확인하지 못했습니다. 다시 눌러 주세요.', 'error');
