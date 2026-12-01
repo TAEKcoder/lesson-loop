@@ -17,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.15';
+import AudioEngine from './audio-engine.js?v=1.7.16';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -668,12 +668,16 @@ function drawWaveform(){
  const bars=Math.max(50,Math.floor(width/4.5)),barWidth=Math.max(1,dpr*2),mid=h*.51;
  // The trim editor needs the original peaks, including when the song is muted.
  const amplitude=waveTrim.active?1:getTrackVolumePercent(song)/100;
+ const outsideAlpha=dur && !waveTrim.active && weekOnlyEnabled() && plannedRange().valid ? .4 : 1;
  for(let i=0;i<bars;i++){
   const x=i/bars*w,peak=peaks?.length?peaks[Math.floor(i/bars*peaks.length)]:.035;
   const height=Math.max(2*dpr,Math.min(.85,peak)*h*.88)*amplitude;
-  c.fillStyle=dur&&x>=xstart&&x<=xend?(x<=playhead?colors.active:colors.selected):colors.base;
+  const inRange=dur && x>=xstart && x<=xend;
+  c.fillStyle=inRange?(x<=playhead?colors.active:colors.selected):colors.base;
+  c.globalAlpha=inRange?1:outsideAlpha;
   c.fillRect(x,mid-height/2,barWidth,height);
  }
+ c.globalAlpha=1;
  if(dur){
   c.strokeStyle=colors.accent;c.lineWidth=dpr;c.setLineDash([3*dpr,3*dpr]);
   [xstart,xend].forEach(x=>{c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();});c.setLineDash([]);
@@ -938,7 +942,7 @@ function renderMarkerPins(song,index){
 }
 function saveMarkerChange(defer=false){
  deferredMarker=defer;
- applyLoop();renderWeeks();renderControls();
+ applyLoop();renderWeeks();renderControls();drawWaveform();
  return persist();
 }
 function captureMarker(){
@@ -1717,7 +1721,7 @@ $('loop').onclick=()=>{
      }
    }
  }
- applyLoop();renderWeeks();renderWarmups();renderControls();persistRepeatChoice();prefetchWarmup();
+ applyLoop();renderWeeks();renderWarmups();renderControls();drawWaveform();persistRepeatChoice();prefetchWarmup();
 };
 let volumeFeedbackTimer;
 function hideVolumeFeedback(){
