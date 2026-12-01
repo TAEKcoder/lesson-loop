@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.24';
+import AudioEngine from './audio-engine.js?v=1.7.25';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -34,7 +34,13 @@ const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
 let waveVolumeDrag=null, unsavedWaveVolume=null;
 const wallClock=$('current-clock'), compactClock=$('compact-clock');
-const clockHourMinute=$('clock-hour-minute'), clockSeconds=$('clock-seconds');
+function renderWallClock(face,time=new Date().toTimeString().slice(0,8)){
+ if(face.dateTime===time)return;
+ face.dateTime=time;
+ const hoursAndMinutes=time.slice(0,5);
+ if(face.firstElementChild.textContent!==hoursAndMinutes)face.firstElementChild.textContent=hoursAndMinutes;
+ face.lastElementChild.textContent=time.slice(5);
+}
 let wallClockTimer;
 function updateWallClock(){
  clearTimeout(wallClockTimer);
@@ -42,11 +48,8 @@ function updateWallClock(){
  const now=new Date();
  const time=now.toTimeString().slice(0,8);
  renderAuxCountdown();
- wallClock.dateTime=time;
- const hourMinute=time.slice(0,5);
- if(clockHourMinute.textContent!==hourMinute)clockHourMinute.textContent=hourMinute;
- if(compactClock.textContent!==hourMinute){compactClock.dateTime=hourMinute;compactClock.textContent=hourMinute;}
- clockSeconds.textContent=time.slice(5);
+ renderWallClock(wallClock,time);
+ renderWallClock(compactClock,time);
  wallClockTimer=setTimeout(updateWallClock,1000-now.getMilliseconds());
 }
 document.addEventListener('visibilitychange',updateWallClock);
@@ -460,7 +463,7 @@ const miniPlayer=createMiniPlayer({
    return saveWeekAttendance(ownerId,index,parseWeekRecord({date:'',attendance:value,memo:''})?.attendance??null);
  },
  saveWeekRange:saveMiniWeekRange,
- clock:()=>formatTime(displayPosition()),
+ clock:()=>formatTime(displayPosition()),renderWallClock,
  readWave:()=>{
    const song=track(), ready=!!activeBlob && activeTrackId===song?.id;
    const duration=previewingSelection?sourceDuration(song):ready?engine.duration:0;

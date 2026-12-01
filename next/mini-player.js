@@ -2,7 +2,7 @@ import { createMiniWaveform } from './mini-waveform.js';
 import { bindPlaybackSpace, bindLessonShortcuts } from './playback-shortcut.js';
 
 // Both window types control the original deck and share its audio transport.
-export function createMiniPlayer({button, template, read, clock, readWave, seekWave, formatWaveTime, formatWeekField, adjustVolume,
+export function createMiniPlayer({button, template, read, clock, renderWallClock, readWave, seekWave, formatWaveTime, formatWeekField, adjustVolume,
   selectTeacher, selectWarmup, setAttendance, saveWeekRange, onError}) {
   const owner = button.ownerDocument;
   const host = owner.defaultView;
@@ -27,11 +27,7 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
     if (!view) return;
     setText(view.time, clock());
     view.waveform.update();
-    const wall = new Date().toTimeString().slice(0,5);
-    if (view.wallClock.textContent !== wall) {
-      view.wallClock.dateTime = wall;
-      setText(view.wallClock, wall);
-    }
+    renderWallClock(view.wallClock);
     const playing = String(owner.getElementById('go-home').hasAttribute('data-playing'));
     if (view.main.dataset.playing !== playing) view.main.dataset.playing = playing;
     if (view.feedback.textContent && host.performance.now() >= view.feedbackUntil) setText(view.feedback, '');
