@@ -1,5 +1,5 @@
 {
-  "version": "1.7.31",
-  "url": "/releases/1.7.31/index.html",
-  "summary": "음악을 멈춘 뒤 15분마다 작은 Boop이 한 번 울립니다. 수업에서 맞춘 음량을 기본으로 사용합니다."
+  "version": "1.7.32",
+  "url": "/releases/1.7.32/index.html",
+  "summary": "Edge에서 Lesson Loop를 앱으로 설치하면 파형 아이콘이 표시됩니다."
 }

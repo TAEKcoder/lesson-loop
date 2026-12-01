@@ -22,7 +22,7 @@ function deferred() {
 
 function scenario({ path = previousPath, current = '1.4.3', pin = null,
   release = newest, prepare = null, bootstrap = false, initialRelease = initialVersion,
-  managerUrl = scriptUrl, storageBlocked = false,
+  managerUrl = scriptUrl, storageBlocked = false, manifestLinks = [],
   respond = () => ({ ok: true, json: async () => release }) } = {}) {
   const manager = new URL(managerUrl), base = new URL('./', manager);
   const key = `lessonloop.activeRelease:${base.pathname}`;
@@ -43,6 +43,15 @@ function scenario({ path = previousPath, current = '1.4.3', pin = null,
     URL,
     document: {
       documentElement: { dataset },
+      head: { append: node => manifestLinks.push(node) },
+      querySelector(selector) {
+        assert.equal(selector, 'link[rel~="manifest"]');
+        return manifestLinks[0] || null;
+      },
+      createElement(tag) {
+        assert.equal(tag, 'link');
+        return {};
+      },
       getElementById(id) {
         return { 'apply-update': button, 'update-status': status, 'update-summary': summary }[id] || null;
       },
@@ -72,6 +81,16 @@ function scenario({ path = previousPath, current = '1.4.3', pin = null,
   new vm.Script(source, { filename: 'github-pages/release-manager.js' }).runInNewContext(sandbox);
   return { events, storage, storageAccesses, status, summary, button, fetches };
 }
+
+test('legacy players discover the project install manifest without navigating or duplicating an existing link', async () => {
+  const href = new URL('manifest.webmanifest', scriptUrl).href;
+  for (const manifestLinks of [[], [{ rel: 'manifest', href }]]) {
+    const s = scenario({ manifestLinks });
+    await flush();
+    assert.deepEqual(manifestLinks, [{ rel: 'manifest', href }]);
+    assert.deepEqual(s.events, []);
+  }
+});
 
 test('both project entry URLs open the latest manifest release even with stale bootstrap HTML', async () => {
   for (const path of [basePath, `${basePath}index.html`]) {

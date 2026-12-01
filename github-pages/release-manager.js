@@ -124,6 +124,13 @@ async function openLatestRelease() {
 }
 
 function initialize() {
+  // Earlier immutable player pages predate app icons and still load this shared module.
+  if (!document.querySelector('link[rel~="manifest"]')) {
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = new URL('manifest.webmanifest', BASE_URL).href;
+    document.head.append(link);
+  }
   if (location.pathname === BASE_PATH || location.pathname === `${BASE_PATH}index.html`) {
     applyButton?.addEventListener('click', openLatestRelease);
     void openLatestRelease();

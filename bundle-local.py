@@ -12,6 +12,8 @@ parser.add_argument('--output', type=Path, default=root / 'Lesson Loop.html')
 args = parser.parse_args()
 source = root / 'next' if (root / 'next/index.html').exists() else root / 'dist'
 html = (source / 'index.html').read_text()
+# The install manifest belongs to the hosted app. The standalone file embeds its icon below.
+html = html.replace('<link rel="manifest" href="../../manifest.webmanifest">\n', '')
 css = re.sub(r"@import url\([^)]*\);?", '', (source / 'styles.css').read_text(), count=1)
 
 

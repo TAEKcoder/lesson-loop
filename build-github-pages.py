@@ -64,6 +64,11 @@ for name in ocr_files:
 shutil.copy2(ROOT / 'github-pages' / 'release-manager.js', OUTPUT / 'release-manager.js')
 shutil.copy2(SOURCE / 'update.html', OUTPUT / 'update.html')
 shutil.copy2(SOURCE / 'icon.svg', OUTPUT / 'icon.svg')
+shutil.copy2(SOURCE / 'manifest.webmanifest', OUTPUT / 'manifest.webmanifest')
+icon_dir = Path('assets/app-icon')
+(OUTPUT / icon_dir).mkdir(parents=True, exist_ok=True)
+for name in ('icon-192.png', 'icon-512.png', 'icon-maskable-512.png'):
+    shutil.copy2(SOURCE / icon_dir / name, OUTPUT / icon_dir / name)
 manifest['url'] = f'releases/{version}/index.html'
 (OUTPUT / 'release.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
@@ -73,6 +78,7 @@ launcher_revision = hashlib.sha256((OUTPUT / 'release-manager.js').read_bytes())
 <html lang="ko" data-release="bootstrap" data-initial-release="{version}">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#151b17"><link rel="icon" href="./icon.svg">
+<link rel="manifest" href="./manifest.webmanifest">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
 <style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#151b17;color:#edf5e8;font:17px system-ui;line-height:1.7}}main{{max-width:520px;padding:30px}}button{{font:inherit;padding:12px 20px;background:#cbef9d;color:#172810;border:0;border-radius:7px;cursor:pointer}}a{{color:#cbef9d}}</style>
 <main><h1>Lesson Loop</h1><p id="update-status" role="status">플레이어를 준비하고 있습니다.</p><p id="update-summary"></p><button id="apply-update" type="button">플레이어 열기</button><noscript><p>플레이어를 사용하려면 JavaScript를 켜 주세요.</p></noscript></main>

@@ -1,0 +1,17 @@
+{
+  "id": "/lesson-loop/",
+  "name": "Lesson Loop",
+  "short_name": "Lesson Loop",
+  "description": "선생님별 수업곡과 준비운동곡을 재생하는 음악 플레이어",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#19191d",
+  "background_color": "#19191d",
+  "icons": [
+    { "src": "assets/app-icon/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app-icon/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app-icon/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
