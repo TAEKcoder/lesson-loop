@@ -18,6 +18,7 @@ function createSleeveExchange(container) {
   }
   function reset() {
     clearTimeout(fallbackTimer);
+    container.removeAttribute('data-disc-inserted');
     inserted=null;
     motion?.cancel();
     motion=null;
@@ -34,6 +35,7 @@ function createSleeveExchange(container) {
   }
   function emerge() {
     if (!inserted) return;
+    container.removeAttribute('data-disc-inserted');
     clearTimeout(fallbackTimer);
     inserted=null;
     releaseSleeve();
@@ -51,6 +53,7 @@ function createSleeveExchange(container) {
     }
     if (reduce.matches || !disc?.animate) {reset();return;}
     if (inserted) return;
+    container.setAttribute('data-disc-inserted','');
     const gate=move('-40%',180).finished.catch(()=>{});
     inserted=gate;
     gate.then(()=>{

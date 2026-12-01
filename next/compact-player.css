@@ -209,3 +209,161 @@
     #player-card #player-deck :is(.play-button,#pause-playback,.segmented button) { min-height:42px; }
   }
 }
+
+/* The strip and the compact deck use the same album-derived materials. Keep
+   paint separate from sizing so switching playback modes never moves a control. */
+.compact-session {
+  --deck-ink:var(--album-text,var(--text));
+  --deck-muted:var(--album-muted,var(--muted));
+  --deck-accent:var(--album-accent,var(--accent));
+  --deck-base:var(--album-bg,var(--bg));
+  --deck-surface:var(--album-surface,var(--surface));
+  --deck-line:color-mix(in srgb,var(--deck-ink) 13%,transparent);
+  --deck-well:color-mix(in srgb,var(--deck-base) 75%,transparent);
+  --deck-tint:color-mix(in srgb,var(--deck-accent) 20%,var(--deck-well));
+  --deck-glow:radial-gradient(ellipse at 24% -12%,color-mix(in srgb,var(--deck-accent) 22%,transparent),transparent 65%);
+}
+.compact-session ~ #toast:not(.error) {
+  bottom:max(4px,env(safe-area-inset-bottom)); max-width:calc(100vw - 12px);
+  padding:3px 10px; border-radius:12px; font-size:12px; line-height:16px; overflow-wrap:anywhere;
+}
+@container playback-pane (max-width:496px) {
+  .compact-session #player-card .clock-caption-slot { align-self:center; }
+  .compact-session #player-card .shortcut-feedback[data-phase] { top:50%; bottom:auto; translate:0 -50%; }
+  .compact-session #player-card .shortcut-readout { gap:4px; padding:2px 5px; font-size:12px; line-height:16px; }
+  .compact-session #player-card .shortcut-readout strong { font-size:12px; }
+  .compact-session #player-card .shortcut-readout .shortcut-phase { font-size:10px; }
+  .compact-session #player-card .player-main:has(.shortcut-feedback[data-phase]) #playback-state { visibility:hidden; }
+}
+@container playback-pane (max-width:324px) {
+  /* The selected range stays visible in the week rail. Keep the live-region
+     detail accessible while making room for the short confirmation. */
+  .compact-session #player-card .shortcut-readout .shortcut-detail {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+}
+@container playback-pane (max-width:225px) {
+  .compact-session #player-card .timeline-labels:has(.shortcut-feedback[data-phase]) .time-total { visibility:hidden; }
+  .compact-session #player-card .shortcut-readout { max-width:calc(100cqw - 105px); justify-content:start; }
+}
+@media (forced-colors:none) {
+  .compact-session ~ #toast:not(.error) {
+    background:color-mix(in srgb,var(--album-surface,var(--surface)) 94%,var(--album-accent,var(--accent)));
+    border-color:var(--hairline); color:var(--album-text,var(--text)); box-shadow:0 2px 8px #0004;
+  }
+  .compact-session #player-card .shortcut-readout { color:var(--deck-ink); background:var(--deck-base); border-color:var(--deck-line); }
+  .compact-session #player-card .shortcut-detail { color:var(--deck-muted); }
+  .compact-session .sidebar {
+    border-bottom-color:var(--deck-line);
+    background:linear-gradient(110deg,color-mix(in srgb,var(--deck-accent) 9%,transparent),transparent 80%),var(--deck-base);
+  }
+  .compact-session .sidebar-heading :is(#toggle-sidebar,#compact-return-lesson,#warmup-nav,#compact-tools) { border-radius:999px; }
+  .compact-session:not(.compact-warmup) .sidebar-heading #toggle-sidebar,
+  .compact-session .sidebar-heading :is(#warmup-nav[aria-pressed=true],#compact-tools[aria-expanded=true]) {
+    color:var(--deck-ink); background:var(--deck-tint); border-color:var(--deck-line);
+  }
+  .compact-session #player-card:not(.is-empty-player) {
+    background:var(--deck-glow),linear-gradient(150deg,var(--deck-surface),transparent),var(--deck-base);
+    border-color:var(--deck-line);
+    box-shadow:inset 0 1px rgb(255 255 255 / 6%),0 12px 28px -21px #000b;
+  }
+  .compact-session #player-card .player-art-background::after {
+    background:var(--deck-glow),linear-gradient(140deg,color-mix(in srgb,var(--deck-base) 55%,transparent),
+      color-mix(in srgb,var(--deck-base) 88%,transparent) 80%);
+  }
+  .compact-session #player-card #player-deck .player-weeksrail {
+    background:color-mix(in srgb,var(--deck-base) 61%,transparent);
+    border-right-color:var(--deck-line);
+  }
+  .compact-session #player-card .player-weeksrail :is(.section-heading h2,#compact-warmup-heading) { color:var(--deck-muted); }
+  .compact-session #player-card .player-weeksrail :is(.week-entry .week-card,#compact-warmup-list button) { border-radius:9px; }
+  .compact-session #player-card .player-weeksrail :is(.week-card.active,#compact-warmup-list button[aria-pressed=true]) {
+    background:var(--deck-tint); border-color:var(--deck-line);
+    box-shadow:inset 2px 0 var(--deck-accent),inset 0 1px rgb(255 255 255 / 5%);
+  }
+  .compact-session #player-card #week-grid .week-edit-shortcut { background:transparent; color:var(--deck-muted); }
+  .compact-session #player-card .week-attendance-field {
+    background:color-mix(in srgb,var(--deck-base) 45%,transparent); border-color:var(--deck-line); border-radius:5px;
+  }
+  .compact-session #player-card .record-art .album-cover { box-shadow:0 2px 7px rgb(0 0 0 / 35%); }
+  .compact-session #player-card .song-heading #track-artist,
+  .compact-session #player-card .playback-clock :is(.time-total,#duration),
+  .compact-session #player-card .playback-meta #playback-state { color:var(--deck-muted); }
+  .compact-session #player-card .player-main .waveform-wrap {
+    border-color:var(--deck-line); border-radius:8px; background:var(--deck-well);
+    box-shadow:inset 0 1px 3px rgb(0 0 0 / 18%);
+  }
+  .compact-session #player-card .player-main .play-button {
+    border-radius:999px; background:linear-gradient(to bottom,rgb(255 255 255 / 13%),transparent 70%),var(--deck-accent);
+    color:var(--album-on-accent,#281b20);
+    box-shadow:inset 0 1px rgb(255 255 255 / 26%),0 2px 5px rgb(0 0 0 / 20%);
+  }
+  .compact-session #player-card #pause-playback,
+  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop {
+    border-radius:999px; background:color-mix(in srgb,var(--deck-ink) 7%,transparent);
+    color:var(--deck-ink); box-shadow:inset 0 0 0 1px var(--deck-line);
+  }
+  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop { border-color:transparent; }
+  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop[aria-pressed=true] {
+    background:var(--deck-tint); color:var(--deck-ink);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--deck-accent) 47%,transparent);
+  }
+  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop[aria-pressed=true]::after { color:var(--deck-accent); }
+  .compact-session #player-card #player-deck .speed-control .segmented {
+    position:relative; isolation:isolate; border-radius:10px; background:var(--deck-well);
+    box-shadow:inset 0 0 0 1px var(--deck-line);
+  }
+  /* Equal grid cells let a single thumb follow the real playback rate. */
+  .compact-session #player-card .speed-control .segmented::before {
+    content:""; position:absolute; z-index:-1; top:2px; bottom:2px; left:2px; width:calc(50% - 3px);
+    border-radius:8px; pointer-events:none; background:color-mix(in srgb,var(--deck-ink) 89%,var(--deck-accent));
+    box-shadow:inset 0 1px rgb(255 255 255 / 38%),0 1px 3px #0004;
+  }
+  .compact-session #player-card .segmented:not(:has([aria-pressed=true]))::before { opacity:0; }
+  .compact-session #player-card .segmented:has([data-rate="0.8"][aria-pressed=true])::before { transform:translateX(calc(100% + 2px)); }
+  .compact-session #player-card #player-deck .speed-control [data-rate] {
+    color:var(--deck-muted); background:transparent; border-color:transparent; border-radius:8px; box-shadow:none;
+  }
+  .compact-session #player-card #player-deck .speed-control [aria-pressed=true] { color:var(--deck-base); font-weight:750; }
+  @media (hover:hover) {
+    .compact-session #player-card .player-weeksrail :is(.week-card:not(.active),#compact-warmup-list button[aria-pressed=false]):hover:enabled,
+    .compact-session #player-card #week-grid .week-edit-shortcut:hover:enabled,
+    .compact-session .sidebar-heading :is(#toggle-sidebar,#compact-tools,#warmup-nav):hover:enabled {
+      background:color-mix(in srgb,var(--deck-ink) 10%,transparent); color:var(--deck-ink);
+    }
+    .compact-session #player-card .player-main .play-button:hover:enabled { background:color-mix(in srgb,var(--deck-accent) 88%,white); }
+  }
+  .compact-session :is(.sidebar-heading,#player-deck) :is(button,input):focus-visible {
+    outline:2px solid var(--deck-accent); outline-offset:-2px;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .compact-session #player-card .record-art .vinyl { animation:spin 9s linear infinite paused; }
+  .compact-session #player-card.is-playing .record-art .vinyl { animation-play-state:running; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .compact-session #player-card .record-art .vinyl { animation:none; }
+  .compact-session ~ #toast:not(.error) { transition:none; }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .compact-session .sidebar, .compact-session #player-card:not(.is-empty-player),
+  .compact-session #player-card #player-deck .player-weeksrail,
+  .compact-session #player-card .player-main .waveform-wrap {
+    transition:background-color 180ms ease-out,border-color 180ms ease-out;
+  }
+  .compact-session #player-card .speed-control .segmented::before {
+    transition:transform 165ms cubic-bezier(.22,.72,.26,1);
+  }
+  .compact-session #player-card .player-weeksrail :is(.week-card,#compact-warmup-list button) {
+    transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease;
+  }
+  .compact-session #player-deck .transport button:enabled { transition:scale 115ms ease-out,background-color 150ms ease,color 130ms ease; }
+  .compact-session #player-deck .transport button:enabled:active { scale:.96; }
+}
+@media (forced-colors:active) {
+  .compact-session #player-card .player-weeksrail [aria-pressed=true],
+  .compact-session #player-card .speed-control [aria-pressed=true],
+  .compact-session #player-card #loop[aria-pressed=true] {
+    outline:2px solid Highlight; outline-offset:-2px;
+  }
+}

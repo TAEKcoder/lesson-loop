@@ -6,6 +6,8 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
   selectTeacher, selectWarmup, setAttendance, saveWeekRange, onError}) {
   const owner = button.ownerDocument;
   const host = owner.defaultView;
+  const sourceArt = owner.getElementById('record-art');
+  const sourceCover = sourceArt.querySelector('.album-cover');
   const api = host.documentPictureInPicture;
   const alwaysOnTop = host === host.top && typeof api?.requestWindow === 'function';
   const openTitle = alwaysOnTop ? '항상 위 미니 플레이어 열기' : '미니 플레이어를 일반 창으로 열기';
@@ -60,10 +62,36 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
     }
     view?.waveform?.refreshTheme();
   }
+  // Only incoming content moves. The clock, playhead and click targets stay in place.
+  function reveal(node, offset = 0) {
+    if (view.reduce.matches || !node.animate) return;
+    view.reveals.get(node)?.cancel();
+    const animation = node.animate([
+      {opacity:.45, translate:'0 ' + offset + 'px'},
+      {opacity:1, translate:'0 0'}
+    ], {duration:200, easing:'cubic-bezier(.22,.72,.24,1)'});
+    const effects = view.reveals;
+    effects.set(node, animation);
+    animation.onfinish = () => {
+      if (effects.get(node) === animation) effects.delete(node);
+    };
+  }
+  function stopReveals() {
+    for (const effect of view.reveals.values()) effect.cancel();
+    view.reveals.clear();
+  }
   function syncCover() {
     if (!view || !liveWindow()) return;
-    const src = owner.querySelector('#record-art .album-cover').getAttribute('src');
-    if (src && view.cover.getAttribute('src') !== src) view.cover.src = src;
+    const inserted = sourceArt.hasAttribute('data-disc-inserted');
+    view.art.toggleAttribute('data-disc-inserted', inserted);
+    const src = sourceCover.getAttribute('src');
+    // Keep the already decoded sleeve for the same insertion interval as the main deck.
+    if (!src && inserted && sourceArt.style.getPropertyValue('--outgoing-sleeve')) return;
+    if (src && view.cover.getAttribute('src') !== src) {
+      view.cover.src = src;
+      view.cover.hidden = false;
+      if (view.lastSelection) reveal(view.cover);
+    }
     if (!src && view.cover.hasAttribute('src')) view.cover.removeAttribute('src');
     view.cover.hidden = !src;
   }
@@ -155,6 +183,7 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
   function sync() {
     if (!view || !liveWindow()) return;
     const state = read();
+    const previous = view.lastSelection;
     setText(view.song, state.song);
     setText(view.artist, state.artist || '');
     syncNavigation(state);
@@ -188,12 +217,21 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
     const play = owner.getElementById('play');
     setText(view.play.querySelector('span'), play.querySelector('span').textContent);
     view.play.classList.toggle('stops', play.querySelector('use').getAttribute('href') === '#i-stop');
+    if (previous && (state.trackId !== previous.trackId || state.warmup !== previous.warmup)) {
+      reveal(view.trackCopy, 3);
+      if (state.warmup !== previous.warmup) reveal(state.warmup ? view.playlist : view.weeks);
+    }
+    view.lastSelection = {trackId:state.trackId, warmup:state.warmup};
     refreshClock();
   }
   function release(win, detached = false) {
     if (miniWindow !== win) return;
     view?.themeObserver?.disconnect();
     view?.coverObserver?.disconnect();
+    if (view) {
+      view.reduce.removeEventListener('change', view.motionPreferenceChanged);
+      stopReveals();
+    }
     if (view) for (const field of view.counts) commitCount(field);
     view?.waveform?.dispose();
     if (view && !detached && !win.closed) win.clearInterval(view.timer);
@@ -334,12 +372,19 @@ export function createMiniPlayer({button, template, read, clock, readWave, seekW
       main:doc.querySelector('main'),lessonActions:el('mini-lesson-actions'),warmupActions:el('mini-warmup-actions'),
       previous:el('mini-previous'),next:el('mini-next'),nextInfo:el('mini-next-info'),
       volume:el('mini-volume'),volumeLabel:el('mini-volume-label'),cueNote:el('mini-cue-note'),feedbackUntil:0};
+    view.art = el('mini-art');
+    view.trackCopy = view.song.closest('.track-copy');
+    view.reveals = new Map();
+    view.reduce = win.matchMedia('(prefers-reduced-motion: reduce)');
+    view.motionPreferenceChanged = event => { if (event.matches) stopReveals(); };
+    view.reduce.addEventListener('change', view.motionPreferenceChanged);
     view.waveform = createMiniWaveform(doc, readWave, seekWave, formatWaveTime);
     const themeObserver = new host.MutationObserver(refreshTheme);
     themeObserver.observe(owner.documentElement, {attributes:true,attributeFilter:['style']});
     view.themeObserver = themeObserver;
     view.coverObserver = new host.MutationObserver(syncCover);
-    view.coverObserver.observe(owner.querySelector('#record-art .album-cover'), {attributes:true, attributeFilter:['src']});
+    view.coverObserver.observe(sourceCover, {attributes:true, attributeFilter:['src']});
+    view.coverObserver.observe(sourceArt, {attributes:true, attributeFilter:['style','data-disc-inserted']});
     syncCover();
     bindMiniControls(win, view);
     // The opener's animation frames can be suspended while another app is in front.
