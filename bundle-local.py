@@ -68,7 +68,7 @@ modules = [
     scoped_module('player-mode-motion.js', ['createPlayerModeMotion']),
     scoped_module('shortcut-feedback.js', ['createShortcutFeedback']),
     scoped_module('fade-monitor.js', ['createFadeMonitor']),
-    scoped_module('music-output-meter.js', ['musicOutputSection','monitorMusicOutput']),
+    scoped_module('music-output-meter.js', ['musicOutputSection','monitorMusicOutput','monitorAuxOutput']),
     scoped_module('wave-trim.js', ['createWaveTrim']),
     scoped_module('week-markers.js', ['getWeekStopMarkers','selectWeekStopMarker','removeWeekStopMarker','moveWeekStopMarker','reconcileWeekMarkers','validWeekMarkers']),
     scoped_module('marker-gestures.js', ['bindMarkerGestures']),

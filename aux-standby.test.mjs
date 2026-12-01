@@ -8,9 +8,10 @@ const expectedPeak = 0.001; // −60 dBFS with the master at 100%, for either si
 
 function node(fields = {}) {
   return Object.assign({
-    output:null,
-    connect(target) { this.output = target; },
-    disconnect() { this.output = null; }
+    outputs:new Set(),
+    get output() { return this.outputs.values().next().value ?? null; },
+    connect(target) { this.outputs.add(target); return target; },
+    disconnect(target) { if (target) this.outputs.delete(target); else this.outputs.clear(); }
   }, fields);
 }
 function source(fields) {
@@ -35,6 +36,7 @@ class VirtualGainParam {
 class VirtualContext extends EventTarget {
   state = 'running';
   currentTime = 21;
+  sampleRate = 48_000;
   destination = {};
   carriers = [];
   controls = [];
@@ -156,10 +158,13 @@ test('both profiles render every bounded pulse with soft edges while all page ti
     assert.equal(carrier.frequency.value, profile.frequencyHz);
     assert.equal(control.loop, true);
     const peak = expectedPeak * 0.5;
+    const checkpoints = id === 'stage320'
+      ? [[-0.25,0],[0,0],[0.01,peak],[0.06,0],[0.56,0],[1,0]]
+      : [[-0.25,0],[0,0],[0.25,peak/2],[0.5,peak],[1,peak],
+        [profile.durationSeconds - 0.25,peak/2],[profile.durationSeconds,0],[profile.durationSeconds + 1,0]];
     for (let i = 0; i < 5; i++) {
       const start = first + i * profile.intervalMs / 1000;
-      for (const [offset, expected] of [[-0.25,0],[0,0],[0.25,peak/2],[0.5,peak],[1,peak],
-        [profile.durationSeconds - 0.25,peak/2],[profile.durationSeconds,0],[profile.durationSeconds + 1,0]]) {
+      for (const [offset, expected] of checkpoints) {
         assert.equal(audio.gainAt(start + offset), expected);
       }
     }
@@ -173,6 +178,29 @@ test('both profiles render every bounded pulse with soft edges while all page ti
     assert.equal(h.timers.size, 1);
     h.unit.dispose();
   }
+});
+
+test('Stage 320 makes one short, smoothly faded hit followed by true silence until the next 10-minute interval', async () => {
+  const { unit, arm } = harness();
+  const ctx = await arm('stage320');
+  const profile = AUX_STANDBY_PROFILES.stage320;
+  assert.equal(profile.durationSeconds, 0.56);
+  assert.equal(profile.intervalMs, 600_000);
+  assert.equal(unit.preview(), true);
+  const control = ctx.controls.at(-1);
+  const levels = control.buffer.getChannelData(0);
+  const rate = control.playbackRate.value * control.buffer.sampleRate;
+  const at = seconds => levels[Math.round(seconds * rate)];
+  assert.ok(rate >= 256);
+  assert.equal(levels.length / rate, 600);
+  assert.equal(at(0), 0);
+  assert.ok(at(.002) > 0 && at(.002) < at(.004) && at(.004) < 1);
+  assert.equal(at(.01), 1);
+  assert.ok(at(.02) < 1 && at(.02) > at(.03));
+  assert.ok(at(.04) > 0 && at(.04) < .02);
+  assert.ok(at(.05) > 0 && at(.05) < .002);
+  assert.ok(levels.subarray(Math.ceil(.056 * rate)).every(level => level === 0));
+  unit.dispose();
 });
 
 test('countdown follows rendering time and briefly playing a song restarts the entire idle interval', async () => {
@@ -217,12 +245,13 @@ test('manual preview renders the same profile immediately, rejects overlap and r
     assert.equal(unit.remainingSeconds, profile.intervalMs / 1000);
     assert.equal(ctx.controls[0].stopped, true);
     stale();
-    advance(1000);
+    const peakMs = id === 'stage320' ? 10 : 1000;
+    advance(peakMs);
     assert.equal(ctx.gainAt(), expectedPeak);
-    advance(profile.durationSeconds * 1000 - 1000);
+    advance(profile.durationSeconds * 1000 - peakMs + 1);
     assert.deepEqual(completed, [profile.intervalMs - 12 + profile.durationSeconds * 1000]);
     assert.equal(ctx.gainAt(), 0);
-    advance(profile.intervalMs - profile.durationSeconds * 1000 + 1000, false);
+    advance(profile.intervalMs - profile.durationSeconds * 1000 + peakMs - 1, false);
     assert.equal(ctx.gainAt(), expectedPeak);
     assert.equal(unit.preview(), false);
     unit.dispose();
@@ -234,7 +263,7 @@ test('mute, music, a suspended context and switching off cancel scheduled and ac
     for (const active of [false, true]) {
       const { unit, advance, arm, timers, completed } = harness();
       const ctx = await arm('stage320');
-      advance(active ? 601_000 : 599_999, false);
+      advance(active ? 600_010 : 599_999, false);
       assert.equal(ctx.gainAt(), active ? expectedPeak : 0);
       const stale = [...timers.keys()][0];
       if (interrupt === 'mute') unit.setPlayback({ ...idle, volume:0 });
@@ -295,27 +324,35 @@ test('a volume change during silence keeps the original deadline and the saved c
 
 test('the peak setting is bounded, shared across profiles, and never starts a signal', async () => {
   const { unit, arm, contexts, advance } = harness();
-  assert.deepEqual(AUX_STANDBY_LEVEL, { minDb:-80, maxDb:-30, defaultDb:-60 });
+  assert.deepEqual(AUX_STANDBY_LEVEL, { minDb:-80, maxDb:-8.8, stepDb:0.1, defaultDb:-60, referenceDb:-24 });
   assert.equal(unit.peakDb, -60);
   assert.equal(unit.setPeakDb(-100), -80);
-  assert.equal(unit.setPeakDb(0), -30);
-  assert.equal(unit.setPeakDb(-56.8), -57);
-  for (const invalid of [undefined, null, '', '-50', NaN, Infinity]) assert.equal(unit.setPeakDb(invalid), -57);
+  assert.equal(unit.setPeakDb(0), -8.8);
+  assert.equal(unit.setPeakDb(-30), -30);
+  for (let tenths = -240; tenths <= -88; tenths++) {
+    const restored = Number(String(tenths / 10));
+    assert.equal(unit.setPeakDb(restored), tenths / 10);
+    assert.equal(unit.peakDb, restored);
+  }
+  assert.equal(unit.setPeakDb(AUX_STANDBY_LEVEL.referenceDb), -24);
+  assert.equal(unit.setPeakDb(-56.83), -56.8);
+  for (const invalid of [undefined, null, '', '-50', NaN, Infinity]) assert.equal(unit.setPeakDb(invalid), -56.8);
   assert.equal(contexts.length, 0);
   const ctx = await arm('stage320');
   advance(540_000);
-  assert.equal(unit.setPeakDb(-40), -40);
+  assert.equal(unit.setPeakDb(AUX_STANDBY_LEVEL.referenceDb), -24);
   assert.equal(unit.remainingSeconds, 60);
   assert.equal(ctx.gainAt(), 0);
   assert.equal(ctx.carriers.length, 1);
-  advance(61_000);
-  assert.equal(ctx.gainAt(), .01);
+  advance(60_010);
+  assert.ok(Math.abs(ctx.gainAt() - 0.063095734448) < 1e-10);
   unit.setProfile('standard');
-  assert.equal(unit.peakDb, -40);
+  assert.equal(unit.peakDb, -24);
+  unit.setPeakDb(-8.8);
   assert.equal(ctx.gainAt(), 0);
   assert.equal(unit.preview(), true);
   advance(1000);
-  assert.equal(ctx.gainAt(), .01);
+  assert.ok(Math.abs(ctx.gainAt() - 0.36307805477) < 1e-10);
   unit.setEnabled(false);
   unit.setPeakDb(-49);
   assert.equal(ctx.gainAt(), 0);
@@ -394,4 +431,84 @@ test('unsupported, denied or late browser activation never revives a disabled se
   assert.equal(await pending, 'off');
   assert.equal(timers.size, 0);
   assert.equal(ctx.carriers.length, 0);
+});
+
+test('AUX meter samples the post-gain branch without starting playback or duplicating the output route', async () => {
+  const {unit, arm, contexts} = harness();
+  assert.equal(unit.readOutputPeak(), 0);
+  assert.deepEqual(contexts, []);
+  const ctx = await arm();
+  const analysers = [];
+  let measured = 0;
+  ctx.createAnalyser = () => {
+    const analyser = node({
+      getFloatTimeDomainData(data) { data.fill(0); data[data.length-1] = -measured; }
+    });
+    analysers.push(analyser);
+    return analyser;
+  };
+  const output = ctx.carriers[0].output.output;
+  assert.deepEqual([...output.outputs], [ctx.destination]);
+  assert.equal(unit.readOutputPeak(), 0);
+  assert.equal(unit.remainingSeconds, 900);
+  assert.deepEqual([...output.outputs], [ctx.destination, analysers[0]]);
+  assert.equal(analysers[0].outputs.size, 0);
+  measured = .013;
+  assert.equal(unit.readOutputPeak(), Math.fround(measured));
+  assert.equal(analysers.length, 1);
+  unit.releaseOutputMeter(); unit.releaseOutputMeter();
+  assert.deepEqual([...output.outputs], [ctx.destination]);
+  unit.readOutputPeak();
+  assert.equal(unit.preview(), true);
+  assert.equal(output.outputs.size, 0);
+  const previewOutput = ctx.carriers.at(-1).output.output;
+  assert.equal(unit.readOutputPeak(), Math.fround(measured));
+  assert.deepEqual([...previewOutput.outputs], [ctx.destination, analysers[2]]);
+  unit.setPlayback({...idle, volume:0});
+  assert.equal(previewOutput.outputs.size, 0);
+  assert.equal(unit.readOutputPeak(), 0);
+  unit.dispose();
+  assert.equal(unit.readOutputPeak(), 0);
+});
+
+test('an unavailable AUX analyser leaves scheduled output connected and playable', async () => {
+  const {unit, arm, advance} = harness();
+  const ctx = await arm();
+  assert.equal(unit.readOutputPeak(), null);
+  ctx.createAnalyser = () => node({ getFloatTimeDomainData(){ throw Error('No float measurement'); } });
+  assert.equal(unit.preview(), true);
+  assert.equal(unit.readOutputPeak(), null);
+  const previewOutput = ctx.carriers.at(-1).output.output;
+  assert.deepEqual([...previewOutput.outputs], [ctx.destination]);
+  assert.equal(unit.status, 'waiting');
+  advance(1000);
+  assert.equal(ctx.gainAt(), expectedPeak);
+  unit.dispose();
+});
+
+test('a pre-armed Stage meter is connected before the hit and re-arms only while requested', async () => {
+  const ctx = new VirtualContext();
+  const analysers = [];
+  ctx.createAnalyser = () => {
+    assert.equal(ctx.controls.at(-1).startAt, null);
+    assert.equal(ctx.carriers.at(-1).startAt, null);
+    const analyser = node({getFloatTimeDomainData() {}});
+    analysers.push(analyser);
+    return analyser;
+  };
+  const { unit, arm, contexts } = harness(() => ctx);
+  assert.equal(unit.readOutputPeak(), 0);
+  assert.equal(contexts.length, 0);
+  await arm('stage320');
+  assert.equal(analysers.length, 1);
+  assert.equal(unit.preview(), true);
+  assert.equal(analysers.length, 2);
+  assert.ok(analysers[1].fftSize / ctx.sampleRate >= 0.2);
+  assert.deepEqual([...ctx.carriers.at(-1).output.output.outputs], [ctx.destination, analysers[1]]);
+  unit.releaseOutputMeter();
+  assert.deepEqual([...ctx.carriers.at(-1).output.output.outputs], [ctx.destination]);
+  unit.setPlayback({...idle, playing:true});
+  unit.setPlayback(idle);
+  assert.equal(analysers.length, 2);
+  unit.dispose();
 });

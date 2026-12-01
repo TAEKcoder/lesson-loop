@@ -1,5 +1,5 @@
 {
-  "version": "1.7.29",
-  "url": "/releases/1.7.29/index.html",
-  "summary": "설정 · 백업에서 스피커 유지 신호 음량을 −80부터 −30 dBFS까지 1 dB씩 조절할 수 있습니다. 기본값은 −60 dBFS이며 선택한 값은 이 브라우저에 저장됩니다."
+  "version": "1.7.30",
+  "url": "/releases/1.7.30/index.html",
+  "summary": "Stage 320 유지 신호가 10분마다 Boop처럼 짧게 한 번 울립니다. 음량은 −8.8 dBFS까지 0.1 dB씩 조절할 수 있으며, 앱에서 측정한 피크를 OBS와 비교할 수 있습니다."
 }

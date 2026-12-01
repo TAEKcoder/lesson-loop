@@ -1,20 +1,28 @@
-export const AUX_STANDBY_LEVEL = Object.freeze({ minDb: -80, maxDb: -30, defaultDb: -60 });
+export const AUX_STANDBY_LEVEL = Object.freeze({ minDb: -80, maxDb: -8.8, stepDb: 0.1, defaultDb: -60, referenceDb: -24 });
 export const AUX_STANDBY_PROFILES = Object.freeze({
   standard: Object.freeze({ frequencyHz: 80, durationSeconds: 3, intervalMs: 900_000 }),
-  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 8, intervalMs: 600_000 })
+  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 0.56, intervalMs: 600_000 })
 });
 const BUSY_STATES = new Set(['starting', 'playing', 'pausing', 'stopping', 'changing-rate']);
-const ENVELOPE_RATE = 64;
 const BUFFER_RATE = 8000;
 
+function stageHitLevel(t) {
+  if (t < 0.006) return (1 - Math.cos(Math.PI * t / 0.006)) / 2;
+  if (t <= 0.012) return 1;
+  if (t >= 0.056) return 0;
+  return Math.exp(-(t - 0.012) / 0.006) * Math.min(1, (0.056 - t) / 0.008);
+}
+
 // The buffer controls volume only. A native sine oscillator generates the tone.
-// Even the 15-minute envelope takes just 225 KiB and repeats on the audio clock.
-function createPulseEnvelope(context, profile) {
-  const buffer = context.createBuffer(1, ENVELOPE_RATE * profile.intervalMs / 1000, BUFFER_RATE);
+// The silent part stays zero and the entire idle interval repeats on the audio clock.
+function createPulseEnvelope(context, profile, envelopeRate) {
+  const buffer = context.createBuffer(1, envelopeRate * profile.intervalMs / 1000, BUFFER_RATE);
   const levels = buffer.getChannelData(0);
-  for (let i = 0; i < ENVELOPE_RATE * profile.durationSeconds; i++) {
-    const t = i / ENVELOPE_RATE;
-    levels[i] = Math.min(1, t / 0.5, (profile.durationSeconds - t) / 0.5);
+  for (let i = 0; i < envelopeRate * profile.durationSeconds; i++) {
+    const t = i / envelopeRate;
+    levels[i] = profile === AUX_STANDBY_PROFILES.stage320
+      ? stageHitLevel(t)
+      : Math.min(1, t / 0.5, (profile.durationSeconds - t) / 0.5);
   }
   return buffer;
 }
@@ -36,6 +44,7 @@ export function createAuxStandby({
   let peakDb = AUX_STANDBY_LEVEL.defaultDb;
   let envelope = null;
   let sequence = null;
+  let meterRequested = false;
   let lastPulseAt = null;
   let status = 'off';
 
@@ -88,9 +97,61 @@ export function createAuxStandby({
     }, Math.max(50, Math.ceil((nextEnd - context.currentTime) * 1000)));
   }
 
+  function detachMeter(run) {
+    if (!run?.meter) return;
+    run.output.disconnect(run.meter.analyser);
+    run.meter = null;
+  }
+
+  function releaseOutputMeter() {
+    meterRequested = false;
+    detachMeter(sequence);
+  }
+
+  // A terminal tap on the mono AUX signal, after both signal and master volume.
+  function attachMeter(run) {
+    if (!context.createAnalyser || run.meter || run.meterUnavailable) return;
+    try {
+      const analyser = context.createAnalyser();
+      if (!analyser.getFloatTimeDomainData) {
+        run.meterUnavailable = true;
+        return;
+      }
+      const history = profileId === 'stage320' ? 0.2 : 0.08;
+      analyser.fftSize = Math.min(32768, 2 ** Math.ceil(Math.log2(context.sampleRate * history)));
+      const samples = new Float32Array(analyser.fftSize);
+      run.output.connect(analyser);
+      run.meter = { analyser, samples };
+    } catch {
+      run.meterUnavailable = true;
+    }
+  }
+
+  // A read can arm the next preview without starting audio or adding a speaker route.
+  function readOutputPeak() {
+    meterRequested = true;
+    const run = sequence;
+    if (unavailable) return null;
+    if (!run || context.state !== 'running') return 0;
+    attachMeter(run);
+    if (!run.meter) return null;
+    try {
+      const { analyser, samples } = run.meter;
+      analyser.getFloatTimeDomainData(samples);
+      let peak = 0;
+      for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+      return peak;
+    } catch {
+      detachMeter(run);
+      run.meterUnavailable = true;
+      return null;
+    }
+  }
+
   function cancelSequence() {
     const run = sequence;
     if (!run) return;
+    detachMeter(run);
     sequence = null;
     if (run.timer !== null) clearTimer(run.timer);
     run.output?.disconnect();
@@ -117,11 +178,12 @@ export function createAuxStandby({
     const run = { start, duration:profile.durationSeconds, period:profile.intervalMs / 1000, completed:0, timer:null };
     sequence = run;
     try {
-      if (!envelope) envelope = createPulseEnvelope(context, profile);
+      const envelopeRate = profileId === 'stage320' ? 512 : 64;
+      if (!envelope) envelope = createPulseEnvelope(context, profile, envelopeRate);
       run.control = context.createBufferSource();
       run.control.buffer = envelope;
       run.control.loop = true;
-      run.control.playbackRate.value = ENVELOPE_RATE / BUFFER_RATE;
+      run.control.playbackRate.value = envelopeRate / BUFFER_RATE;
       run.carrier = context.createOscillator();
       run.carrier.type = 'sine';
       run.carrier.frequency.value = profile.frequencyHz;
@@ -133,6 +195,7 @@ export function createAuxStandby({
       run.carrier.connect(run.gate);
       run.gate.connect(run.output);
       run.output.connect(context.destination);
+      if (meterRequested) attachMeter(run);
       run.control.start(start);
       run.carrier.start(start);
       scheduleReport(run);
@@ -180,7 +243,8 @@ export function createAuxStandby({
 
   function setPeakDb(value) {
     if (!Number.isFinite(value)) return peakDb;
-    const next = Math.max(AUX_STANDBY_LEVEL.minDb, Math.min(AUX_STANDBY_LEVEL.maxDb, Math.round(value)));
+    const bounded = Math.max(AUX_STANDBY_LEVEL.minDb, Math.min(AUX_STANDBY_LEVEL.maxDb, value));
+    const next = Math.round(bounded * 10) / 10;
     if (next !== peakDb) {
       peakDb = next;
       updateOutputLevel();
@@ -251,6 +315,7 @@ export function createAuxStandby({
     },
     get lastPulseAt() { return lastPulseAt; },
     setEnabled, setProfile, setPeakDb, activate, setPlayback, preview,
+    readOutputPeak, releaseOutputMeter,
     dispose: () => setEnabled(false)
   };
 }
