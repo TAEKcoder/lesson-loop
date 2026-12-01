@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.27';
+import AudioEngine from './audio-engine.js?v=1.7.28';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -1542,8 +1542,8 @@ function refreshAuxPreview(){
  const preview=$('aux-preview');
  if(!preview)return;
  $('aux-signal-profile').value=auxStandby.profile;
- const extra=auxStandby.profile==='stage320'?' 유지 신호는 기본보다 약 8 dB 큽니다.':'';
- $('aux-profile-detail').textContent=auxSignalDescription()+extra;
+ const peakDb=Math.round(20*Math.log10(AUX_STANDBY_PROFILES[auxStandby.profile].maxGain));
+ $('aux-profile-detail').textContent=auxSignalDescription()+' 전체 음량 100%에서 신호 피크는 '+String(peakDb).replace('-','−')+' dBFS입니다.';
  preview.disabled=auxStandby.status!=='waiting';
  const last=lastAuxOutput();
  const hint={

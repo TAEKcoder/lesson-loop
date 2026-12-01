@@ -1,6 +1,7 @@
+const SIGNAL_PEAK_GAIN = 0.001; // −60 dBFS peak with the master at 100%.
 export const AUX_STANDBY_PROFILES = Object.freeze({
-  standard: Object.freeze({ frequencyHz: 80, durationSeconds: 3, intervalMs: 900_000, maxGain: 0.01 }),
-  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 8, intervalMs: 600_000, maxGain: 0.025 })
+  standard: Object.freeze({ frequencyHz: 80, durationSeconds: 3, intervalMs: 900_000, maxGain: SIGNAL_PEAK_GAIN }),
+  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 8, intervalMs: 600_000, maxGain: SIGNAL_PEAK_GAIN })
 });
 const BUSY_STATES = new Set(['starting', 'playing', 'pausing', 'stopping', 'changing-rate']);
 const ENVELOPE_RATE = 64;

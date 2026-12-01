@@ -4,6 +4,7 @@ import { createAuxStandby, AUX_STANDBY_PROFILES } from './next/aux-standby.js';
 
 const idle = { playing:false, transportState:'stopped', volume:1 };
 const fifteenMinutes = 900_000;
+const expectedPeak = 0.001; // −60 dBFS with the master at 100%, for either signal.
 
 function node(fields = {}) {
   return Object.assign({
@@ -142,7 +143,7 @@ test('both profiles render every bounded pulse with soft edges while all page ti
     assert.equal(carrier.type, 'sine');
     assert.equal(carrier.frequency.value, profile.frequencyHz);
     assert.equal(control.loop, true);
-    const peak = profile.maxGain * 0.5;
+    const peak = expectedPeak * 0.5;
     for (let i = 0; i < 5; i++) {
       const start = first + i * profile.intervalMs / 1000;
       for (const [offset, expected] of [[-0.25,0],[0,0],[0.25,peak/2],[0.5,peak],[1,peak],
@@ -188,7 +189,7 @@ test('countdown follows rendering time and briefly playing a song restarts the e
   advance(fifteenMinutes - 1);
   assert.equal(ctx.gainAt(), 0);
   advance(1001);
-  assert.equal(ctx.gainAt(), 0.01);
+  assert.equal(ctx.gainAt(), expectedPeak);
   assert.equal(ctx.buffers.length, 1);
   unit.dispose();
 });
@@ -205,12 +206,12 @@ test('manual preview renders the same profile immediately, rejects overlap and r
     assert.equal(ctx.controls[0].stopped, true);
     stale();
     advance(1000);
-    assert.equal(ctx.gainAt(), profile.maxGain);
+    assert.equal(ctx.gainAt(), expectedPeak);
     advance(profile.durationSeconds * 1000 - 1000);
     assert.deepEqual(completed, [profile.intervalMs - 12 + profile.durationSeconds * 1000]);
     assert.equal(ctx.gainAt(), 0);
     advance(profile.intervalMs - profile.durationSeconds * 1000 + 1000, false);
-    assert.equal(ctx.gainAt(), profile.maxGain);
+    assert.equal(ctx.gainAt(), expectedPeak);
     assert.equal(unit.preview(), false);
     unit.dispose();
   }
@@ -222,7 +223,7 @@ test('mute, music, a suspended context and switching off cancel scheduled and ac
       const { unit, advance, arm, timers, completed } = harness();
       const ctx = await arm('stage320');
       advance(active ? 601_000 : 599_999, false);
-      assert.equal(ctx.gainAt(), active ? 0.025 : 0);
+      assert.equal(ctx.gainAt(), active ? expectedPeak : 0);
       const stale = [...timers.keys()][0];
       if (interrupt === 'mute') unit.setPlayback({ ...idle, volume:0 });
       if (interrupt === 'music') unit.setPlayback({ ...idle, playing:true });
@@ -250,13 +251,13 @@ test('lowering the master cuts an active pulse and applies the lower level to fu
   const { unit, arm, advance, completed } = harness();
   const ctx = await arm('standard', 4);
   advance(fifteenMinutes + 1000);
-  assert.equal(ctx.gainAt(), 0.01);
+  assert.equal(ctx.gainAt(), expectedPeak);
   unit.setPlayback({ ...idle, volume:0.2 });
   assert.equal(ctx.gainAt(), 0);
   assert.equal(unit.remainingSeconds, 899);
   assert.deepEqual(completed, []);
   advance(fifteenMinutes);
-  assert.equal(ctx.gainAt(), 0.002);
+  assert.equal(ctx.gainAt(), expectedPeak * 0.2);
   unit.dispose();
 });
 
@@ -267,7 +268,7 @@ test('a volume change during silence keeps the original deadline and the saved c
   unit.setPlayback({ ...idle, volume:0.3 });
   assert.equal(unit.remainingSeconds, 855);
   advance(856_000);
-  assert.equal(ctx.gainAt(), 0.003);
+  assert.equal(ctx.gainAt(), expectedPeak * 0.3);
   advance(2000, false);
   const stale = [...timers.keys()][0];
   unit.setPlayback({ ...idle, playing:true });

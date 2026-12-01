@@ -1,5 +1,5 @@
 {
-  "version": "1.7.27",
-  "url": "/releases/1.7.27/index.html",
-  "summary": "스피커 유지 신호를 오디오 재생 시계에 맞춰 보내고, 설정 · 백업에 JBL Stage 320용 시험 신호를 추가했습니다."
+  "version": "1.7.28",
+  "url": "/releases/1.7.28/index.html",
+  "summary": "기본·Stage 320 스피커 유지 신호와 시험 신호의 피크를 전체 음량 100%에서 −60 dBFS로 낮췄습니다."
 }
