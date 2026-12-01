@@ -17,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.14';
+import AudioEngine from './audio-engine.js?v=1.7.15';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -28,6 +28,8 @@ import { WarmupQueue } from './warmup-controller.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
+const waveVolume=$('wave-track-volume');
+let waveVolumeDrag=null, unsavedWaveVolume=null;
 const wallClock=$('current-clock');
 const clockHourMinute=$('clock-hour-minute'), clockSeconds=$('clock-seconds');
 let wallClockTimer;
@@ -352,8 +354,8 @@ function renderControls(){
  $('fade-shortcut').textContent=`${library.settings.fade.toFixed(1)}초`;
  document.querySelectorAll('[data-rate]').forEach(button=>{button.disabled=stopping||busy;});
  $('volume').value=library.settings.volume*100;$('volume-label').textContent=`${Math.round(library.settings.volume*100)}%`;
- $('open-track-volume').disabled=!ready||sourceSwitching||restoring;
- renderTrackVolumeBadge();
+ waveVolume.disabled=$('open-track-volume').disabled=!ready||sourceSwitching||restoring;
+ renderTrackVolume();
  const modeBadge=$('output-mode-badge');if(modeBadge)modeBadge.classList.toggle('hidden',engine.outputMode!=='native');
  const boostBadge=$('output-gain-badge');if(boostBadge){boostBadge.textContent=`음량 +${library.settings.outputGainDb} dB`;boostBadge.classList.toggle('hidden',!library.settings.outputGainDb);}
  const stateNames={positioning:'시작점 준비 중','segment-ended':'재생 범위 완료',loading:'음원 불러오는 중',starting:'재생 준비 중',playing:'재생 중',pausing:'볼륨을 줄이는 중',paused:'일시정지',stopping:engine.queuedPlay?'페이드 정지 후 처음부터 재생 대기':'볼륨을 줄인 뒤 시작점으로 이동 중',stopped:'정지 · 시작점에서 대기',ready:'재생 준비 완료',ended:'곡 재생 완료',error:'음원을 확인해 주세요',empty:'음원 연결 대기'};
@@ -664,9 +666,11 @@ function drawWaveform(){
  const peaks=song?.peaks;
  $('waveform-empty').classList.toggle('hidden',Boolean((activeBlob&&activeTrackId===song?.id)||(previewingSelection&&song?.hasAudio)));
  const bars=Math.max(50,Math.floor(width/4.5)),barWidth=Math.max(1,dpr*2),mid=h*.51;
+ // The trim editor needs the original peaks, including when the song is muted.
+ const amplitude=waveTrim.active?1:getTrackVolumePercent(song)/100;
  for(let i=0;i<bars;i++){
   const x=i/bars*w,peak=peaks?.length?peaks[Math.floor(i/bars*peaks.length)]:.035;
-  const height=Math.max(2*dpr,Math.min(.85,peak)*h*.88);
+  const height=Math.max(2*dpr,Math.min(.85,peak)*h*.88)*amplitude;
   c.fillStyle=dur&&x>=xstart&&x<=xend?(x<=playhead?colors.active:colors.selected):colors.base;
   c.fillRect(x,mid-height/2,barWidth,height);
  }
@@ -1751,11 +1755,49 @@ function setPlayerVolume(percent){
 }
 $('volume').oninput=e=>setPlayerVolume(Number(e.target.value));
 $('volume').onchange=()=>persist();
-function renderTrackVolumeBadge(){
- const percent=getTrackVolumePercent(track());
+function renderTrackVolume(){
+ const song=track(),percent=getTrackVolumePercent(song);
+ if(unsavedWaveVolume && unsavedWaveVolume!==song)saveWaveVolume();
+ waveVolume.value=String(percent);
+ waveVolume.setAttribute('aria-valuetext',percent+'%');
  $('track-volume-badge').textContent=percent+'%';
  $('open-track-volume').classList.toggle('adjusted',percent!==100);
 }
+function setSongVolume(song,value){
+ if(!Number.isInteger(value)||value<0||value>100||getTrackVolumePercent(song)===value)return false;
+ song.volumePercent=value;
+ if(activeTrackId===song.id)engine.setTrackVolume(value/100);
+ if(track()===song){renderTrackVolume();drawWaveform();}
+ return true;
+}
+function saveWaveVolume(){
+ const song=unsavedWaveVolume;
+ unsavedWaveVolume=null;
+ if(song && !restoring && allLibraryTracks(library).includes(song))void persist(song.id);
+}
+function adjustWaveVolume(){
+ const song=track();
+ if(!song||waveVolume.disabled||waveTrim.active || (waveVolumeDrag && waveVolumeDrag.song!==song)){
+   renderTrackVolume();
+   return;
+ }
+ if(setSongVolume(song,waveVolume.valueAsNumber))unsavedWaveVolume=song;
+}
+waveVolume.onpointerdown=event=>{
+ if(event.isPrimary)waveVolumeDrag={id:event.pointerId,song:track()};
+};
+function finishWaveVolume(event){
+ if(!waveVolumeDrag||event.pointerId!==waveVolumeDrag.id)return;
+ saveWaveVolume();
+ waveVolumeDrag=null;
+}
+waveVolume.oninput=adjustWaveVolume;
+waveVolume.onchange=()=>{adjustWaveVolume();saveWaveVolume();};
+waveVolume.onblur=saveWaveVolume;
+window.addEventListener('pointerup',finishWaveVolume);
+window.addEventListener('pointercancel',finishWaveVolume);
+window.addEventListener('blur',()=>{waveVolumeDrag=null;saveWaveVolume();});
+window.addEventListener('pagehide',saveWaveVolume);
 function showTrackVolume(){
  const song=track();
  if(!song||$('open-track-volume').disabled)return;
@@ -1774,12 +1816,7 @@ function showTrackVolume(){
    if(restoring||!allLibraryTracks(library).includes(song)){closeModal();return;}
    const value=slider.valueAsNumber;
    if(!Number.isInteger(value)||value<0||value>100)return;
-   if(getTrackVolumePercent(song)!==value){
-     song.volumePercent=value;
-     dirty=true;
-     if(activeTrackId===song.id)engine.setTrackVolume(value/100);
-     if(track()===song)renderTrackVolumeBadge();
-   }
+   if(setSongVolume(song,value))dirty=true;
    slider.setAttribute('aria-valuetext',value+'%');
    $('track-volume-value').textContent=value+'%';
    reset.disabled=value===100;
