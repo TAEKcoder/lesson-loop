@@ -1,5 +1,5 @@
 import { bindSidebarLayout } from './sidebar-layout.js';
-import { createAuxStandby } from './aux-standby.js';
+import { AUX_STANDBY_PROFILES, createAuxStandby } from './aux-standby.js';
 import { bindInteractionMotion, revealWeekSelection, changeDialogPanel } from './interaction-motion.js';
 import { createViewMotion } from './view-motion.js';
 import { createPlayerModeMotion } from './player-mode-motion.js';
@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.26';
+import AudioEngine from './audio-engine.js?v=1.7.27';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -696,8 +696,12 @@ window.addEventListener('click',activateAuxOnGesture,true);
 window.addEventListener('keydown',activateAuxOnGesture,true);
 // The speaker and the broadcast routing belong to this browser, independent of class backups.
 const auxPreferenceKey='lesson-loop.aux-standby-enabled';
-let auxPreference=true,auxPreferenceSaved=true;
+const auxProfileKey='lesson-loop.aux-standby-profile';
+let auxPreference=true,auxPreferenceSaved=true,auxProfileSaved=true;
 function restoreAuxPreference(){
+ if(auxProfileSaved){
+   try{auxStandby.setProfile(localStorage.getItem(auxProfileKey)==='stage320'?'stage320':'standard');}catch{}
+ }
  if(auxPreferenceSaved){
    try{auxPreference=localStorage.getItem(auxPreferenceKey)!=='false';}catch{}
  }
@@ -707,8 +711,9 @@ function restoreAuxPreference(){
 window.addEventListener('pagehide',()=>auxStandby.setEnabled(false));
 window.addEventListener('pageshow',event=>{if(event.persisted)restoreAuxPreference();});
 window.addEventListener('storage',event=>{
- if(event.key!==auxPreferenceKey && event.key!==null)return;
- auxPreferenceSaved=true;
+ if(event.key!==auxPreferenceKey && event.key!==auxProfileKey && event.key!==null)return;
+ if(event.key===auxPreferenceKey || event.key===null)auxPreferenceSaved=true;
+ if(event.key===auxProfileKey || event.key===null)auxProfileSaved=true;
  restoreAuxPreference();
 });
 function wireEngine(){
@@ -1501,16 +1506,21 @@ function renderAuxCountdown(){
 }
 function lastAuxOutput(){
  const when=auxStandby.lastPulseAt;
- return when==null?'':'마지막 출력 '+new Date(when).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ return when==null?'':'앱에서 마지막으로 보낸 시각 '+new Date(when).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+}
+function auxSignalDescription(){
+ const {frequencyHz,durationSeconds,intervalMs}=AUX_STANDBY_PROFILES[auxStandby.profile];
+ return `음악이 멈춘 동안 ${intervalMs/60000}분마다 ${frequencyHz}Hz 저음을 ${durationSeconds}초간 보냅니다.`;
 }
 function renderAuxStandbySetting(){
  const button=$('aux-standby-toggle');
  const state=auxStandby.status;
- const signal='작은 80Hz 저음을 3초간 출력합니다.';
+ const signal=auxSignalDescription();
+ const intervalMinutes=AUX_STANDBY_PROFILES[auxStandby.profile].intervalMs/60000;
  const [activity,detail]={
-  off:['',`켜면 음악이 멈춘 동안 15분마다 ${signal}`],
-  waiting:['',`음악이 멈춘 동안 15분마다 ${signal}`],
-  playing:['음악 재생 중','재생 중에는 신호를 쉬고, 음악이 완전히 멈추면 15분을 새로 셉니다.'],
+  off:['',`켜면 ${signal}`],
+  waiting:['',signal],
+  playing:['음악 재생 중',`음악이 완전히 멈추면 다음 신호까지 ${intervalMinutes}분을 새로 셉니다.`],
   muted:['음소거','플레이어 볼륨이 0이라 신호도 멈췄습니다.'],
   'needs-gesture':['화면을 눌러 시작','화면을 누르거나 키를 누르면 스피커 유지 신호를 준비합니다.'],
   unavailable:['출력 불가','이 브라우저에서 AUX 유지 신호를 출력할 수 없습니다.']
@@ -1531,11 +1541,14 @@ function renderAuxStandbySetting(){
 function refreshAuxPreview(){
  const preview=$('aux-preview');
  if(!preview)return;
+ $('aux-signal-profile').value=auxStandby.profile;
+ const extra=auxStandby.profile==='stage320'?' 유지 신호는 기본보다 약 8 dB 큽니다.':'';
+ $('aux-profile-detail').textContent=auxSignalDescription()+extra;
  preview.disabled=auxStandby.status!=='waiting';
  const last=lastAuxOutput();
  const hint={
   off:'시험하려면 먼저 플레이어에서 ‘스피커 켜짐 유지’를 켜세요.',
-  waiting:'신호를 시험할 수 있습니다.',
+  waiting:'선택한 신호를 지금 한 번 보낼 수 있습니다.',
   muted:'플레이어가 음소거되어 있습니다.',
   playing:'음악을 멈추면 신호를 시험할 수 있습니다.',
   'needs-gesture':'화면을 누르거나 키를 누르면 신호를 시험할 수 있습니다.',
@@ -1547,7 +1560,9 @@ function showSettings(){
  const nativeOutput=engine.outputMode==='native';
  const auxSection=`<section class="settings-section" aria-labelledby="aux-settings-title">
   <h3 id="aux-settings-title">스피커 켜짐 유지</h3>
-  <p class="modal-note">음악을 멈춘 동안 15분마다 작은 80Hz 저음을 3초간 보냅니다. OBS로 이 브라우저의 소리를 캡처하면 유지 신호도 함께 들어갑니다. 켬·끔 선택은 이 브라우저에 저장됩니다.</p>
+  <div class="setting-line"><label for="aux-signal-profile">유지 신호</label><select id="aux-signal-profile" aria-describedby="aux-profile-detail"><option value="standard">기본</option><option value="stage320">Stage 320 시험용</option></select></div>
+  <p class="modal-note" id="aux-profile-detail"></p>
+  <p class="modal-note">저음이 교실에서 들릴 수 있고 OBS로 브라우저 소리를 캡처하면 방송에도 들어갑니다.</p>
   <div class="button-row"><button type="button" class="secondary-button" id="aux-preview" aria-describedby="aux-preview-hint">신호 한 번 시험</button></div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
@@ -1555,6 +1570,12 @@ function showSettings(){
  disposeMusicMeter=monitorMusicOutput($('modal'),()=>engine);
  $('fade-setting').onchange=e=>{library.settings.fade=Number(e.target.value);engine.setFade(library.settings.fade);applyLoop();persist();renderControls();};
  $('output-gain-setting').onchange=e=>{library.settings.outputGainDb=Number(e.target.value);engine.setOutputGainDb(library.settings.outputGainDb);renderControls();persist();};
+ $('aux-signal-profile').onchange=event=>{
+  const profile=auxStandby.setProfile(event.target.value);
+  try{localStorage.setItem(auxProfileKey,profile);auxProfileSaved=true;}
+  catch{auxProfileSaved=false;toast('신호 선택을 저장하지 못해 이 창에만 적용됩니다.',true);}
+  renderAuxStandbySetting();
+ };
  $('aux-preview').onclick=()=>{
   if(auxStandby.preview()){
    renderAuxCountdown();

@@ -1,17 +1,28 @@
-const INTERVAL_MS = 15 * 60 * 1000;
-const FREQUENCY_HZ = 80;
-const PULSE_SECONDS = 3;
-const MAX_GAIN = 0.01;
-// Media may already be paused while a fade or the final stop seek is still settling.
+export const AUX_STANDBY_PROFILES = Object.freeze({
+  standard: Object.freeze({ frequencyHz: 80, durationSeconds: 3, intervalMs: 900_000, maxGain: 0.01 }),
+  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 8, intervalMs: 600_000, maxGain: 0.025 })
+});
 const BUSY_STATES = new Set(['starting', 'playing', 'pausing', 'stopping', 'changing-rate']);
+const ENVELOPE_RATE = 64;
+const BUFFER_RATE = 8000;
 
-// This output is separate from the music transport, its fades and optional boost.
+// The buffer controls volume only. A native sine oscillator generates the tone.
+// Even the 15-minute envelope takes just 225 KiB and repeats on the audio clock.
+function createPulseEnvelope(context, profile) {
+  const buffer = context.createBuffer(1, ENVELOPE_RATE * profile.intervalMs / 1000, BUFFER_RATE);
+  const levels = buffer.getChannelData(0);
+  for (let i = 0; i < ENVELOPE_RATE * profile.durationSeconds; i++) {
+    const t = i / ENVELOPE_RATE;
+    levels[i] = Math.min(1, t / 0.5, (profile.durationSeconds - t) / 0.5);
+  }
+  return buffer;
+}
+
 export function createAuxStandby({
   createContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)(),
   setTimer = (callback, delay) => globalThis.setTimeout(callback, delay),
   clearTimer = id => globalThis.clearTimeout(id),
   now = Date.now,
-  elapsedNow = () => globalThis.performance.now(),
   onPulse = () => {},
   onStatus = () => {}
 } = {}) {
@@ -20,8 +31,9 @@ export function createAuxStandby({
   let playing = false;
   let volume = 0;
   let context = null;
-  let timer = null;
-  let pulse = null;
+  let profileId = 'standard';
+  let envelope = null;
+  let sequence = null;
   let lastPulseAt = null;
   let status = 'off';
 
@@ -33,21 +45,55 @@ export function createAuxStandby({
     return context?.state === 'running' ? 'waiting' : 'needs-gesture';
   }
 
-  function clearPulse(stopNow = true) {
-    if (!pulse) return;
-    const { oscillator, gain } = pulse;
-    pulse = null;
-    oscillator.onended = null;
-    gain.disconnect();
-    oscillator.disconnect();
-    // stop() can also be reached during partial graph construction.
-    if (stopNow) {
-      try { oscillator.stop(); } catch {}
+  function nextStart(run, time) {
+    const elapsed = time - run.start;
+    return elapsed < 0 ? run.start : run.start + (Math.floor(elapsed / run.period) + 1) * run.period;
+  }
+
+  function inPulse(run, time) {
+    return time >= run.start && (time - run.start) % run.period < run.duration;
+  }
+
+  function recordCompleted(run) {
+    const time = context.currentTime;
+    const sinceEnd = time - (run.start + run.duration);
+    if (sinceEnd < 0) return;
+    const completed = 1 + Math.floor(sinceEnd / run.period);
+    if (completed <= run.completed) return;
+    run.completed = completed;
+    // Delayed display callbacks report the last rendered end, not their wake-up time.
+    lastPulseAt = now() - Math.round((sinceEnd % run.period) * 1000);
+    onPulse(lastPulseAt);
+  }
+
+  function scheduleReport(run) {
+    const nextEnd = run.start + run.duration + run.completed * run.period;
+    run.timer = setTimer(() => {
+      if (sequence !== run) return;
+      run.timer = null;
+      if (currentStatus() !== 'waiting') { sync(); return; }
+      recordCompleted(run);
+      if (sequence === run) scheduleReport(run);
+    }, Math.max(50, Math.ceil((nextEnd - context.currentTime) * 1000)));
+  }
+
+  function cancelSequence() {
+    const run = sequence;
+    if (!run) return;
+    sequence = null;
+    if (run.timer !== null) clearTimer(run.timer);
+    run.output?.disconnect();
+    run.gate?.disconnect();
+    for (const source of [run.carrier, run.control]) {
+      if (!source) continue;
+      source.disconnect();
+      try { source.stop(); } catch { /* A setup failure may leave a source unstarted. */ }
     }
   }
 
   function releaseContext() {
-    clearPulse();
+    cancelSequence();
+    envelope = null;
     if (!context) return;
     const previous = context;
     context = null;
@@ -55,33 +101,30 @@ export function createAuxStandby({
     if (previous.state !== 'closed') void previous.close().catch(() => {});
   }
 
-  function sendPulse() {
-    if (pulse) return false;
+  function arm(start) {
+    const profile = AUX_STANDBY_PROFILES[profileId];
+    const run = { start, duration:profile.durationSeconds, period:profile.intervalMs / 1000, completed:0, timer:null };
+    sequence = run;
     try {
-      const gain = context.createGain();
-      const oscillator = context.createOscillator();
-      pulse = { oscillator, gain };
-      const start = context.currentTime;
-      const end = start + PULSE_SECONDS;
-      const peak = MAX_GAIN * volume;
-      oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(FREQUENCY_HZ, start);
-      gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(peak, start + 0.5);
-      gain.gain.setValueAtTime(peak, end - 0.5);
-      gain.gain.linearRampToValueAtTime(0, end);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.onended = () => {
-        if (pulse?.oscillator !== oscillator) return;
-        clearPulse(false);
-        if (currentStatus() === 'waiting') {
-          lastPulseAt = now();
-          onPulse(lastPulseAt);
-        }
-      };
-      oscillator.start(start);
-      oscillator.stop(end);
+      if (!envelope) envelope = createPulseEnvelope(context, profile);
+      run.control = context.createBufferSource();
+      run.control.buffer = envelope;
+      run.control.loop = true;
+      run.control.playbackRate.value = ENVELOPE_RATE / BUFFER_RATE;
+      run.carrier = context.createOscillator();
+      run.carrier.type = 'sine';
+      run.carrier.frequency.value = profile.frequencyHz;
+      run.gate = context.createGain();
+      run.gate.gain.value = 0;
+      run.output = context.createGain();
+      run.output.gain.value = profile.maxGain * volume;
+      run.control.connect(run.gate.gain);
+      run.carrier.connect(run.gate);
+      run.gate.connect(run.output);
+      run.output.connect(context.destination);
+      run.control.start(start);
+      run.carrier.start(start);
+      scheduleReport(run);
       return true;
     } catch {
       unavailable = true;
@@ -90,28 +133,13 @@ export function createAuxStandby({
     }
   }
 
-  function cancelTimer() {
-    if (timer) clearTimer(timer.id);
-    timer = null;
-  }
-
   function sync() {
-    const next = currentStatus();
-    if (next === 'waiting' && !timer) {
-      // The display and the signal share this timer, including when a background tab wakes up late.
-      const scheduled = { deadline: elapsedNow() + INTERVAL_MS };
-      timer = scheduled;
-      scheduled.id = setTimer(() => {
-        if (timer !== scheduled) return;
-        timer = null;
-        if (currentStatus() === 'waiting') sendPulse();
-        // Schedule from now. Late callbacks never replay missed intervals.
-        sync();
-      }, INTERVAL_MS);
-    } else if (next !== 'waiting') {
-      cancelTimer();
-      clearPulse();
+    if (currentStatus() === 'waiting') {
+      if (!sequence) arm(context.currentTime + AUX_STANDBY_PROFILES[profileId].intervalMs / 1000);
+    } else {
+      cancelSequence();
     }
+    const next = currentStatus();
     if (next !== status) {
       status = next;
       onStatus(status);
@@ -119,11 +147,24 @@ export function createAuxStandby({
   }
 
   function preview() {
-    if (currentStatus() !== 'waiting') return false;
-    const started = sendPulse();
-    if (started) cancelTimer();
+    if (currentStatus() !== 'waiting' || (sequence && inPulse(sequence, context.currentTime))) return false;
+    if (sequence) recordCompleted(sequence);
+    cancelSequence();
+    const started = arm(context.currentTime);
     sync();
     return started;
+  }
+
+  function setProfile(id) {
+    const next = Object.hasOwn(AUX_STANDBY_PROFILES, id) ? id : 'standard';
+    if (next !== profileId) {
+      if (sequence && currentStatus() === 'waiting') recordCompleted(sequence);
+      profileId = next;
+      cancelSequence();
+      envelope = null;
+      sync();
+    }
+    return profileId;
   }
 
   function setEnabled(value) {
@@ -149,7 +190,6 @@ export function createAuxStandby({
       target = context;
       if (resume && target.state !== 'running') await target.resume();
     } catch (error) {
-      // A browser may require another gesture after interruption or autoplay denial.
       if (target && target !== context) return status;
       if (!target && error?.name !== 'NotAllowedError') unavailable = true;
     }
@@ -159,22 +199,36 @@ export function createAuxStandby({
 
   function setPlayback(state) {
     const nextVolume = Number.isFinite(state.volume) ? Math.max(0, Math.min(1, state.volume)) : 0;
-    // A pulse already in flight must never exceed the newly selected volume.
-    if (nextVolume < volume) clearPulse();
+    const previousVolume = volume;
+    if (sequence && currentStatus() === 'waiting') recordCompleted(sequence);
     volume = nextVolume;
     playing = Boolean(state.playing) || BUSY_STATES.has(state.transportState);
+    if (sequence && currentStatus() === 'waiting' && volume !== previousVolume) {
+      const time = context.currentTime;
+      if (volume < previousVolume && inPulse(sequence, time)) {
+        // A quieter master immediately cuts the current test signal.
+        const start = nextStart(sequence, time);
+        cancelSequence();
+        arm(start);
+      } else {
+        sequence.output.gain.value = AUX_STANDBY_PROFILES[profileId].maxGain * volume;
+      }
+    }
     sync();
   }
 
   return {
     get enabled() { return enabled; },
+    get profile() { return profileId; },
     get status() { return status; },
     get needsActivation() { return enabled && !unavailable && context?.state !== 'running'; },
     get remainingSeconds() {
-      return timer ? Math.max(0, Math.ceil((timer.deadline - elapsedNow()) / 1000)) : null;
+      if (!sequence || currentStatus() !== 'waiting') return null;
+      const time = context.currentTime;
+      return Math.ceil(nextStart(sequence, time) - time);
     },
     get lastPulseAt() { return lastPulseAt; },
-    setEnabled, activate, setPlayback, preview,
+    setEnabled, setProfile, activate, setPlayback, preview,
     dispose: () => setEnabled(false)
   };
 }
