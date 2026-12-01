@@ -100,7 +100,7 @@
   .sidebar-links { display:block; min-height:0; overflow:hidden; }
   .sidebar .add-teacher { position:static; display:inline-flex; width:auto; margin:7px 0 0; }
   .sidebar .sidebar-bottom { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
-  .sidebar .sidebar-bottom #open-settings {
+  .sidebar .sidebar-bottom :is(#open-settings,#open-help) {
     display:inline-flex; align-items:center; width:auto; min-height:32px; padding:6px 9px;
     border:1px solid var(--hairline); border-radius:6px; font-size:12px; gap:5px;
   }

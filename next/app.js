@@ -1,4 +1,5 @@
 import { bindSidebarLayout } from './sidebar-layout.js';
+import { startGuidedTour } from './guided-tour.js';
 import { AUX_INTERVAL_MS, createAuxStandby } from './aux-standby.js';
 import { bindInteractionMotion, revealWeekSelection, changeDialogPanel } from './interaction-motion.js';
 import { createViewMotion } from './view-motion.js';
@@ -19,7 +20,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.33';
+import AudioEngine from './audio-engine.js?v=1.7.34';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -689,6 +690,7 @@ function setAuxStandbyEnabled(enabled,resume=true){
 }
 function activateAuxOnGesture(event){
  if(!event.isTrusted || event.repeat)return;
+ if(helpIsOpen() || event.target?.closest?.('#open-help'))return;
  if((event.type==='click' || event.key==='Enter') && event.target?.closest?.('#aux-standby-toggle'))return;
  void activateAuxIfNeeded(true);
 }
@@ -1579,8 +1581,56 @@ function showSettings(){
  $('export-all').onclick=()=>exportBackup(true);
  $('import-backup').onclick=()=>{$('backup-input').value='';$('backup-input').click();};
 }
+function helpIsOpen(){
+ return Boolean($('guided-tour')?.open || ($('modal').open && $('restart-guided-tour')));
+}
+function guideStep(selector,title,text){
+ return {title,text,target:()=>Array.from(document.querySelectorAll(selector)).find(element=>
+   !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length &&
+   getComputedStyle(element).visibility==='visible')};
+}
+function showGuidedHelp(){
+ const help=$('open-help');
+ const trigger=help.closest('[inert]') || !help.getClientRects().length ? $('toggle-sidebar') : help;
+ const warm=isWarmup();
+ const steps=[];
+ if(homeOpen){
+   steps.push(
+     guideStep('.home-class-open','수업 고르기','요일별 카드에서 선생님 이름을 누르면 수업 플레이어가 열려요. 음원 파일은 해당 카드에 놓아 연결할 수 있어요.'),
+     guideStep('#warmup-nav','준비운동부터 시작하기','준비운동곡을 누르면 여러 수업에서 함께 쓰는 재생목록이 열려요.'),
+     guideStep('#home-add-teacher','선생님 추가하기','새 수업은 여기에서 선생님 이름을 입력하고 요일과 시간을 골라 등록하세요.'),
+     guideStep('#open-settings','수업 자료 옮기기','다른 기기로 옮길 때는 설정에서 ‘음원 포함 백업’을 선택하세요.'));
+ }else{
+   steps.push(guideStep('#player-empty-drop','음원 연결하기',warm?
+     '준비운동에 쓸 음원 파일들을 여기에 놓으세요. 놓은 곡들이 재생목록에 추가돼요.':
+     '이 선생님의 음원 파일을 여기에 놓거나 눌러 선택하세요. 연결한 뒤 가이드를 다시 열면 주차와 재생 조작을 살펴볼 수 있어요.'));
+   if(warm){
+     steps.push(
+       guideStep('#compact-warmup-manage, #open-playlist','준비운동 재생목록 열기','곡을 추가하거나 순서를 바꿀 때 재생목록을 여세요.'),
+       guideStep('#warmup-auto-next','다음 곡 이어 재생하기','다음 곡 자동재생을 켜면 곡이 끝날 때 다음 준비운동곡으로 넘어가요.'));
+   }else{
+     steps.push(
+       guideStep('#week-grid .week-card.active','주차 선택하기','1~4주차 버튼이나 숫자 키로 연습할 구간의 시작점을 고르세요. 카드에 시작 시간과 끝 시간이 표시돼요.'),
+       guideStep('#week-grid .week-entry:has(.active) [data-edit-week]','주차 시간 수정하기','연필을 누르면 이 주차의 시작과 끝을 바꿀 수 있어요. 1분 3초는 103으로 입력해도 돼요.'),
+       guideStep('#empty-player-actions #edit-teacher','주차 시간 준비하기','수업 관리에서 선생님과 곡 정보를 확인하고 주차별 시간을 입력할 수 있어요.'));
+   }
+   steps.push(
+     guideStep('#play','재생하고 멈추기',warm?'누르면 곡을 재생하고, 다시 누르면 페이드아웃하며 곡의 시작점으로 돌아가요.':'누르면 선택한 시작점에서 재생하고, 다시 누르면 페이드아웃하며 주차 시작점으로 돌아가요.'),
+     guideStep('.playback-clock','재생 시간 보기','큰 숫자는 현재 재생 위치예요. 곁에 곡 전체 길이가 표시돼요.'),
+     guideStep('.speed-control .segmented','연습 속도 바꾸기','1×는 원래 속도, 0.8×는 음정을 유지한 느린 속도예요. Tab 키로도 바꿀 수 있어요.'));
+   if(!warm)steps.push(guideStep('#loop','주차 끝에서 멈추기','‘주차만 재생’을 켜면 끝 시간부터 페이드아웃해요. 끄면 주차 끝을 지나서도 재생할 수 있어요.'));
+   if($('empty-upload-panel').hidden)steps.push(guideStep('#compact-tools','더 많은 수업 도구 보기','작은 창에서는 이 버튼을 눌러 추가 조작을 펼칠 수 있어요.'));
+   if(warm)steps.push(guideStep('#compact-return-lesson, #back-to-class','수업곡으로 돌아가기','준비운동을 마치면 이 버튼으로 선택했던 선생님의 수업에 돌아가세요.'));
+ }
+ startGuidedTour({steps,trigger,onReference:showHelp});
+}
 function showHelp(){
  showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장해 두면, 왼쪽 주차 버튼으로 시작점을 고를 수 있어요. ‘주차만 재생’을 켜면 주차 끝 시간부터 설정한 시간 동안 음량이 줄어든 뒤 시작점으로 돌아갑니다. 음원이나 앞뒤 자르기의 끝에 닿으면 거기서 멈춥니다.</div></li><li><div><strong>M으로 정지할 위치를 표시하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 정지 · 글 입력 중에는 띄어쓰기</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 볼륨 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
+ const restart=document.createElement('button');
+ restart.type='button';restart.id='restart-guided-tour';restart.className='secondary-button';
+ restart.textContent='단계별 안내 다시 보기';
+ restart.onclick=()=>{closeModal();showGuidedHelp();};
+ $('modal-body').prepend(restart);
 }
 
 async function exportBackup(includeAudio){
@@ -1865,7 +1915,7 @@ $('play').onclick=()=>togglePlayback().catch(fail);
 bindPlaybackSpace(window,()=>{
  if(markerMenuTarget)closeMarkerMenu(true);
  void togglePlayback().catch(fail);
-});
+},()=>!helpIsOpen());
 $('previous-track').onclick=()=>skipTrack(-1).catch(fail);
 $('next-track').onclick=()=>skipTrack(1).catch(fail);
 $('pause-playback').onclick=()=>{warmupQueue.cancel();engine.pause().catch(fail);};
@@ -2141,7 +2191,7 @@ $('aux-standby-toggle').onclick=async()=>{
  }
 };
 restoreAuxPreference();
-$('open-help').onclick=showHelp;$('close-modal').onclick=closeModal;
+$('open-help').onclick=()=>requestAnimationFrame(showGuidedHelp);$('close-modal').onclick=closeModal;
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}};
 if(window.ResizeObserver){
  new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
@@ -2151,6 +2201,7 @@ bindLessonShortcuts(window,{
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Master volume works before a track is ready and inside the playlist. Arrow-driven editors keep their own keys.
  volumeAvailable:event=>{
+   if(helpIsOpen())return false;
    const editor='#modal:has(.track-volume-editor), [role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume), input[type="radio"]';
    return firstSourceResolved&&!restoring&&!event.target?.closest?.(editor)&&!document.activeElement?.closest?.(editor);
  },

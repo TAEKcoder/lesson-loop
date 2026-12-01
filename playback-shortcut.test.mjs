@@ -6,13 +6,13 @@ function control(tagName, properties = {}) {
   return { tagName, isContentEditable: false, ...properties };
 }
 
-function setup() {
+function setup(available) {
   const win = new EventTarget();
   const doc = new EventTarget();
   win.document = doc;
   doc.activeElement = control('BODY');
   let toggles = 0;
-  bindPlaybackSpace(win, () => { toggles++; return true; });
+  bindPlaybackSpace(win, () => { toggles++; return true; }, available);
 
   function key(type, fields = {}) {
     const event = new Event(type, { cancelable: true, bubbles: true });
@@ -40,6 +40,19 @@ test('Space toggles playback once from buttons and sliders, even when focus chan
     assert.equal(s.key('keyup'), true);
     assert.equal(s.count(), index + 1);
   }
+});
+
+test('a guided step leaves Space to its focused button and restores normal playback afterwards', () => {
+  let guideOpen = true;
+  const s = setup(() => !guideOpen);
+  s.focus(control('BUTTON'));
+  assert.equal(s.key('keydown'), false);
+  assert.equal(s.key('keyup'), false);
+  assert.equal(s.count(), 0);
+  guideOpen = false;
+  assert.equal(s.key('keydown'), true);
+  assert.equal(s.key('keyup'), true);
+  assert.equal(s.count(), 1);
 });
 
 test('typing, IME composition, modified Space and Enter preserve native controls', () => {

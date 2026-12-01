@@ -31,14 +31,14 @@ function volumeStep(event) {
 }
 
 // Reserve the whole physical key press, even if playing changes the focused button.
-export function bindPlaybackSpace(win, toggle) {
+export function bindPlaybackSpace(win, toggle, available = () => true) {
   const doc = win.document;
   let held = false;
   const isSpace = event => event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar';
 
   win.addEventListener('keydown', event => {
     if (held && isSpace(event)) { consume(event); return; }
-    if (modifiedOrComposing(event)) return;
+    if (!available() || modifiedOrComposing(event)) return;
     const input = doc.activeElement;
     // With Space reserved for playback, Enter still lets a keyboard user change a checkbox.
     if (event.key === 'Enter' && input?.tagName === 'INPUT' &&
