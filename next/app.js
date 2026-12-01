@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.18';
+import AudioEngine from './audio-engine.js?v=1.7.19';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -391,6 +391,17 @@ const miniPlayer=createMiniPlayer({
      blocked:homeOpen || restoring || isImporting || !$('empty-upload-panel').hidden};
  },
  clock:()=>formatTime(displayPosition()),
+ readWave:()=>{
+   const song=track(), ready=!!activeBlob && activeTrackId===song?.id;
+   const duration=previewingSelection?sourceDuration(song):ready?engine.duration:0;
+   const plan=plannedRange(), weekOnly=weekOnlyEnabled(), item=isWarmup()?null:song?.weeks?.[library.selectedWeek];
+   return {duration,position:displayPosition(),peaks:song?.peaks,amplitude:getTrackVolumePercent(song)/100,
+     start:plan.valid?plan.start:0,end:plan.valid?plan.end:0,weekOnly:weekOnly&&plan.valid,
+     trimStart:song?.trim?.start||0,trimEnd:song?.trim?.end??duration,
+     markers:item?.stopMarkers,stopAt:item?.stopAt,activeStop:item?.stopEnabled && !weekOnly?item.stopAt:null,
+     enabled:ready && !homeOpen && !restoring && !isImporting && !waveTrim.active && !$('seek').disabled};
+ },
+ seekWave:seekInPlayer,formatWaveTime:timeText,
  adjustVolume:step=>{if(setPlayerVolume(library.settings.volume*100+step))void persist();},
  onError:message=>toast(message,true)
 });
@@ -1802,6 +1813,7 @@ function setPlayerVolume(percent){
  library.settings.volume=value/100;
  if(engine.volume!==library.settings.volume)engine.setVolume(library.settings.volume);
  $('volume').value=String(value);$('volume-label').textContent=value+'%';renderFadeMonitor();
+ miniPlayer.syncVolume();
  showVolumeFeedback(value);
  return previous!==library.settings.volume;
 }

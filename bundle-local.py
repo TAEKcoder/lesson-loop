@@ -57,6 +57,7 @@ modules = [
     inline_module('audio-engine.js'),
     inline_module('storage.js'),
     scoped_module('playback-shortcut.js', ['bindPlaybackSpace','bindLessonShortcuts']),
+    scoped_module('mini-waveform.js', ['createMiniWaveform']),
     scoped_module('mini-player.js', ['createMiniPlayer']),
     scoped_module('week-attendance.js', ['renderWeekGrid']),
     scoped_module('sidebar-layout.js', ['bindSidebarLayout']),

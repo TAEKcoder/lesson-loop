@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.18">
+<html lang="ko" data-release="1.7.19">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -50,7 +50,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.18</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.19</span></div>
 </div>
 </div></div>
 </aside>
@@ -198,16 +198,29 @@
 }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); }
-main { padding:12px 14px; display:grid; gap:9px; }
+main { padding:12px 14px; display:grid; gap:8px; }
 header { min-width:0; }
 h1,p { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #mini-context { color:var(--muted); font-size:12px; font-weight:600; }
 h1 { font-size:17px; letter-spacing:-.035em; }
-.timing { display:flex; align-items:center; gap:12px; }
+.timing { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.mini-clock { display:flex; align-items:baseline; gap:5px; white-space:nowrap; }
+#mini-duration,.mini-clock i { font-size:14px; font-weight:600; color:var(--muted); font-style:normal; }
 #mini-time { font-size:clamp(34px,12vw,54px); line-height:1; font-weight:680; letter-spacing:-.065em; }
-.details { display:grid; gap:3px; min-width:0; font-size:12px; line-height:1.25; color:var(--muted); }
+.details { display:grid; gap:3px; min-width:0; text-align:right; font-size:12px; line-height:1.25; color:var(--muted); }
 #mini-range { color:var(--text); font-weight:600; }
 #mini-weeks { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+#mini-waveform {
+  position:relative; height:44px; overflow:hidden; border-radius:8px; background:var(--surface);
+  border:1px solid color-mix(in srgb,var(--muted) 25%,transparent);
+}
+#mini-wave-canvas { display:block; width:100%; height:100%; }
+#mini-wave-playhead { position:absolute; top:0; bottom:0; width:2px; background:var(--text); pointer-events:none; transform:translateX(-1px); }
+#mini-wave-seek { position:absolute; inset:0; width:100%; height:100%; margin:0; appearance:none; -webkit-appearance:none; cursor:pointer; opacity:0; }
+#mini-wave-seek::-webkit-slider-thumb { -webkit-appearance:none; width:1px; height:42px; }
+#mini-wave-seek::-moz-range-thumb { width:1px; height:42px; border:0; }
+#mini-wave-seek:disabled { cursor:default; }
+#mini-waveform:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
 [hidden] { display:none !important; }
 button {
   font-family:inherit; font-size:13px; font-weight:600; line-height:1.15;
@@ -215,11 +228,21 @@ button {
   background:var(--surface); color:var(--muted); border:1px solid color-mix(in srgb,var(--muted) 23%,transparent);
   display:inline-flex; align-items:center; justify-content:center; gap:3px; cursor:pointer;
 }
-button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 button:active:not(:disabled) { transform:translateY(1px); }
 button:disabled { opacity:.45; cursor:default; }
 button[aria-pressed=true] { color:var(--text); font-weight:750; background:color-mix(in srgb,var(--accent) 24%,var(--surface)); border-color:color-mix(in srgb,var(--accent) 69%,var(--bg)); }
-.transport { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(82px,1.35fr); gap:5px; }
+.transport { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(84px,1fr); gap:5px; }
+main.warmup .transport { grid-template-columns:32px minmax(0,1.2fr) 32px minmax(0,1fr) minmax(78px,1.12fr); }
+.mini-mode-actions { display:flex; gap:5px; }
+.mini-mode-actions button { flex:1; font-size:12px; min-height:29px; }
+[data-mini-week] { flex-direction:column; gap:2px; overflow:hidden; }
+[data-mini-week] small { font-weight:500; font-size:clamp(9px,2.65vw,11px); white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.mini-master { display:flex; gap:10px; align-items:center; border-top:1px solid color-mix(in srgb,var(--muted) 22%,transparent); padding-top:7px; }
+.mini-master label,.mini-master output,#mini-next-info,#mini-cue-note { font-size:12px; color:var(--muted); }
+.mini-master input { accent-color:var(--accent); flex:1; min-width:40px; margin:0; }
+.mini-master output { min-width:35px; text-align:right; color:var(--text); }
+#mini-cue-note { white-space:normal; line-height:1.35; }
 .rates { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
 #mini-play { background:var(--text); color:var(--bg); border-color:transparent; }
 svg { fill:currentColor; width:15px; height:15px; flex:none; }
@@ -228,6 +251,7 @@ svg { fill:currentColor; width:15px; height:15px; flex:none; }
   main { padding:9px; gap:7px; }
   #mini-pause span { display:none; }
   .transport { grid-template-columns:minmax(64px,1fr) 36px minmax(80px,1fr); }
+  main.warmup .transport { grid-template-columns:25px minmax(50px,1fr) 25px 26px minmax(68px,1fr); }
 }
 @media (forced-colors:active) {
   button[aria-pressed=true],#mini-play { background:Highlight; color:HighlightText; border-color:Highlight; forced-color-adjust:none; }
@@ -236,19 +260,37 @@ svg { fill:currentColor; width:15px; height:15px; flex:none; }
   <main>
     <header><p id="mini-context"></p><h1 id="mini-song"></h1></header>
     <div class="timing">
-      <span id="mini-time" role="timer" aria-label="현재 재생 시간" aria-live="off">00:00</span>
+      <div class="mini-clock"><span id="mini-time" role="timer" aria-label="현재 재생 시간" aria-live="off">00:00</span><i aria-hidden="true">/</i><span id="mini-duration" aria-label="곡 전체 길이">--:--</span></div>
       <div class="details"><span id="mini-range"></span><span id="mini-state"></span></div>
     </div>
+    <div id="mini-waveform">
+      <canvas id="mini-wave-canvas" aria-hidden="true"></canvas>
+      <span id="mini-wave-playhead" aria-hidden="true" hidden></span>
+      <input type="range" id="mini-wave-seek" min="0" max="1" step="0.1" value="0" aria-label="파형에서 재생 위치 이동" title="파형을 눌러 재생 위치 이동" disabled>
+    </div>
     <div id="mini-weeks" role="group" aria-label="주차 선택">
-      <button type="button" data-mini-week="0">1주차</button><button type="button" data-mini-week="1">2주차</button>
-      <button type="button" data-mini-week="2">3주차</button><button type="button" data-mini-week="3">4주차</button>
+      <button type="button" data-mini-week="0">1주차<small></small></button><button type="button" data-mini-week="1">2주차<small></small></button>
+      <button type="button" data-mini-week="2">3주차<small></small></button><button type="button" data-mini-week="3">4주차<small></small></button>
     </div>
     <div class="transport">
+      <button id="mini-previous" type="button" aria-label="이전 곡" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h2v14H4zm15 0L8 12l11 7z"/></svg></button>
       <button id="mini-play" type="button" aria-keyshortcuts="Space"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8Z"/><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span>재생</span></button>
+      <button id="mini-next" type="button" aria-label="다음 곡" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 5h2v14h-2zM5 5v14l11-7z"/></svg></button>
       <button id="mini-pause" type="button" aria-label="현재 위치에 일시정지" title="현재 위치에 일시정지"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="4"/></svg><span>일시정지</span></button>
       <div class="rates" role="group" aria-label="배속 선택"><button type="button" data-mini-rate="1">1×</button><button type="button" data-mini-rate="0.8">0.8×</button></div>
     </div>
+    <div id="mini-lesson-actions" class="mini-mode-actions" role="group" aria-label="수업 구간 조작">
+      <button id="mini-cue-start" type="button">시작점</button>
+      <button id="mini-marker" type="button" aria-keyshortcuts="M">마커 추가</button>
+      <button id="mini-week-only" type="button" aria-pressed="false" aria-keyshortcuts="L">주차만 재생</button>
+    </div>
+    <div id="mini-warmup-actions" class="mini-mode-actions" role="group" aria-label="준비운동 재생 방식" hidden>
+      <button id="mini-auto-next" type="button" aria-pressed="false">다음 곡 자동재생</button>
+      <button id="mini-repeat" type="button" aria-pressed="false" aria-keyshortcuts="L">한 곡 반복</button>
+    </div>
+    <p id="mini-cue-note" role="status"></p><p id="mini-next-info" hidden></p>
+    <div class="mini-master"><label for="mini-volume">전체 음량</label><input type="range" id="mini-volume" min="0" max="100" step="1"><output id="mini-volume-label" for="mini-volume" aria-live="off"></output></div>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.18"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.19"></script>
 </body></html>
