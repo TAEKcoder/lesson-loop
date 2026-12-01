@@ -4,10 +4,11 @@
   background:transparent; box-shadow:none; overscroll-behavior:contain;
 }
 #guided-tour::backdrop { background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; }
+body:has(> .app-shell:not(.is-home)) #guided-tour { --tour-scrim:rgba(9,9,12,.46); }
 .guided-tour-highlight {
   position:absolute; pointer-events:none; border-radius:10px;
   border:2px solid var(--album-accent,var(--accent));
-  box-shadow:0 0 0 200vmax rgba(9,9,12,.76);
+  box-shadow:0 0 0 200vmax var(--tour-scrim,rgba(9,9,12,.76));
 }
 .guided-tour-card {
   position:absolute; width:min(310px,calc(100% - 16px)); max-height:calc(100% - 16px);

@@ -557,8 +557,9 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 [data-album-palette] .fade-monitor:is([data-phase=in],[data-phase=out]) .fade-state-led { background:var(--album-accent); box-shadow:0 0 6px var(--fade-glow); }
 [data-album-palette] .fade-monitor:is([data-phase=in],[data-phase=out]) #fade-status { color:var(--album-accent); }
 
-[data-album-palette] :is(dialog,#class-manager,#playlist-dialog,#stop-marker-menu) { color:var(--album-text); background:var(--album-panel); border-color:var(--album-border); }
-[data-album-palette] dialog::backdrop { background:color-mix(in srgb,var(--album-bg) 75%,transparent); }
+/* The tour dialog spans the viewport; only its instruction card is a panel. */
+[data-album-palette] :is(dialog,#class-manager,#playlist-dialog,#stop-marker-menu):where(:not(#guided-tour)) { color:var(--album-text); background:var(--album-panel); border-color:var(--album-border); }
+[data-album-palette] dialog:where(:not(#guided-tour))::backdrop { background:color-mix(in srgb,var(--album-bg) 75%,transparent); }
 [data-album-palette] dialog :is(.secondary-button,.icon-button,.trim-detect-button,.warmup-edit-button,.warmup-reorder-button),
 [data-album-palette] #class-manager .manage-file,[data-album-palette] #playlist-dialog :is(.track-row,.warmup-track-row) {
   color:var(--album-text); background:var(--album-surface); border-color:var(--hairline);
