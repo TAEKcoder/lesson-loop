@@ -1,30 +1,21 @@
-export const AUX_STANDBY_LEVEL = Object.freeze({ minDb: -80, maxDb: -8.8, stepDb: 0.1, defaultDb: -60, referenceDb: -24 });
-export const AUX_STANDBY_PROFILES = Object.freeze({
-  standard: Object.freeze({ frequencyHz: 80, durationSeconds: 3, intervalMs: 900_000 }),
-  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 0.56, intervalMs: 600_000 })
-});
+import { BOOP_DURATION_SECONDS, createBoopBuffer } from './boop-sample.js';
+
+export const AUX_INTERVAL_MS = 15 * 60_000;
+const PERIOD_SECONDS = AUX_INTERVAL_MS / 1000;
 const BUSY_STATES = new Set(['starting', 'playing', 'pausing', 'stopping', 'changing-rate']);
-const BUFFER_RATE = 8000;
 
-function stageHitLevel(t) {
-  if (t < 0.006) return (1 - Math.cos(Math.PI * t / 0.006)) / 2;
-  if (t <= 0.012) return 1;
-  if (t >= 0.056) return 0;
-  return Math.exp(-(t - 0.012) / 0.006) * Math.min(1, (0.056 - t) / 0.008);
-}
-
-// The buffer controls volume only. A native sine oscillator generates the tone.
-// The silent part stays zero and the entire idle interval repeats on the audio clock.
-function createPulseEnvelope(context, profile, envelopeRate) {
-  const buffer = context.createBuffer(1, envelopeRate * profile.intervalMs / 1000, BUFFER_RATE);
-  const levels = buffer.getChannelData(0);
-  for (let i = 0; i < envelopeRate * profile.durationSeconds; i++) {
-    const t = i / envelopeRate;
-    levels[i] = profile === AUX_STANDBY_PROFILES.stage320
-      ? stageHitLevel(t)
-      : Math.min(1, t / 0.5, (profile.durationSeconds - t) / 0.5);
-  }
-  return buffer;
+// The one-second stereo sample loops on the audio clock. A slow control buffer
+// opens the gate for exactly one copy every 15 minutes, even if page timers stall.
+const GATE_BUFFER_RATE = 8192;
+const GATE_POINTS_PER_SECOND = 32;
+function createGateBuffer(context) {
+  const length = GATE_POINTS_PER_SECOND * PERIOD_SECONDS;
+  const gate = context.createBuffer(1, length, GATE_BUFFER_RATE);
+  const levels = gate.getChannelData(0);
+  // At the cycle boundary the gain is already one. Both transitions fall within
+  // the sample's silent padding, so its leading edge and tail pass unmodified.
+  levels.fill(-1, Math.ceil(BOOP_DURATION_SECONDS * GATE_POINTS_PER_SECOND) + 2, length - 4);
+  return gate;
 }
 
 export function createAuxStandby({
@@ -40,22 +31,12 @@ export function createAuxStandby({
   let playing = false;
   let volume = 0;
   let context = null;
-  let profileId = 'standard';
-  let peakDb = AUX_STANDBY_LEVEL.defaultDb;
-  let envelope = null;
+  let sample = null;
+  let gateBuffer = null;
   let sequence = null;
   let meterRequested = false;
   let lastPulseAt = null;
   let status = 'off';
-
-  function outputLevel() {
-    return volume * 10 ** (peakDb / 20);
-  }
-
-  function updateOutputLevel() {
-    // New targets follow the running gain continuously, including rapid slider changes.
-    if (sequence) sequence.output.gain.setTargetAtTime(outputLevel(), context.currentTime, 0.008);
-  }
 
   function currentStatus() {
     if (!enabled) return 'off';
@@ -108,7 +89,7 @@ export function createAuxStandby({
     detachMeter(sequence);
   }
 
-  // A terminal tap on the mono AUX signal, after both signal and master volume.
+  // A terminal tap on the calibrated AUX signal after master volume.
   function attachMeter(run) {
     if (!context.createAnalyser || run.meter || run.meterUnavailable) return;
     try {
@@ -117,8 +98,7 @@ export function createAuxStandby({
         run.meterUnavailable = true;
         return;
       }
-      const history = profileId === 'stage320' ? 0.2 : 0.08;
-      analyser.fftSize = Math.min(32768, 2 ** Math.ceil(Math.log2(context.sampleRate * history)));
+      analyser.fftSize = Math.min(32768, 2 ** Math.ceil(Math.log2(context.sampleRate * 0.2)));
       const samples = new Float32Array(analyser.fftSize);
       run.output.connect(analyser);
       run.meter = { analyser, samples };
@@ -165,7 +145,8 @@ export function createAuxStandby({
 
   function releaseContext() {
     cancelSequence();
-    envelope = null;
+    sample = null;
+    gateBuffer = null;
     if (!context) return;
     const previous = context;
     context = null;
@@ -174,23 +155,22 @@ export function createAuxStandby({
   }
 
   function arm(start) {
-    const profile = AUX_STANDBY_PROFILES[profileId];
-    const run = { start, duration:profile.durationSeconds, period:profile.intervalMs / 1000, completed:0, timer:null };
+    const run = { start, duration:BOOP_DURATION_SECONDS, period:PERIOD_SECONDS, completed:0, timer:null };
     sequence = run;
     try {
-      const envelopeRate = profileId === 'stage320' ? 512 : 64;
-      if (!envelope) envelope = createPulseEnvelope(context, profile, envelopeRate);
+      if (!sample) sample = createBoopBuffer(context);
+      if (!gateBuffer) gateBuffer = createGateBuffer(context);
       run.control = context.createBufferSource();
-      run.control.buffer = envelope;
+      run.control.buffer = gateBuffer;
       run.control.loop = true;
-      run.control.playbackRate.value = envelopeRate / BUFFER_RATE;
-      run.carrier = context.createOscillator();
-      run.carrier.type = 'sine';
-      run.carrier.frequency.value = profile.frequencyHz;
+      run.control.playbackRate.value = GATE_POINTS_PER_SECOND / GATE_BUFFER_RATE;
+      run.carrier = context.createBufferSource();
+      run.carrier.buffer = sample;
+      run.carrier.loop = true;
       run.gate = context.createGain();
-      run.gate.gain.value = 0;
+      run.gate.gain.value = 1;
       run.output = context.createGain();
-      run.output.gain.value = outputLevel();
+      run.output.gain.value = volume;
       run.control.connect(run.gate.gain);
       run.carrier.connect(run.gate);
       run.gate.connect(run.output);
@@ -209,7 +189,7 @@ export function createAuxStandby({
 
   function sync() {
     if (currentStatus() === 'waiting') {
-      if (!sequence) arm(context.currentTime + AUX_STANDBY_PROFILES[profileId].intervalMs / 1000);
+      if (!sequence) arm(context.currentTime + PERIOD_SECONDS);
     } else {
       cancelSequence();
     }
@@ -227,29 +207,6 @@ export function createAuxStandby({
     const started = arm(context.currentTime);
     sync();
     return started;
-  }
-
-  function setProfile(id) {
-    const next = Object.hasOwn(AUX_STANDBY_PROFILES, id) ? id : 'standard';
-    if (next !== profileId) {
-      if (sequence && currentStatus() === 'waiting') recordCompleted(sequence);
-      profileId = next;
-      cancelSequence();
-      envelope = null;
-      sync();
-    }
-    return profileId;
-  }
-
-  function setPeakDb(value) {
-    if (!Number.isFinite(value)) return peakDb;
-    const bounded = Math.max(AUX_STANDBY_LEVEL.minDb, Math.min(AUX_STANDBY_LEVEL.maxDb, value));
-    const next = Math.round(bounded * 10) / 10;
-    if (next !== peakDb) {
-      peakDb = next;
-      updateOutputLevel();
-    }
-    return peakDb;
   }
 
   function setEnabled(value) {
@@ -296,7 +253,7 @@ export function createAuxStandby({
         cancelSequence();
         arm(start);
       } else {
-        updateOutputLevel();
+        sequence.output.gain.setTargetAtTime(volume, time, 0.008);
       }
     }
     sync();
@@ -304,17 +261,15 @@ export function createAuxStandby({
 
   return {
     get enabled() { return enabled; },
-    get profile() { return profileId; },
-    get peakDb() { return peakDb; },
     get status() { return status; },
     get needsActivation() { return enabled && !unavailable && context?.state !== 'running'; },
     get remainingSeconds() {
       if (!sequence || currentStatus() !== 'waiting') return null;
       const time = context.currentTime;
-      return Math.ceil(nextStart(sequence, time) - time);
+      return Math.min(PERIOD_SECONDS, Math.ceil(nextStart(sequence, time) - time));
     },
     get lastPulseAt() { return lastPulseAt; },
-    setEnabled, setProfile, setPeakDb, activate, setPlayback, preview,
+    setEnabled, activate, setPlayback, preview,
     readOutputPeak, releaseOutputMeter,
     dispose: () => setEnabled(false)
   };

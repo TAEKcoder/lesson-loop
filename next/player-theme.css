@@ -918,10 +918,6 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 #player-card #open-mini-player[hidden] { display:none; }
 
 .music-meter-display { display:grid; grid-template-columns:minmax(48px,1fr) auto; align-items:center; gap:14px; }
-.aux-level-field { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; }
-.aux-db-entry { display:inline-flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums; }
-#aux-signal-db-value { box-sizing:border-box; width:5.6em; padding:4px 5px; text-align:center; font:inherit; }
-#aux-signal-db { grid-column:1/-1; width:100%; min-width:0; height:24px; margin:0; accent-color:var(--album-accent,var(--accent)); }
 .music-meter-display[hidden] { display:none; }
 :is(#music-output-level,#aux-output-level) { height:9px; border-radius:5px; overflow:hidden; background:var(--album-button,var(--panel)); border:1px solid var(--hairline); }
 :is(#music-output-level,#aux-output-level) i { display:block; width:100%; height:100%; background:var(--album-accent,var(--accent)); transform:scaleX(0); transform-origin:left center; }

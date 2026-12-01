@@ -1,5 +1,5 @@
 import { bindSidebarLayout } from './sidebar-layout.js';
-import { AUX_STANDBY_LEVEL, AUX_STANDBY_PROFILES, createAuxStandby } from './aux-standby.js';
+import { AUX_INTERVAL_MS, createAuxStandby } from './aux-standby.js';
 import { bindInteractionMotion, revealWeekSelection, changeDialogPanel } from './interaction-motion.js';
 import { createViewMotion } from './view-motion.js';
 import { createPlayerModeMotion } from './player-mode-motion.js';
@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.30';
+import AudioEngine from './audio-engine.js?v=1.7.31';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -696,25 +696,10 @@ window.addEventListener('click',activateAuxOnGesture,true);
 window.addEventListener('keydown',activateAuxOnGesture,true);
 // The speaker and the broadcast routing belong to this browser, independent of class backups.
 const auxPreferenceKey='lesson-loop.aux-standby-enabled';
-const auxProfileKey='lesson-loop.aux-standby-profile';
-const auxPeakKey='lesson-loop.aux-standby-peak-db';
-let auxPreference=true,auxPreferenceSaved=true,auxProfileSaved=true,auxPeakSaved=true;
-function validAuxPeak(db){
- const {minDb,maxDb,stepDb}=AUX_STANDBY_LEVEL;
- return Number.isFinite(db) && db>=minDb && db<=maxDb && Math.abs(Math.round(db/stepDb)*stepDb-db)<1e-9;
-}
-function restoreAuxPeak(){
- if(!auxPeakSaved)return;
- try{
-   const db=Number(localStorage.getItem(auxPeakKey));
-   auxStandby.setPeakDb(validAuxPeak(db)?db:AUX_STANDBY_LEVEL.defaultDb);
- }catch{}
-}
+const auxIntervalMinutes=AUX_INTERVAL_MS/60000;
+const auxSignalDescription=`음악이 멈춘 동안 ${auxIntervalMinutes}분마다 작은 Boop 소리가 한 번 납니다.`;
+let auxPreference=true,auxPreferenceSaved=true;
 function restoreAuxPreference(){
- restoreAuxPeak();
- if(auxProfileSaved){
-   try{auxStandby.setProfile(localStorage.getItem(auxProfileKey)==='stage320'?'stage320':'standard');}catch{}
- }
  if(auxPreferenceSaved){
    try{auxPreference=localStorage.getItem(auxPreferenceKey)!=='false';}catch{}
  }
@@ -724,16 +709,8 @@ function restoreAuxPreference(){
 window.addEventListener('pagehide',()=>auxStandby.setEnabled(false));
 window.addEventListener('pageshow',event=>{if(event.persisted)restoreAuxPreference();});
 window.addEventListener('storage',event=>{
- if(event.key===auxPeakKey){
-   auxPeakSaved=true;
-   restoreAuxPeak();
-   renderAuxPeak();
-   return;
- }
- if(event.key!==auxPreferenceKey && event.key!==auxProfileKey && event.key!==null)return;
- if(event.key===null)auxPeakSaved=true;
- if(event.key===auxPreferenceKey || event.key===null)auxPreferenceSaved=true;
- if(event.key===auxProfileKey || event.key===null)auxProfileSaved=true;
+ if(event.key!==auxPreferenceKey && event.key!==null)return;
+ auxPreferenceSaved=true;
  restoreAuxPreference();
 });
 function wireEngine(){
@@ -1528,41 +1505,13 @@ function lastAuxOutput(){
  const when=auxStandby.lastPulseAt;
  return when==null?'':'앱에서 마지막으로 보낸 시각 '+new Date(when).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 }
-function auxSignalDescription(){
- const {frequencyHz,durationSeconds,intervalMs}=AUX_STANDBY_PROFILES[auxStandby.profile];
- if(auxStandby.profile==='stage320')return `음악이 멈춘 동안 ${intervalMs/60000}분마다 ${frequencyHz}Hz 저음이 Boop처럼 짧게 한 번 울립니다.`;
- return `음악이 멈춘 동안 ${intervalMs/60000}분마다 ${frequencyHz}Hz 저음을 ${durationSeconds}초간 보냅니다.`;
-}
-function formatAuxDb(db){return String(db).replace('-','−')+' dBFS';}
-function renderAuxPeak(){
- const slider=$('aux-signal-db');
- if(!slider)return;
- const value=auxStandby.peakDb, text=formatAuxDb(value);
- slider.value=String(value);
- slider.setAttribute('aria-valuetext',text);
- const number=$('aux-signal-db-value');
- if(!number.dataset.editing)number.value=String(value);
- $('aux-signal-db-reference').disabled=value===AUX_STANDBY_LEVEL.referenceDb;
- $('aux-signal-db-reset').disabled=value===AUX_STANDBY_LEVEL.defaultDb;
-}
-function changeAuxPeak(db){
- const value=auxStandby.setPeakDb(db);
- try{localStorage.setItem(auxPeakKey,String(value));auxPeakSaved=true;}
- catch{
-   if(auxPeakSaved)toast('신호 음량을 저장하지 못해 이 창에만 적용됩니다.',true);
-   auxPeakSaved=false;
- }
- renderAuxPeak();
-}
 function renderAuxStandbySetting(){
  const button=$('aux-standby-toggle');
  const state=auxStandby.status;
- const signal=auxSignalDescription();
- const intervalMinutes=AUX_STANDBY_PROFILES[auxStandby.profile].intervalMs/60000;
  const [activity,detail]={
-  off:['',`켜면 ${signal}`],
-  waiting:['',signal],
-  playing:['음악 재생 중',`음악이 완전히 멈추면 다음 신호까지 ${intervalMinutes}분을 새로 셉니다.`],
+  off:['',`켜면 ${auxSignalDescription}`],
+  waiting:['',auxSignalDescription],
+  playing:['음악 재생 중',`음악이 완전히 멈추면 다음 신호까지 ${auxIntervalMinutes}분을 새로 셉니다.`],
   muted:['음소거','플레이어 볼륨이 0이라 신호도 멈췄습니다.'],
   'needs-gesture':['화면을 눌러 시작','화면을 누르거나 키를 누르면 스피커 유지 신호를 준비합니다.'],
   unavailable:['출력 불가','이 브라우저에서 AUX 유지 신호를 출력할 수 없습니다.']
@@ -1583,9 +1532,6 @@ function renderAuxStandbySetting(){
 function refreshAuxPreview(){
  const preview=$('aux-preview');
  if(!preview)return;
- $('aux-signal-profile').value=auxStandby.profile;
- $('aux-profile-detail').textContent=auxSignalDescription();
- renderAuxPeak();
  preview.disabled=auxStandby.status!=='waiting';
  const last=lastAuxOutput();
  const hint={
@@ -1600,20 +1546,10 @@ function refreshAuxPreview(){
 }
 function showSettings(){
  const nativeOutput=engine.outputMode==='native';
- const auxLimits=`min="${AUX_STANDBY_LEVEL.minDb}" max="${AUX_STANDBY_LEVEL.maxDb}" step="${AUX_STANDBY_LEVEL.stepDb}"`;
  const auxSection=`<section class="settings-section" aria-labelledby="aux-settings-title">
   <h3 id="aux-settings-title">스피커 켜짐 유지</h3>
-  <div class="setting-line"><label for="aux-signal-profile">유지 신호</label><select id="aux-signal-profile" aria-describedby="aux-profile-detail"><option value="standard">기본</option><option value="stage320">Stage 320 시험용</option></select></div>
-  <p class="modal-note" id="aux-profile-detail"></p>
-  <div class="setting-line aux-level-field">
-   <label for="aux-signal-db">유지 신호 음량</label>
-   <label class="aux-db-entry"><input type="number" id="aux-signal-db-value" ${auxLimits} required aria-label="유지 신호 음량 직접 입력" aria-describedby="aux-level-note"> dBFS</label>
-   <input type="range" id="aux-signal-db" ${auxLimits} aria-describedby="aux-level-note">
-  </div>
-  <p class="modal-note" id="aux-level-note">전체 음량 100%에서의 피크입니다. Boop 기준 ${formatAuxDb(AUX_STANDBY_LEVEL.referenceDb)}에서 원음 피크에 가까운 ${formatAuxDb(AUX_STANDBY_LEVEL.maxDb)}까지 0.1 dB씩 높이거나 수치를 직접 입력하세요.</p>
+  <p class="modal-note">${auxSignalDescription} 전체 음량을 낮추면 Boop도 작아집니다.</p>
   <div class="button-row">
-   <button type="button" class="secondary-button" id="aux-signal-db-reference" aria-describedby="aux-level-note">Boop 기준 ${formatAuxDb(AUX_STANDBY_LEVEL.referenceDb)}</button>
-   <button type="button" class="secondary-button" id="aux-signal-db-reset">기본값 ${formatAuxDb(AUX_STANDBY_LEVEL.defaultDb)}로 복원</button>
    <button type="button" class="secondary-button" id="aux-preview" aria-describedby="aux-preview-hint">신호 한 번 시험</button>
   </div>
   <div id="aux-output-meter">
@@ -1630,30 +1566,6 @@ function showSettings(){
  disposeOutputMeters=()=>{releaseMusic();auxMeter.dispose();};
  $('fade-setting').onchange=e=>{library.settings.fade=Number(e.target.value);engine.setFade(library.settings.fade);applyLoop();persist();renderControls();};
  $('output-gain-setting').onchange=e=>{library.settings.outputGainDb=Number(e.target.value);engine.setOutputGainDb(library.settings.outputGainDb);renderControls();persist();};
- $('aux-signal-profile').onchange=event=>{
-  const profile=auxStandby.setProfile(event.target.value);
-  try{localStorage.setItem(auxProfileKey,profile);auxProfileSaved=true;}
-  catch{auxProfileSaved=false;toast('신호 선택을 저장하지 못해 이 창에만 적용됩니다.',true);}
-  renderAuxStandbySetting();
- };
- $('aux-signal-db').oninput=event=>changeAuxPeak(event.target.valueAsNumber);
- const dbEntry=$('aux-signal-db-value');
- dbEntry.oninput=()=>{dbEntry.dataset.editing='true';};
- function commitDbEntry(){
-  if(!dbEntry.dataset.editing)return;
-  delete dbEntry.dataset.editing;
-  if(dbEntry.validity.valid && validAuxPeak(dbEntry.valueAsNumber))changeAuxPeak(dbEntry.valueAsNumber);
-  else renderAuxPeak();
- }
- dbEntry.onchange=dbEntry.onblur=commitDbEntry;
- dbEntry.onkeydown=event=>{
-  if(event.key==='Enter'){
-   event.preventDefault();
-   if(dbEntry.reportValidity())commitDbEntry();
-  }
- };
- $('aux-signal-db-reference').onclick=()=>changeAuxPeak(AUX_STANDBY_LEVEL.referenceDb);
- $('aux-signal-db-reset').onclick=()=>changeAuxPeak(AUX_STANDBY_LEVEL.defaultDb);
  $('aux-preview').onclick=()=>{
   if(auxStandby.preview()){
    auxMeter.reset();

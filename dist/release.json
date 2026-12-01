@@ -1,5 +1,5 @@
 {
-  "version": "1.7.30",
-  "url": "/releases/1.7.30/index.html",
-  "summary": "Stage 320 유지 신호가 10분마다 Boop처럼 짧게 한 번 울립니다. 음량은 −8.8 dBFS까지 0.1 dB씩 조절할 수 있으며, 앱에서 측정한 피크를 OBS와 비교할 수 있습니다."
+  "version": "1.7.31",
+  "url": "/releases/1.7.31/index.html",
+  "summary": "음악을 멈춘 뒤 15분마다 작은 Boop이 한 번 울립니다. 수업에서 맞춘 음량을 기본으로 사용합니다."
 }
