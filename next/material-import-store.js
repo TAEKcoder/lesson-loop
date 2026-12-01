@@ -82,6 +82,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
       // Relinking a matching file to a settings-only backup keeps its chosen cover.
       // Explicitly replacing a connected recording starts with that recording's artwork.
       const originalName=song.fileName || song.expectedFile;
+      if (originalName && originalName.normalize('NFC')!==row.file.name.normalize('NFC')) delete song.volumePercent;
       if (song.manualCover && (song.hasAudio || originalName?.normalize('NFC')!==row.file.name.normalize('NFC'))) delete song.manualCover;
       song.fileName=row.file.name; song.expectedFile=row.file.name; song.hasAudio=true;
       if (fileTags) song.fileTags=fileTags;

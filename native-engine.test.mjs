@@ -39,6 +39,45 @@ function setup() {
 }
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
 
+test('the native element multiplies independent track and master levels during fades and after decoder reset', async () => {
+  const s = setup();
+  await s.loaded();
+  s.engine.setTrackVolume(.5);
+  s.engine.setVolume(.8);
+  await s.engine.play();
+  s.advance(500);
+  close(s.audio.volume, .2);
+  s.engine.setTrackVolume(.9);
+  s.advance(15);
+  close(s.audio.volume, .8 * .515 * .7);
+  s.engine.setTrackVolume(.3);
+  s.advance(15);
+  close(s.audio.volume, .8 * .53 * .5);
+  s.advance(470);
+  close(s.audio.volume, .24);
+  const stopped = s.engine.stop(24);
+  s.advance(500);
+  close(s.audio.volume, .12);
+  s.engine.setTrackVolume(.6);
+  s.advance(30);
+  close(s.audio.volume, .8 * .47 * .6);
+  s.advance(470);
+  await stopped;
+  assert.equal(s.audio.volume, 0);
+  assert.equal(s.engine.volume, .8);
+  assert.equal(s.engine.trackVolume, .6);
+  s.engine.setTrackVolume(0);
+  await s.engine.play();
+  s.advance(1000);
+  assert.equal(s.audio.volume, 0);
+  assert.equal(s.audio.muted, true);
+  s.engine.setTrackVolume(.25);
+  s.advance(30);
+  close(s.audio.volume, .2);
+  assert.equal(s.contexts, 0);
+  s.engine.dispose();
+});
+
 test('native Safari route starts synchronously after preparation and never creates a Web Audio graph', async () => {
   const s = setup(); await s.loaded(); s.engine.setVolume(.8);
   assert.equal(await s.engine.preparePosition(30), true);

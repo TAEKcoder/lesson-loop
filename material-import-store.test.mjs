@@ -22,6 +22,20 @@ function existingLibrary() {
 
 const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
 
+test('relinking the same recording retains its level and replacing it resets only that recording', () => {
+  const library = existingLibrary(), song = library.teachers[0].tracks[0];
+  song.volumePercent = 60;
+  library.warmupTracks[0].volumePercent = 32;
+  song.hasAudio = false;
+  for (const name of [song.fileName.normalize('NFD'),'다른 음원.wav']) {
+    const file = new File(['audio'],name);
+    mergeMaterialRows(library,[{...chosen,file}],new Map([[file,{duration:95,audioInfo:{}}]]));
+    assert.equal(song.volumePercent,name.normalize('NFC')==='리듬.wav'?60:undefined);
+  }
+  assert.equal(library.warmupTracks[0].volumePercent,32);
+  assert.equal(library.settings.volume,0);
+});
+
 test('a stale class editor and inline attendance edit preserve each other’s fields in the same week',()=>{
  const library=existingLibrary(),teacher=library.teachers[0];
  const save=fields=>mergeMaterialRows(library,[],new Map(),{

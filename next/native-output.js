@@ -12,6 +12,12 @@ export function shouldUseNativeOutput(userAgent = globalThis.navigator?.userAgen
   return true;
 }
 
+export function gainAtTime(ramp, time) {
+  if (time >= ramp.endAt || ramp.endAt <= ramp.startAt) return ramp.to;
+  const fraction = Math.max(0, (time - ramp.startAt) / (ramp.endAt - ramp.startAt));
+  return ramp.from + (ramp.to - ramp.from) * fraction;
+}
+
 export function createNativeOutput(options = {}) {
   if (typeof options.getAudio !== 'function') throw new TypeError('A current audio element getter is required.');
   const getAudio = options.getAudio;
@@ -24,6 +30,7 @@ export function createNativeOutput(options = {}) {
   let elapsed = 0, closedTime = 0, disposed = false;
   let frame = null, boundaryTimer = null, boundaryAt = null, lastAudio = null, serial = 0;
   let events = [{ type: 'set', time: 0, value: 0, order: serial++ }];
+  let trackEnvelope = null;
 
   const clock = () => {
     if (disposed) return closedTime;
@@ -80,8 +87,9 @@ export function createNativeOutput(options = {}) {
   const synchronize = () => {
     if (disposed) return;
     const time = clock();
-    applyVolume(valueAt(time));
-    const next = pendingBoundary(time);
+    applyVolume(valueAt(time) * (trackEnvelope ? gainAtTime(trackEnvelope, time) : 1));
+    let next = pendingBoundary(time);
+    if (trackEnvelope && trackEnvelope.endAt > time) next = Math.min(next ?? Infinity, trackEnvelope.endAt);
     if (next === null) { cancelFrame(); cancelBoundary(); return; }
     if (frame === null) frame = raf(() => { frame = null; synchronize(); });
     if (boundaryTimer === null || boundaryAt !== next) {
@@ -144,7 +152,8 @@ export function createNativeOutput(options = {}) {
     else synchronize();
   };
   synchronize();
-  return { context, gain, refreshAudio, dispose };
+  const setTrackEnvelope = ramp => { trackEnvelope = ramp; synchronize(); };
+  return { context, gain, refreshAudio, setTrackEnvelope, dispose };
 }
 
 export default createNativeOutput;

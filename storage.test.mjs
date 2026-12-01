@@ -49,6 +49,21 @@ test('a WebKit Blob rejection retries with identical bytes and file metadata', a
   assert.equal(writes.length,3);
 });
 
+test('saving one song level preserves other tabs’ song levels and master edits', async () => {
+  const {withStoredTrackVolumes} = await import('./next/storage.js');
+  const saved = {teachers:[{id:'a',tracks:[{id:'lesson', volumePercent:0}]}],warmupTracks:[{id:'warm',volumePercent:45}]};
+  const draft = {teachers:[{id:'a',tracks:[{id:'lesson', volumePercent:30}]}],warmupTracks:[{id:'warm'}],settings:{volume:.6}};
+  const edited = withStoredTrackVolumes(draft,saved,'lesson');
+  assert.equal(edited.teachers[0].tracks[0].volumePercent,30);
+  assert.equal(edited.warmupTracks[0].volumePercent,45);
+  assert.equal(edited.settings.volume,.6);
+  const ordinary = withStoredTrackVolumes(draft,saved);
+  assert.equal(ordinary.teachers[0].tracks[0].volumePercent,0);
+  assert.equal(draft.warmupTracks[0].volumePercent,undefined);
+  delete saved.teachers[0].tracks[0].volumePercent;
+  assert.equal(withStoredTrackVolumes(draft,saved).teachers[0].tracks[0].volumePercent,undefined);
+});
+
 test('quota errors leave the existing library intact without retrying the audio write', async () => {
   const {writeOriginalAudio}=await import('./next/storage.js?original-quota');
   const failure=new DOMException('Quota exceeded','QuotaExceededError');

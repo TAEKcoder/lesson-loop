@@ -36,16 +36,23 @@ function setup(options = {}) {
   const jobs = new Map();
   let id = 0;
   const calls = [];
-  const gain = {
-    value: 0,
-    cancelScheduledValues: time => calls.push(['cancel', time]),
-    setValueAtTime: (value, time) => { gain.value = value; calls.push(['set', value, time]); },
-    linearRampToValueAtTime: (value, time) => calls.push(['ramp', value, time]),
-  };
+  const gains = [];
+  function createGain() {
+    const events = gains.length ? [] : calls;
+    const gain = {
+      value: 1,
+      cancelScheduledValues: time => events.push(['cancel', time]),
+      setValueAtTime(value, time) { this.value = value; events.push(['set', value, time]); },
+      linearRampToValueAtTime: (value, time) => events.push(['ramp', value, time]),
+    };
+    const node = { gain, events, connect(output) { this.output = output; }, disconnect() { this.output = null; } };
+    gains.push(node);
+    return node;
+  }
   const context = {
     currentTime: 0, state: 'running', destination: {},
-    createMediaElementSource: audio => { const source = { audio, connected: false, disconnected: false, connect() { this.connected = true; }, disconnect() { this.connected = false; this.disconnected = true; } }; sources.push(source); return source; },
-    createGain: () => ({ gain, connect() {}, disconnect() {} }),
+    createMediaElementSource: audio => { const source = { audio, connected: false, disconnected: false, connect(output) { this.connected = true; this.output = output; }, disconnect() { this.connected = false; this.disconnected = true; this.output = null; } }; sources.push(source); return source; },
+    createGain,
     close: () => Promise.resolve(), resume: () => { context.resumeCalls = (context.resumeCalls || 0) + 1; context.state = 'running'; return Promise.resolve(); },
   };
   let urls = 0;
@@ -62,8 +69,50 @@ function setup(options = {}) {
     const due = [...jobs.entries()].filter(([, job]) => job.ms <= ms);
     for (const [key, job] of due) { if (jobs.has(key)) { jobs.delete(key); job.fn(); } }
   };
-  return { engine, get audio() { return engine.audio; }, context, gain, calls, jobs, loaded, run, revoked, elements, sources, playPositions, createdBlobs };
+  return { engine, get audio() { return engine.audio; }, context, get gain() { return gains[0].gain; }, gains, calls, jobs, loaded, run, revoked, elements, sources, playPositions, createdBlobs };
 }
+
+test('track volume feeds a separate gain through decoder changes and does not reschedule the master fade', async () => {
+  const s = setup();
+  assert.equal(s.engine.trackVolume, 1);
+  assert.equal(s.engine.setTrackVolume(NaN), false);
+  s.engine.setTrackVolume(.5);
+  await s.loaded();
+  s.engine.setVolume(.8);
+  await s.engine.play();
+  const [master, track] = s.gains;
+  assert.equal(s.sources[0].output, track);
+  assert.equal(track.output, master);
+  assert.equal(track.gain.value, .5);
+  const fades = [...s.calls];
+  s.context.currentTime = .5;
+  s.engine.setTrackVolume(.2);
+  assert.deepEqual(track.events.slice(-2), [['set', .5, .5], ['ramp', .2, .53]]);
+  s.context.currentTime = .515;
+  s.engine.setTrackVolume(.9);
+  assert.ok(Math.abs(track.events.at(-2)[1] - .35) < 1e-7, 'rapid edits pick up the actual in-progress gain');
+  assert.deepEqual(s.calls, fades);
+  assert.equal(s.engine.visualState.envelopeLevel, .515);
+  s.engine.setTrackVolume(0);
+  assert.equal(s.engine.volume, .8);
+  assert.equal(s.audio.muted, true);
+  s.context.currentTime = 1;
+  const stopped = s.engine.stop(12);
+  s.context.currentTime = 2;
+  s.run(1000);
+  await stopped;
+  assert.equal(s.audio.muted, true);
+  assert.equal(s.sources.at(-1).output, track);
+  s.engine.setTrackVolume(.4);
+  assert.deepEqual(track.events.at(-1), ['set', .4, 2]);
+  assert.equal(s.audio.muted, false);
+  s.engine.setVolume(0);
+  s.engine.setTrackVolume(2);
+  assert.equal(s.engine.trackVolume, 1);
+  assert.equal(s.audio.muted, true);
+  s.engine.dispose();
+  assert.equal(track.output, null);
+});
 
 test('play fades from silence and pause waits for fade before pausing', async () => {
   const s = setup();

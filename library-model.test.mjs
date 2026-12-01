@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeLibrary, allLibraryTracks, validateBackup, repairFilenameTitles, readWeekRecords, parseWeekRecord } from './next/library-model.js';
+import { normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, repairFilenameTitles, readWeekRecords, parseWeekRecord } from './next/library-model.js';
 import { artworkIdentity } from './next/track-identity.js';
 
 const lesson = () => ({id:'song',title:'수업곡',weeks:Array.from({length:4},(_,i)=>({start:i*10,end:(i+1)*10}))});
@@ -8,6 +8,22 @@ const legacy = () => ({version:1,selectedTeacher:'teacher',selectedTrack:'song',
  settings:{rate:.8,volume:0,fade:2,repeat:true},teachers:[{id:'teacher',name:'쏠라',schedule:'화요일',tracks:[lesson()]}]});
 const backup = library => ({type:'lessonloop-backup',version:1,library,audio:[]});
 const audio = id => ({id,data:'data:audio/mpeg;base64,YXVkaW8=',type:'audio/mpeg',name:'음원.mp3'});
+
+test('track levels round-trip per recording, including zero, independently of the master', () => {
+  const library = legacy();
+  const song = library.teachers[0].tracks[0];
+  library.warmupTracks = [{id:'warm',title:'준비운동',volumePercent:0}];
+  assert.equal(getTrackVolumePercent(song),100);
+  song.volumePercent = 67;
+  const restored = normalizeLibrary(validateBackup(JSON.parse(JSON.stringify(backup(library)))).library);
+  assert.deepEqual(allLibraryTracks(restored).map(getTrackVolumePercent),[67,0]);
+  assert.equal(restored.settings.volume,0);
+  for (const invalid of [-1,101,'44',null,50.5]) {
+    song.volumePercent = invalid;
+    assert.throws(() => validateBackup(backup(library)),/곡 음량/);
+    assert.equal(getTrackVolumePercent(normalizeLibrary(library).teachers[0].tracks[0]),100);
+  }
+});
 
 test('week records distinguish absent counts from zero, preserve notes, and validate local calendar dates',()=>{
  const empty={date:'',attendance:'',memo:''};

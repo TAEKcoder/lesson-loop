@@ -1,6 +1,6 @@
 import { prepareAudioForPlayback } from './audio-source.js';
 import { OutputStage } from './output-stage.js';
-import { createNativeOutput, shouldUseNativeOutput } from './native-output.js';
+import { createNativeOutput, gainAtTime, shouldUseNativeOutput } from './native-output.js';
 
 /**
  * Original-file playback through HTMLAudioElement, with a Web Audio gain stage.
@@ -33,6 +33,7 @@ export class AudioEngine extends EventTarget {
     this._clearTimeout = options.clearTimeout || globalThis.clearTimeout.bind(globalThis);
     this._urls = options.urls || URL;
     this._volume = 0.85;
+    this._trackEnvelope = { from: 1, to: 1, startAt: 0, endAt: 0 };
     this._fade = 1;
     this._rate = 1;
     this._loop = { start: 0, end: 0, enabled: false };
@@ -73,7 +74,7 @@ export class AudioEngine extends EventTarget {
     const envelopeLevel = visual ? clamp(visual.from + (visual.to - visual.from) * progress) : 0;
     const active = Boolean(ramp && now < ramp.endAt && ramp.endAt > ramp.startAt);
     const phase = active ? visual?.phase || 'idle' : 'idle';
-    return { masterGain, envelopeLevel, phase, progress: phase === 'idle' ? 1 : progress, muted: this._volume === 0 || this.audio.muted === true };
+    return { masterGain, envelopeLevel, phase, progress: phase === 'idle' ? 1 : progress, muted: this._outputMuted || this.audio.muted === true };
   }
   // A stable visual trajectory lets the fader interpolate between audio render quanta.
   // A suspended audio clock must also freeze its display.
@@ -83,6 +84,8 @@ export class AudioEngine extends EventTarget {
   get playbackRate() { return this._rate; }
   get sourcePreparation() { return this._sourcePreparation ? { ...this._sourcePreparation } : null; }
   get volume() { return this._volume; }
+  get trackVolume() { return this._trackEnvelope.to; }
+  get _outputMuted() { return this._volume === 0 || this.trackVolume === 0; }
   get outputGainDb() { return this._outputGainDb; }
   get outputMode() { return this._outputMode; }
   get rateChanging() { return Boolean(this._rateRequest); }
@@ -93,7 +96,7 @@ export class AudioEngine extends EventTarget {
   get snapshot() {
     return { state: this.state, isPlaying: this.isPlaying, fading: this.fading, visualState: this.visualState,
       sourcePreparation: this.sourcePreparation, queuedPlay: this.queuedPlay, currentTime: this.currentTime, duration: this.duration, playbackRate: this._rate,
-      volume: this._volume, outputMode: this.outputMode, rateChanging: this.rateChanging, outputGainDb: this._outputGainDb, fadeDuration: this._fade, loop: this.loop, playbackRange: this.playbackRange, segmentEnding: this.segmentEnding };
+      volume: this._volume, trackVolume: this.trackVolume, outputMode: this.outputMode, rateChanging: this.rateChanging, outputGainDb: this._outputGainDb, fadeDuration: this._fade, loop: this.loop, playbackRange: this.playbackRange, segmentEnding: this.segmentEnding };
   }
 
   on(type, callback) {
@@ -234,7 +237,7 @@ export class AudioEngine extends EventTarget {
       }
       if (playId !== this._playWaitId || action !== this._action || !this._intent || this._disposed) return false;
       if (fadeIn && this.audio.paused && this._outputStage?.activeDb > 0) {
-        this._outputStage.setMuted(this._volume === 0);
+        this._outputStage.setMuted(this._outputMuted);
         await this._outputStage.flush();
         if (playId !== this._playWaitId || action !== this._action || !this._intent || this._disposed) return false;
       }
@@ -502,10 +505,34 @@ export class AudioEngine extends EventTarget {
     const value = Number(volume);
     if (!Number.isFinite(value)) return false;
     this._volume = Math.max(0, Math.min(1, value));
-    this.audio.muted = this._volume === 0;
-    this._outputStage?.setMuted(this._volume === 0);
+    this.audio.muted = this._outputMuted;
+    this._outputStage?.setMuted(this._outputMuted);
     if (this._intent && this.isPlaying && !this._rangeRequest) this._rampTo(this._volume, 0.06);
     this._emit('volumechange');
+    return true;
+  }
+
+  setTrackVolume(volume) {
+    if (!Number.isFinite(volume) || this._disposed) return false;
+    const target = Math.max(0, Math.min(1, volume));
+    const now = this._context?.currentTime ?? 0;
+    if (target === this.trackVolume && (this.isPlaying || this._trackEnvelope.endAt <= now)) return true;
+    const wasMuted = this._outputMuted;
+    const seconds = this.isPlaying && target > 0 && this._context?.state === 'running' ? 0.03 : 0;
+    const from = seconds ? gainAtTime(this._trackEnvelope, now) : target;
+    this._trackEnvelope = { from, to: target, startAt: now, endAt: now + seconds };
+    if (this._trackGain) {
+      const gain = this._trackGain.gain;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(from, now);
+      if (seconds) gain.linearRampToValueAtTime(target, now + seconds);
+    }
+    this._nativeOutput?.setTrackEnvelope(this._trackEnvelope);
+    if (wasMuted !== this._outputMuted) {
+      this.audio.muted = this._outputMuted;
+      this._outputStage?.setMuted(this._outputMuted);
+    }
+    this._emit('trackvolumechange');
     return true;
   }
 
@@ -549,7 +576,7 @@ export class AudioEngine extends EventTarget {
           if (!valid()) return false;
         }
         stage.activate(value);
-        stage.setMuted(this._volume === 0);
+        stage.setMuted(this._outputMuted);
         if (value > 0 && this._context.state === 'running') await Promise.race([stage.flush(), canceled]);
         if (!valid()) return false;
         if (restore && action === this._action && this._intent && this.isPlaying) this._rampTo(this._volume, 0.025);
@@ -640,6 +667,7 @@ export class AudioEngine extends EventTarget {
     if (this._url) this._urls.revokeObjectURL(this._url);
     for (const [audio, type, callback] of this._listeners) audio.removeEventListener(type, callback);
     this._source?.disconnect();
+    this._trackGain?.disconnect();
     this._gain?.disconnect();
     this._context?.close().catch(() => {});
   }
@@ -652,7 +680,7 @@ export class AudioEngine extends EventTarget {
     audio.webkitPreservesPitch = true;
     this._applyRate(audio);
     audio.volume = 1;
-    audio.muted = this._volume === 0;
+    audio.muted = this._outputMuted;
   }
   _applyRate(audio) {
     // The media load algorithm restores playbackRate from defaultPlaybackRate.
@@ -714,7 +742,7 @@ export class AudioEngine extends EventTarget {
     if (this._outputMode === 'native') return;
     if (!this._context || !this._gain || this._source) return;
     this._source = this._context.createMediaElementSource(this.audio);
-    this._source.connect(this._gain);
+    this._source.connect(this._trackGain);
   }
   _waitForMedia(audio, predicate, events) {
     if (predicate()) return Promise.resolve();
@@ -811,13 +839,17 @@ export class AudioEngine extends EventTarget {
       this._context = this._nativeOutput.context;
       this._gain = this._nativeOutput.gain;
       this._gain.gain.value = 0;
+      this._nativeOutput.setTrackEnvelope(this._trackEnvelope);
       this._nativeOutput.refreshAudio();
       return;
     }
     this._context = this._contextFactory();
     this._gain = this._context.createGain();
     this._gain.gain.value = 0;
-    this._outputStage = this._outputStageFactory(this._context, this._gain, this._context.destination, { muted: this._volume === 0 });
+    this._trackGain = this._context.createGain();
+    this._trackGain.gain.value = this.trackVolume;
+    this._trackGain.connect(this._gain);
+    this._outputStage = this._outputStageFactory(this._context, this._gain, this._context.destination, { muted: this._outputMuted });
     if (this._outputGainDb > 0) this._queueOutputChange(this._outputGainDb);
     this._attachSource();
   }

@@ -76,6 +76,41 @@ function harness(createContext = () => new VirtualContext(), onPulse) {
   return { unit, timers, contexts, advance };
 }
 
+test('on startup a permitted context counts automatically and a restricted one waits for a gesture', async () => {
+  for (const initial of ['running', 'suspended']) {
+    const ctx = new VirtualContext();
+    ctx.state = initial;
+    let resumes = 0;
+    ctx.resume = async () => { resumes++; ctx.setState('running'); };
+    const { unit, advance, contexts } = harness(() => ctx);
+    unit.setPlayback({ playing:false, volume:0.6 });
+    unit.setEnabled(true);
+    await unit.activate({ resume:false });
+    assert.equal(resumes, 0);
+    const restricted = initial === 'suspended';
+    assert.equal(unit.needsActivation, restricted);
+    if (restricted) {
+      assert.equal(unit.status, 'needs-gesture');
+      advance(tenMinutes);
+      assert.equal(ctx.oscillators.length, 0);
+      assert.equal(await unit.activate(), 'waiting');
+      assert.equal(resumes, 1);
+    }
+    assert.equal(contexts.length, 1);
+    assert.equal(unit.needsActivation, false);
+    assert.equal(unit.remainingSeconds, 600);
+    unit.setPlayback({ playing:true, volume:0 });
+    assert.equal(unit.status, 'playing');
+    assert.equal(unit.remainingSeconds, null);
+    advance(tenMinutes);
+    assert.equal(ctx.oscillators.length, 0);
+    unit.setPlayback({ playing:false, volume:0 });
+    assert.equal(unit.status, 'muted');
+    unit.dispose();
+    assert.equal(unit.needsActivation, false);
+  }
+});
+
 test('the countdown reports the next scheduled signal and resets only when that timer changes', async () => {
   const { unit, contexts, advance } = harness();
   const idle = { playing:false, transportState:'stopped', volume:1 };

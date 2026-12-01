@@ -17,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.13';
+import AudioEngine from './audio-engine.js?v=1.7.14';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -25,8 +25,8 @@ import { bindMarkerGestures } from './marker-gestures.js';
 import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
-import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
-import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
+import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
+import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
 const $ = (id) => document.getElementById(id);
 const wallClock=$('current-clock');
 const clockHourMinute=$('clock-hour-minute'), clockSeconds=$('clock-seconds');
@@ -133,11 +133,11 @@ function fail(error){console.error(error);toast(error?.message || '처리하지 
 function showSaveWarning(message){
  const warning=$('save-state');warning.textContent=message;warning.hidden=false;
 }
-async function persist(){
+async function persist(editedTrackId){
   if(restoring)return false;
   const revision=++saveRevision;
   const snapshot=structuredClone(library);
-  saveChain=saveChain.catch(()=>{}).then(()=>saveLibrary(snapshot));
+  saveChain=saveChain.catch(()=>{}).then(()=>saveLibrary(snapshot,editedTrackId));
   try{await saveChain;if(revision===saveRevision){$('save-state').hidden=true;persistenceOK=true;}return true;}
   catch(error){persistenceOK=false;showSaveWarning('저장하지 못했습니다. 설정 · 백업에서 현재 수업을 백업해 주세요.');fail(error);}
 }
@@ -302,6 +302,15 @@ function renderWeeks(){
  $('active-week-tag').innerHTML=`WEEK 0${selected+1} <span>${selected+1}주차 구간</span>`;
  $('range-summary').textContent=`${weekOnlyEnabled()?'주차만 재생':'연습 구간'} ${timeText(w.start)} – ${w.end===null?'곡 끝':timeText(w.end)}`;
 }
+function renderPlaybackRate(){
+ const rate=engine.playbackRate;
+ $('current-rate').textContent=rate+'배속';
+ for(const button of document.querySelectorAll('[data-rate]')){
+   const active=Number(button.dataset.rate)===rate;
+   button.classList.toggle('active',active);
+   button.setAttribute('aria-pressed',String(active));
+ }
+}
 function renderControls(){
  syncAuxPlayback();
  if(homeOpen)return;
@@ -341,8 +350,10 @@ function renderControls(){
    :bounded?(weekHasTail?'주차 끝부터 페이드아웃':'주차 끝에서 정지'):stopAt!==null?(deferredMarker?'다음 재생 · ':'')+stopClock(stopAt)+(library.settings.fade>0?' 마커부터 페이드아웃':' 마커에서 정지'):'곡 끝까지 재생';
  $('loop-note').innerHTML=icon(modeIcon)+' '+rangeStatus;
  $('fade-shortcut').textContent=`${library.settings.fade.toFixed(1)}초`;
- document.querySelectorAll('[data-rate]').forEach(b=>{const on=Number(b.dataset.rate)===library.settings.rate;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));b.disabled=stopping||busy;});
+ document.querySelectorAll('[data-rate]').forEach(button=>{button.disabled=stopping||busy;});
  $('volume').value=library.settings.volume*100;$('volume-label').textContent=`${Math.round(library.settings.volume*100)}%`;
+ $('open-track-volume').disabled=!ready||sourceSwitching||restoring;
+ renderTrackVolumeBadge();
  const modeBadge=$('output-mode-badge');if(modeBadge)modeBadge.classList.toggle('hidden',engine.outputMode!=='native');
  const boostBadge=$('output-gain-badge');if(boostBadge){boostBadge.textContent=`음량 +${library.settings.outputGainDb} dB`;boostBadge.classList.toggle('hidden',!library.settings.outputGainDb);}
  const stateNames={positioning:'시작점 준비 중','segment-ended':'재생 범위 완료',loading:'음원 불러오는 중',starting:'재생 준비 중',playing:'재생 중',pausing:'볼륨을 줄이는 중',paused:'일시정지',stopping:engine.queuedPlay?'페이드 정지 후 처음부터 재생 대기':'볼륨을 줄인 뒤 시작점으로 이동 중',stopped:'정지 · 시작점에서 대기',ready:'재생 준비 완료',ended:'곡 재생 완료',error:'음원을 확인해 주세요',empty:'음원 연결 대기'};
@@ -491,6 +502,7 @@ async function loadCurrent(options={}){
   albumCover.update(song,blob,isWarmup()?'':teacher()?.name);
   if(!blob){song.hasAudio=false;engine.dispose();engine=new AudioEngine();wireEngine();applySettings();render();return;}
   activeBlob=blob;activeTrackId=song.id;
+  engine.setTrackVolume(getTrackVolumePercent(song)/100);
   await engine.load(blob,entry?{prepared:entry.prepared}:{});if(request!==switching)return;
   song.duration=engine.duration;
   const p=plannedRange();
@@ -563,19 +575,41 @@ function applySettings(){engine.setRate(library.settings.rate);engine.setVolume(
 function syncAuxPlayback(){
  const playPending=Boolean(engine.queuedPlay || engine.rateChanging || homePlayRequest ||
   warmupQueue?.busy || lessonResumeAt===switching);
- auxStandby.setPlayback({playing:engine.isPlaying || playPending,transportState:engine.state,volume:engine.volume});
+ auxStandby.setPlayback({playing:engine.isPlaying || playPending,transportState:engine.state,volume:firstSourceResolved?engine.volume:0});
 }
-function setAuxStandbyEnabled(enabled){
+function activateAuxIfNeeded(resume){
+ if(firstSourceResolved && engine.volume>0 && auxStandby.needsActivation)return auxStandby.activate({resume});
+}
+function setAuxStandbyEnabled(enabled,resume=true){
  syncAuxPlayback();
  auxStandby.setEnabled(enabled);
- if(enabled)return auxStandby.activate();
+ if(enabled)return activateAuxIfNeeded(resume);
 }
-window.addEventListener('pagehide',()=>auxStandby.setEnabled(false));
+function activateAuxOnGesture(event){
+ if(!event.isTrusted || event.repeat)return;
+ if((event.type==='click' || event.key==='Enter') && event.target?.closest?.('#aux-standby-toggle'))return;
+ void activateAuxIfNeeded(true);
+}
+window.addEventListener('click',activateAuxOnGesture,true);
+window.addEventListener('keydown',activateAuxOnGesture,true);
+let restoreAuxOnReturn=false;
+window.addEventListener('pagehide',event=>{
+ restoreAuxOnReturn=event.persisted && auxStandby.enabled;
+ auxStandby.setEnabled(false);
+});
+window.addEventListener('pageshow',()=>{
+ if(restoreAuxOnReturn){restoreAuxOnReturn=false;void setAuxStandbyEnabled(true,false);}
+});
 function wireEngine(){
  syncAuxPlayback();
- engine.on('volumechange',syncAuxPlayback);
+ engine.on('volumechange',()=>{
+   syncAuxPlayback();
+   void activateAuxIfNeeded(Boolean(navigator.userActivation?.isActive));
+ });
  $('go-home').toggleAttribute('data-playing',engine.isPlaying);
  engine.on('timeupdate',updateTime);
+ renderPlaybackRate();
+ engine.on('ratechange',renderPlaybackRate);
  engine.on('outputgainchange',snapshot=>{
   const changed=library.settings.outputGainDb!==snapshot.outputGainDb;
   library.settings.outputGainDb=snapshot.outputGainDb;
@@ -1321,28 +1355,31 @@ function renderAuxCountdown(){
  const text=seconds==null?'':`다음 신호 ${formatTime(seconds)}`;
  if(countdown.textContent!==text)countdown.textContent=text;
 }
+function lastAuxOutput(){
+ const when=auxStandby.lastPulseAt;
+ return when==null?'':'마지막 출력 '+new Date(when).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+}
 function renderAuxStandbySetting(){
  const button=$('aux-standby-toggle');
  const state=auxStandby.status;
  const signal='작은 80Hz 저음을 3초간 출력합니다.';
- const [badge,detail]={
-  off:['끔',`켜면 음악이 멈춘 동안 10분마다 ${signal}`],
-  waiting:['켬',`음악이 멈춘 동안 10분마다 ${signal}`],
-  playing:['켬 · 음악 재생','재생을 준비하거나 음악이 나오는 동안에는 신호를 쉬고, 음악이 완전히 멈추면 10분을 새로 셉니다.'],
-  muted:['켬 · 음소거','플레이어 볼륨이 0이라 신호도 멈췄습니다.'],
-  'needs-gesture':['켬 · 중단','브라우저가 소리 출력을 중단했습니다. 이 버튼을 껐다가 다시 켜세요.'],
-  unavailable:['켬 · 중단','이 브라우저에서 AUX 유지 신호를 출력할 수 없습니다.']
+ const [activity,detail]={
+  off:['',`켜면 음악이 멈춘 동안 10분마다 ${signal}`],
+  waiting:['',`음악이 멈춘 동안 10분마다 ${signal}`],
+  playing:['음악 재생 중','재생 중에는 신호를 쉬고, 음악이 완전히 멈추면 10분을 새로 셉니다.'],
+  muted:['음소거','플레이어 볼륨이 0이라 신호도 멈췄습니다.'],
+  'needs-gesture':['화면을 눌러 시작','화면을 누르거나 키를 누르면 스피커 유지 신호를 준비합니다.'],
+  unavailable:['출력 불가','이 브라우저에서 AUX 유지 신호를 출력할 수 없습니다.']
  }[state];
- const when=auxStandby.lastPulseAt;
- const time=when==null?'':new Date(when).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
- const last=$('aux-standby-last');
- last.hidden=!auxStandby.enabled||state==='waiting';
- last.textContent=auxStandby.enabled?(time?'마지막 출력 '+time:'아직 출력 없음'):'';
+ const activityLine=$('aux-standby-last');
+ activityLine.hidden=!activity;
+ activityLine.textContent=activity;
+ const last=lastAuxOutput();
  button.dataset.status=state;
  button.setAttribute('aria-pressed',String(auxStandby.enabled));
- button.title=time?`${detail} 마지막 출력 ${time}.`:detail;
+ button.title=last?`${detail} ${last}.`:detail;
  $('aux-standby-description').textContent=button.title;
- $('aux-standby-status').textContent=badge;
+ $('aux-standby-status').textContent=auxStandby.enabled?'켬':'끔';
  $('aux-standby-countdown').hidden=state!=='waiting';
  renderAuxCountdown();
  refreshAuxPreview();
@@ -1351,16 +1388,16 @@ function refreshAuxPreview(){
  const preview=$('aux-preview');
  if(!preview)return;
  preview.disabled=auxStandby.status!=='waiting';
- const last=$('aux-standby-last').textContent;
+ const last=lastAuxOutput();
  const hint={
   off:'시험하려면 먼저 플레이어에서 ‘스피커 켜짐 유지’를 켜세요.',
-  waiting:last || '신호를 시험할 수 있습니다.',
+  waiting:'신호를 시험할 수 있습니다.',
   muted:'플레이어가 음소거되어 있습니다.',
   playing:'음악을 멈추면 신호를 시험할 수 있습니다.',
-  'needs-gesture':'플레이어의 ‘스피커 켜짐 유지’를 껐다가 다시 켜세요.',
+  'needs-gesture':'화면을 누르거나 키를 누르면 신호를 시험할 수 있습니다.',
   unavailable:'현재 브라우저에서 신호를 보낼 수 없습니다.'
  };
- $('aux-preview-hint').textContent=hint[auxStandby.status];
+ $('aux-preview-hint').textContent=[hint[auxStandby.status],last].filter(Boolean).join(' ');
 }
 function showSettings(){
  const nativeOutput=engine.outputMode==='native';
@@ -1394,8 +1431,10 @@ async function exportBackup(includeAudio){
  try{
   const snapshot=structuredClone(library);
   // A settings backup also works from memory if local storage is unavailable.
+  await saveChain.catch(()=>{});
   const stored=await readLibrary().catch(()=>null);
-  const result={type:'lessonloop-backup',version:1,createdAt:new Date().toISOString(),library:withStoredWeekRecords(snapshot,stored),audio:[]};
+  const records=withStoredWeekRecords(snapshot,stored);
+  const result={type:'lessonloop-backup',version:1,createdAt:new Date().toISOString(),library:persistenceOK?withStoredTrackVolumes(records,stored):records,audio:[]};
   if(includeAudio){for(const s of allLibraryTracks(result.library)){const blob=await getAudio(s.id);if(blob){const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(blob);});result.audio.push({id:s.id,data,name:s.fileName||'audio',type:blob.type});}}}
   const blob=new Blob([JSON.stringify(result)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`LessonLoop-${new Date().toLocaleDateString('sv-SE')}${includeAudio?'-음원포함':''}.lessonloop`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);if(progress)progress.textContent='백업 파일을 내려받았습니다.';toast('백업 파일을 내려받았습니다.');
  }catch(error){fail(error);if(progress)progress.textContent='백업하지 못했습니다.';}
@@ -1712,6 +1751,52 @@ function setPlayerVolume(percent){
 }
 $('volume').oninput=e=>setPlayerVolume(Number(e.target.value));
 $('volume').onchange=()=>persist();
+function renderTrackVolumeBadge(){
+ const percent=getTrackVolumePercent(track());
+ $('track-volume-badge').textContent=percent+'%';
+ $('open-track-volume').classList.toggle('adjusted',percent!==100);
+}
+function showTrackVolume(){
+ const song=track();
+ if(!song||$('open-track-volume').disabled)return;
+ const percent=getTrackVolumePercent(song);
+ showModal('곡 음량',`
+  <div class="track-volume-editor">
+   <p class="track-volume-song" id="track-volume-song">${esc(song.title)}${song.artist?`<small>${esc(song.artist)}</small>`:''}</p>
+   <div class="track-volume-readout"><label for="track-volume-setting">이 곡의 음량</label><strong id="track-volume-value">${percent}%</strong></div>
+   <input type="range" id="track-volume-setting" min="0" max="100" step="1" value="${percent}" aria-valuetext="${percent}%" aria-describedby="track-volume-song" autofocus>
+   <p class="modal-note">조절한 음량은 이 곡에 자동 저장됩니다.</p>
+   <div class="modal-actions"><button type="button" class="secondary-button" id="track-volume-reset">원래 음량 (100%)</button><button type="button" class="primary-button" id="track-volume-done">닫기</button></div>
+  </div>`);
+ const slider=$('track-volume-setting'),reset=$('track-volume-reset');
+ let dirty=false;
+ function apply(){
+   if(restoring||!allLibraryTracks(library).includes(song)){closeModal();return;}
+   const value=slider.valueAsNumber;
+   if(!Number.isInteger(value)||value<0||value>100)return;
+   if(getTrackVolumePercent(song)!==value){
+     song.volumePercent=value;
+     dirty=true;
+     if(activeTrackId===song.id)engine.setTrackVolume(value/100);
+     if(track()===song)renderTrackVolumeBadge();
+   }
+   slider.setAttribute('aria-valuetext',value+'%');
+   $('track-volume-value').textContent=value+'%';
+   reset.disabled=value===100;
+ }
+ function save(){
+   if(!dirty)return;
+   dirty=false;
+   void persist(song.id);
+ }
+ reset.disabled=percent===100;
+ slider.oninput=apply;
+ slider.onchange=()=>{apply();save();};
+ reset.onclick=()=>{slider.value='100';apply();save();};
+ $('modal').addEventListener('close',save,{once:true});
+ $('track-volume-done').onclick=closeModal;
+}
+$('open-track-volume').onclick=showTrackVolume;
 function seekInPlayer(seconds){
  if(engine.state==='stopping'||engine.rateChanging||sourceSwitching||warmupQueue.busy)return;
  const full=effectivePlaybackRange(track(),'warmup',0,sourceDuration());
@@ -1740,17 +1825,21 @@ async function selectRate(rate,shortcutFocus=null){
  if(engine.rateChanging||engine.playbackRate!==rate)
    showShortcut(rate+'배속',pendingWeek?'주차 이동 후':pendingStop||engine.segmentEnding?'페이드 종료 후':'재생 속도',true);
  library.settings.rate=rate;renderControls();
+ let applied=false;
  try{
    if(pendingWeek)await pendingWeek;
    if(pendingStop)await pendingStop;
    if(!current())return;
-   await selectedEngine.changeRate(rate);
+   applied=await selectedEngine.changeRate(rate);
  }catch(error){if(current())fail(error);}
  if(!current())return;
  library.settings.rate=selectedEngine.playbackRate;renderControls();void persist();
  if(shortcutFocus?.isConnected && document.activeElement===document.body && shortcutFocus.matches(':enabled'))
    shortcutFocus.focus({preventScroll:true});
- if(revision===shortcutRevision)showShortcut(library.settings.rate+'배속',library.settings.rate===1?'원래 속도':'느린 연습');
+ if(revision===shortcutRevision){
+   if(applied)showShortcut(library.settings.rate+'배속',library.settings.rate===1?'원래 속도':'느린 연습');
+   else showShortcut('');
+ }
 }
 for(const button of document.querySelectorAll('[data-rate]')){
  button.onclick=()=>selectRate(Number(button.dataset.rate)).catch(fail);
@@ -1803,7 +1892,7 @@ $('aux-standby-toggle').onclick=async()=>{
  await setAuxStandbyEnabled(enable);
  if(auxStandby.enabled===enable)toast(enable?$('aux-standby-toggle').title:'스피커 켜짐 유지를 껐습니다.');
 };
-renderAuxStandbySetting();
+setAuxStandbyEnabled(true,false);
 $('open-help').onclick=showHelp;$('close-modal').onclick=closeModal;
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}};
 if(window.ResizeObserver){
@@ -1814,7 +1903,7 @@ bindLessonShortcuts(window,{
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Master volume works before a track is ready and inside the playlist. Arrow-driven editors keep their own keys.
  volumeAvailable:event=>{
-   const editor='[role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume), input[type="radio"]';
+   const editor='#modal:has(.track-volume-editor), [role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume), input[type="radio"]';
    return firstSourceResolved&&!restoring&&!event.target?.closest?.(editor)&&!document.activeElement?.closest?.(editor);
  },
  selectWeek:index=>selectWeek(index).catch(fail),
@@ -1932,6 +2021,7 @@ async function init(){
  if(priorWarmups>library.warmupTracks.length)await persist();
  library.selectedTeacher=teacher().id;library.selectedTrack=lessonTrack()?.id||null;library.selectedWeek=Math.max(0,Math.min(3,library.selectedWeek||0));
  firstSourceResolved=true;$('warmup-nav').disabled=false;applySettings();render();
+ void activateAuxIfNeeded(false);
  if(!persistenceOK)showSaveWarning('저장소에 연결할 수 없습니다. 설정 · 백업에서 현재 수업을 백업해 주세요.');
 }
 init().catch(fail);

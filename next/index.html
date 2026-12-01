@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.13">
+<html lang="ko" data-release="1.7.14">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -49,7 +49,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.13</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.14</span></div>
 </div>
 </div></div>
 </aside>
@@ -68,7 +68,10 @@
     <span class="speaker-clock-label" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>현재 시각</span>
     <time id="current-clock" role="timer" aria-label="현재 시각" aria-live="off"><span id="clock-hour-minute">--:--</span><span id="clock-seconds">:--</span></time>
   </div>
-  <button type="button" id="aux-standby-toggle" aria-label="스피커 켜짐 유지" aria-pressed="false" data-status="off" aria-describedby="aux-standby-description aux-standby-countdown" title="음악을 멈춘 동안 10분마다 AUX 스피커로 작은 80Hz 저음을 3초간 보냅니다."><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="3"/><circle cx="12" cy="8" r="1.5"/><circle cx="12" cy="15" r="3.3"/></svg><span class="aux-standby-copy">스피커 켜짐 유지<small id="aux-standby-countdown" role="timer" aria-live="off" hidden></small><small id="aux-standby-last" hidden></small></span><span id="aux-standby-status" aria-hidden="true">끔</span></button>
+  <button type="button" id="aux-standby-toggle" aria-label="스피커 켜짐 유지" aria-pressed="true" data-status="needs-gesture" aria-describedby="aux-standby-description aux-standby-countdown" title="음악을 멈춘 동안 10분마다 AUX 스피커로 작은 80Hz 저음을 3초간 보냅니다.">
+    <span class="aux-standby-copy"><span>스피커 켜짐 유지</span><small id="aux-standby-countdown" role="timer" aria-live="off" hidden></small><small id="aux-standby-last" hidden></small></span>
+    <span id="aux-standby-status" aria-hidden="true">켬</span>
+  </button>
 </div>
 </div></header>
 <div id="class-home-groups"></div></section>
@@ -94,12 +97,22 @@
 <div class="waveform-wrap" id="waveform-wrap"><canvas id="waveform" aria-hidden="true"></canvas><div class="waveform-empty" id="waveform-empty"><svg><use href="#i-music"/></svg><span>수업 음원을 연결하면 파형이 표시돼요</span></div><input type="range" id="seek" min="0" max="100" step="0.01" value="0" aria-label="재생 위치" disabled><div id="stop-marker-layer" class="stop-marker-layer" role="group" aria-label="선택한 주차의 정지 마커"></div><div class="loop-labels" aria-hidden="true"><span id="wave-start"></span><span id="wave-end"></span></div></div>
 <div class="timeline-labels"><div class="clock-caption-slot">
   <div class="shortcut-feedback" id="shortcut-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
-  <span class="clock-caption">현재 재생 시간</span>
+  <span class="clock-caption">현재 재생 시간 <strong id="current-rate">1배속</strong></span>
 </div><div class="playback-clock" role="timer" aria-label="현재 재생 시간" aria-live="off"><span id="current-time">00:00</span><span class="time-total"><span aria-hidden="true">/</span><span id="duration">--:--</span></span></div><div class="week-range-tools"><span class="range-summary" id="range-summary">연습 구간 00:00 – 00:30</span><button type="button" id="add-stop-marker" class="week-stop-control add-stop-marker" aria-label="현재 위치에 정지 마커 추가" aria-keyshortcuts="M" title="현재 위치에 마커 추가 (M) · 재생 중에는 이 지점부터 페이드아웃한 뒤 주차 시작점으로 돌아갑니다."><span class="marker-glyph" aria-hidden="true"></span>마커 추가 <kbd>M</kbd></button><button id="edit-week-stop" class="week-stop-control" type="button" aria-haspopup="dialog" aria-controls="modal"><span class="week-stop-symbol" aria-hidden="true"></span>자동 정지 <span id="week-stop-summary">꺼짐</span></button></div></div>
-<div class="transport"><div class="transport-side speed-control"><span class="control-label">재생 속도</span><div class="segmented" role="group" aria-label="재생 속도"><button data-rate="1" class="active" aria-pressed="true">1.0<span>×</span></button><button data-rate="0.8" aria-pressed="false">0.8<span>×</span></button></div><span class="micro-note">음정 유지</span></div><div class="transport-main" role="group" aria-label="곡 재생">
+<div class="transport"><div class="transport-side speed-control">
+  <div class="segmented" role="group" aria-label="재생 속도">
+    <button type="button" data-rate="1" class="active" aria-pressed="true" aria-label="1배속, 원래 속도" title="1배속 · 원래 속도"><svg aria-hidden="true"><use href="#i-check"/></svg>1×</button>
+    <button type="button" data-rate="0.8" aria-pressed="false" aria-label="0.8배속, 느린 연습" title="0.8배속 · 느린 연습"><svg aria-hidden="true"><use href="#i-check"/></svg>0.8×</button>
+  </div>
+</div><div class="transport-main" role="group" aria-label="곡 재생">
 <button type="button" class="track-skip" id="previous-track" title="이전 곡" aria-label="이전 곡" disabled><svg aria-hidden="true"><use href="#i-skip-prev"/></svg></button>
 <button type="button" class="play-button" id="play" aria-keyshortcuts="Space" aria-label="페이드 재생" disabled><svg aria-hidden="true"><use href="#i-play"/></svg><span>재생</span></button>
-<button type="button" class="track-skip" id="next-track" title="다음 곡" aria-label="다음 곡" disabled><svg aria-hidden="true"><use href="#i-skip-next"/></svg></button></div><div class="transport-side volume-control"><svg><use href="#i-volume"/></svg><input type="range" id="volume" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="볼륨" min="0" max="100" value="80"><span id="volume-label">80%</span></div><div class="transport-tools" role="group" aria-label="구간 이동과 재생 옵션">
+<button type="button" class="track-skip" id="next-track" title="다음 곡" aria-label="다음 곡" disabled><svg aria-hidden="true"><use href="#i-skip-next"/></svg></button></div>
+<div class="transport-side volume-control">
+  <label for="volume">전체 음량</label><span id="volume-label" aria-hidden="true">80%</span>
+  <input type="range" id="volume" aria-keyshortcuts="ArrowUp ArrowDown" min="0" max="100" value="80">
+  <button type="button" id="open-track-volume" aria-haspopup="dialog" aria-controls="modal" disabled>곡 음량 <b id="track-volume-badge">100%</b></button>
+</div><div class="transport-tools" role="group" aria-label="구간 이동과 재생 옵션">
 <button type="button" id="seek-start" title="구간 시작으로 이동" aria-label="구간 시작으로 이동" disabled><svg aria-hidden="true"><use href="#i-cue-start"/></svg><span>시작점</span></button>
 <button type="button" id="pause-playback" title="현재 위치에 일시정지" aria-label="현재 위치에 일시정지" disabled><svg aria-hidden="true"><use href="#i-pause"/></svg><span>일시정지</span></button>
 <button type="button" id="seek-end" title="구간 끝으로 이동" aria-label="구간 끝으로 이동" disabled><svg aria-hidden="true"><use href="#i-cue-end"/></svg><span>끝점</span></button>
@@ -163,5 +176,5 @@
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <output id="volume-key-feedback" popover="manual" role="status" aria-live="polite" aria-atomic="true" hidden></output>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.13"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.14"></script>
 </body></html>

@@ -1,3 +1,5 @@
+import { allLibraryTracks } from './library-model.js';
+
 // Audio is kept as its original Blob. Nothing is transcoded or uploaded.
 const DB_NAME = 'classroom-player-v1';
 export const pendingRepeatKey=DB_NAME+':pending-repeat:';
@@ -90,10 +92,29 @@ export function withStoredWeekRecords(library, stored) {
   });
   return {...library, teachers};
 }
-export async function saveLibrary(library) {
+// An ordinary save must not roll back a level adjusted on another track or in another tab.
+export function withStoredTrackVolumes(library, stored, editedTrackId) {
+  if (!stored) return library;
+  const levels = new Map(allLibraryTracks(stored).map(song => [song.id, song.volumePercent]));
+  function merge(song) {
+    if (song.id === editedTrackId || !levels.has(song.id) || levels.get(song.id) === song.volumePercent) return song;
+    const copy = {...song};
+    const level = levels.get(song.id);
+    if (level === undefined) delete copy.volumePercent;
+    else copy.volumePercent = level;
+    return copy;
+  }
+  const result = {...library, teachers:library.teachers.map(t => t.tracks ? {...t, tracks:t.tracks.map(merge)} : t)};
+  if (library.warmupTracks) result.warmupTracks = library.warmupTracks.map(merge);
+  return result;
+}
+export async function saveLibrary(library, editedTrackId) {
   await transaction('library', 'readwrite', store => {
     const request = store.get('main');
-    request.onsuccess = () => store.put(withStoredWeekRecords(library, request.result), 'main');
+    request.onsuccess = () => {
+      const merged = withStoredWeekRecords(library, request.result);
+      store.put(withStoredTrackVolumes(merged, request.result, editedTrackId), 'main');
+    };
     return request;
   });
   return 'main';

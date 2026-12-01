@@ -28,8 +28,8 @@ export function createAuxStandby({
   function currentStatus() {
     if (!enabled) return 'off';
     if (unavailable) return 'unavailable';
-    if (!volume) return 'muted';
     if (playing) return 'playing';
+    if (!volume) return 'muted';
     return context?.state === 'running' ? 'waiting' : 'needs-gesture';
   }
 
@@ -136,7 +136,7 @@ export function createAuxStandby({
     sync();
   }
 
-  async function activate() {
+  async function activate({ resume = true } = {}) {
     if (!enabled) return status;
     unavailable = false;
     if (context?.state === 'closed') releaseContext();
@@ -147,7 +147,7 @@ export function createAuxStandby({
         context.addEventListener('statechange', sync);
       }
       target = context;
-      if (target.state !== 'running') await target.resume();
+      if (resume && target.state !== 'running') await target.resume();
     } catch (error) {
       // A browser may require another gesture after interruption or autoplay denial.
       if (target && target !== context) return status;
@@ -169,6 +169,7 @@ export function createAuxStandby({
   return {
     get enabled() { return enabled; },
     get status() { return status; },
+    get needsActivation() { return enabled && !unavailable && context?.state !== 'running'; },
     get remainingSeconds() {
       return timer ? Math.max(0, Math.ceil((timer.deadline - elapsedNow()) / 1000)) : null;
     },

@@ -74,6 +74,12 @@ export function useFilenameTitles(library) {
   return library;
 }
 
+/** Older libraries and new songs play at their original level until adjusted. */
+export function getTrackVolumePercent(song) {
+  const value = song?.volumePercent;
+  return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 100;
+}
+
 /** Library migrations are additive. Existing lesson tracks, ranges and audio IDs stay intact. */
 export function normalizeLibrary(library) {
   if (!isRecord(library)) throw new Error('수업 정보를 읽을 수 없습니다.');
@@ -94,6 +100,7 @@ export function normalizeLibrary(library) {
   // Trims use original-source timestamps. In particular, never subtract the head trim from weeks.
   for (const track of allLibraryTracks(library)) {
     if (!isRecord(track)) continue;
+    if (track.volumePercent !== undefined) track.volumePercent = getTrackVolumePercent(track);
     if (track.manualCover!=null && !validManualCover(track.manualCover)) delete track.manualCover;
     if (track.trim === undefined) track.trim = { start: 0, end: null };
     else if (isRecord(track.trim)) {
@@ -198,6 +205,9 @@ export function validateBackup(value) {
     if (!isRecord(song) || typeof song.title !== 'string' || !optionalText(song.artist) ||
         !optionalText(song.fileName) || !optionalText(song.expectedFile)) throw new Error(message);
     if (song.manualCover!=null && !validManualCover(song.manualCover)) throw new Error('백업의 앨범 커버를 확인해 주세요.');
+    if (song.volumePercent !== undefined && song.volumePercent !== getTrackVolumePercent(song)) {
+      throw new Error('백업의 곡 음량을 확인해 주세요.');
+    }
     claimId(song.id, message);
     songIds.add(song.id);
     if (song.trim !== undefined && (!isRecord(song.trim) ||

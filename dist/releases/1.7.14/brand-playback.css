@@ -1,0 +1,31 @@
+/* A playback indicator. Only the existing four strokes move; the logo keeps its footprint. */
+@media (prefers-reduced-motion: no-preference) {
+  #go-home[data-playing] .brand-mark i {
+    transform-origin: center;
+    animation: brand-wave 1.32s ease-in-out infinite;
+  }
+
+  #go-home[data-playing] .brand-mark i:nth-child(2) {
+    --brand-crest: 1.02;
+    animation-duration: 1.46s;
+    animation-delay: -.48s;
+  }
+
+  #go-home[data-playing] .brand-mark i:nth-child(3) {
+    --brand-crest: 1.18;
+    animation-duration: 1.17s;
+    animation-delay: -.76s;
+  }
+
+  #go-home[data-playing] .brand-mark i:nth-child(4) {
+    animation-duration: 1.56s;
+    animation-delay: -.21s;
+  }
+
+  @keyframes brand-wave {
+    0%, 100% { transform: scaleY(1); }
+    25% { transform: scaleY(.58); }
+    54% { transform: scaleY(var(--brand-crest, 1.42)); }
+    77% { transform: scaleY(.8); }
+  }
+}
