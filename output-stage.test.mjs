@@ -52,7 +52,7 @@ test('reset drops every old PCM sample and mute outputs exact zero at any boost'
 });
 
 function node() {
-  return { routes: new Set(), gain: { value: 1, setValueAtTime(value) { this.value = value; } }, connect(target) { this.routes.add(target); }, disconnect() { this.routes.clear(); } };
+  return { routes: new Set(), gain: { value: 1, setValueAtTime(value) { this.value = value; } }, connect(target) { this.routes.add(target); }, disconnect(target) { if (target) this.routes.delete(target); else this.routes.clear(); } };
 }
 function workletContext() {
   const context = { currentTime: 0, state: 'running', destination: {}, loads: 0, createGain: node, audioWorklet: { addModule: async () => { context.loads++; } } };
@@ -85,6 +85,40 @@ test('output graph uses an untouched zero-dB route and only one boosted destinat
   assert.deepEqual([...input.routes], [context.destination]);
   assert.equal(stage.gate.routes.size, 0);
   stage.dispose();
+});
+
+test('the output meter samples separate channels after bypass or boost without changing the speaker route', async () => {
+  const { context, nodeFactory } = workletContext();
+  Object.assign(context, { sampleRate: 48000, destination: { channelCount: 2, channelInterpretation: 'speakers' }, createChannelSplitter: node });
+  let index = 0;
+  const samples = [.25, -.75];
+  context.createAnalyser = () => {
+    const channel = index++ % 2;
+    return { ...node(), getFloatTimeDomainData(buffer) { buffer.fill(samples[channel]); } };
+  };
+  const input = node(), stage = new OutputStage(context, input, context.destination, { nodeFactory });
+  assert.equal(stage.readPeak(), .75);
+  const { mix, splitter, analysers } = stage.meter;
+  assert.deepEqual([...input.routes], [context.destination, mix]);
+  assert.equal(mix.channelCount, 2);
+  assert.ok(analysers.every(node => node.routes.size === 0));
+  assert.ok(analysers.every(node => node.fftSize >= 48000 * .05));
+  await stage.prepare(3);
+  stage.activate(3);
+  assert.equal(splitter.routes.size, 0);
+  assert.equal(stage.meter, null);
+  assert.equal(stage.readPeak(), .75);
+  assert.deepEqual([...input.routes], [stage.node]);
+  assert.deepEqual([...stage.gate.routes], [context.destination, stage.meter.mix]);
+  stage.releaseMeter();
+  assert.deepEqual([...stage.gate.routes], [context.destination]);
+  stage.activate(0);
+  stage.readPeak();
+  stage.silence();
+  assert.equal(stage.meter, null);
+  assert.deepEqual([...input.routes], [context.destination]);
+  stage.dispose();
+  assert.equal(stage.readPeak(), 0);
 });
 
 class FakeAudio extends EventTarget {

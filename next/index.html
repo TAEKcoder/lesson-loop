@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.17">
+<html lang="ko" data-release="1.7.18">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -12,6 +12,7 @@
 <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.3" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-cue-start" viewBox="0 0 24 24"><path d="M4 5v14m15-7H9m5-5-5 5 5 5"/></symbol>
 <symbol id="i-cue-end" viewBox="0 0 24 24"><path d="M20 5v14M5 12h10m-5-5 5 5-5 5"/></symbol>
+<symbol id="i-mini-window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><rect x="11" y="10" width="7" height="6" rx="1" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" stroke-linecap="round"/></symbol>
@@ -49,7 +50,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.17</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.18</span></div>
 </div>
 </div></div>
 </aside>
@@ -91,7 +92,7 @@
 <div class="player-layout" id="player-deck">
 <div class="player-weeksrail" aria-label="주차별 연습 구간"><section class="weeks-section" id="weeks-section"><div class="section-heading"><div><h2>주차별 구간 <span>4 WEEKS</span></h2></div></div><div class="week-grid" id="week-grid"></div></section></div>
 <div class="player-main">
-<div class="player-top"><div class="record-art" id="record-art"><div class="vinyl" aria-hidden="true"><span>ll.</span></div><img class="album-cover" alt="" decoding="async"><button type="button" id="refresh-cover" aria-label="앨범 커버 새로고침" title="앨범 커버 새로고침" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>커버 새로고침</span></button></div><div class="song-heading"><div class="track-toolbar" id="track-toolbar"><div class="mini-label" id="track-label">CLASS TRACK</div><button type="button" class="open-playlist" id="open-playlist" aria-haspopup="dialog" aria-controls="playlist-dialog"><svg aria-hidden="true"><use href="#i-list"/></svg>곡 목록</button><button type="button" class="open-playlist" id="edit-teacher" aria-haspopup="dialog" aria-controls="class-manager"><svg aria-hidden="true"><use href="#i-settings"/></svg> 수업 관리</button><button type="button" class="open-playlist hidden" id="back-to-class">수업곡으로 돌아가기</button><button type="button" class="open-playlist" id="open-lyrics" aria-haspopup="dialog" aria-controls="modal" disabled><svg aria-hidden="true"><use href="#i-lyrics"/></svg>가사</button><button type="button" class="open-playlist" id="review-cover" aria-haspopup="dialog" aria-controls="cover-review" disabled>곡 정보 확인</button></div><h2 id="track-title">Midnight Steps</h2><p id="track-artist">Loop Lab</p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions" id="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button></div></div>
+<div class="player-top"><div class="record-art" id="record-art"><div class="vinyl" aria-hidden="true"><span>ll.</span></div><img class="album-cover" alt="" decoding="async"><button type="button" id="refresh-cover" aria-label="앨범 커버 새로고침" title="앨범 커버 새로고침" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>커버 새로고침</span></button></div><div class="song-heading"><div class="track-toolbar" id="track-toolbar"><div class="mini-label" id="track-label">CLASS TRACK</div><button type="button" class="open-playlist" id="open-playlist" aria-haspopup="dialog" aria-controls="playlist-dialog"><svg aria-hidden="true"><use href="#i-list"/></svg>곡 목록</button><button type="button" class="open-playlist" id="edit-teacher" aria-haspopup="dialog" aria-controls="class-manager"><svg aria-hidden="true"><use href="#i-settings"/></svg> 수업 관리</button><button type="button" class="open-playlist hidden" id="back-to-class">수업곡으로 돌아가기</button><button type="button" class="open-playlist" id="open-mini-player" title="항상 위 미니 플레이어 열기" hidden><svg aria-hidden="true"><use href="#i-mini-window"/></svg><span>미니 플레이어</span></button><button type="button" class="open-playlist" id="open-lyrics" aria-haspopup="dialog" aria-controls="modal" disabled><svg aria-hidden="true"><use href="#i-lyrics"/></svg>가사</button><button type="button" class="open-playlist" id="review-cover" aria-haspopup="dialog" aria-controls="cover-review" disabled>곡 정보 확인</button></div><h2 id="track-title">Midnight Steps</h2><p id="track-artist">Loop Lab</p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions" id="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button></div></div>
 <div class="player-divider"></div>
 <div class="playback-meta">
   <span class="section-tag" id="active-week-tag">WEEK 01 <span>1주차 구간</span></span>
@@ -117,7 +118,11 @@
 <button type="button" class="play-button" id="play" aria-keyshortcuts="Space" aria-label="페이드 재생" disabled><svg aria-hidden="true"><use href="#i-play"/></svg><span>재생</span></button>
 <button type="button" class="track-skip" id="next-track" title="다음 곡" aria-label="다음 곡" disabled><svg aria-hidden="true"><use href="#i-skip-next"/></svg></button></div>
 <div class="transport-side volume-control">
-  <label for="volume">전체 음량</label><span id="volume-label" aria-hidden="true">80%</span>
+  <div class="volume-caption">
+    <label for="volume">전체 음량</label>
+    <button id="volume-guide" type="button" aria-label="음량 조절 안내" title="음량 조절 안내" aria-haspopup="dialog" aria-controls="modal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.25"/></svg></button>
+  </div>
+  <span id="volume-label" aria-hidden="true">80%</span>
   <input type="range" id="volume" aria-keyshortcuts="ArrowUp ArrowDown" min="0" max="100" value="80">
 </div><div class="transport-tools" role="group" aria-label="구간 이동과 재생 옵션">
 <button type="button" id="seek-start" title="구간 시작으로 이동" aria-label="구간 시작으로 이동" disabled><svg aria-hidden="true"><use href="#i-cue-start"/></svg><span>시작점</span></button>
@@ -183,5 +188,67 @@
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <output id="volume-key-feedback" popover="manual" role="status" aria-live="polite" aria-atomic="true" hidden></output>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.17"></script>
+<template id="mini-player-template">
+  <style>
+:root {
+  color-scheme:dark;
+  --bg:#202025; --surface:#302f36; --text:#f6f4f7; --muted:#b9b5bf; --accent:#f198aa;
+  font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); }
+main { padding:12px 14px; display:grid; gap:9px; }
+header { min-width:0; }
+h1,p { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#mini-context { color:var(--muted); font-size:12px; font-weight:600; }
+h1 { font-size:17px; letter-spacing:-.035em; }
+.timing { display:flex; align-items:center; gap:12px; }
+#mini-time { font-size:clamp(34px,12vw,54px); line-height:1; font-weight:680; letter-spacing:-.065em; }
+.details { display:grid; gap:3px; min-width:0; font-size:12px; line-height:1.25; color:var(--muted); }
+#mini-range { color:var(--text); font-weight:600; }
+#mini-weeks { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+[hidden] { display:none !important; }
+button {
+  font-family:inherit; font-size:13px; font-weight:600; line-height:1.15;
+  min-width:0; min-height:34px; padding:5px 4px; border-radius:8px;
+  background:var(--surface); color:var(--muted); border:1px solid color-mix(in srgb,var(--muted) 23%,transparent);
+  display:inline-flex; align-items:center; justify-content:center; gap:3px; cursor:pointer;
+}
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+button:active:not(:disabled) { transform:translateY(1px); }
+button:disabled { opacity:.45; cursor:default; }
+button[aria-pressed=true] { color:var(--text); font-weight:750; background:color-mix(in srgb,var(--accent) 24%,var(--surface)); border-color:color-mix(in srgb,var(--accent) 69%,var(--bg)); }
+.transport { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(82px,1.35fr); gap:5px; }
+.rates { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+#mini-play { background:var(--text); color:var(--bg); border-color:transparent; }
+svg { fill:currentColor; width:15px; height:15px; flex:none; }
+#mini-play:not(.stops) rect,#mini-play.stops path { display:none; }
+@media (max-width:275px) {
+  main { padding:9px; gap:7px; }
+  #mini-pause span { display:none; }
+  .transport { grid-template-columns:minmax(64px,1fr) 36px minmax(80px,1fr); }
+}
+@media (forced-colors:active) {
+  button[aria-pressed=true],#mini-play { background:Highlight; color:HighlightText; border-color:Highlight; forced-color-adjust:none; }
+}
+  </style>
+  <main>
+    <header><p id="mini-context"></p><h1 id="mini-song"></h1></header>
+    <div class="timing">
+      <span id="mini-time" role="timer" aria-label="현재 재생 시간" aria-live="off">00:00</span>
+      <div class="details"><span id="mini-range"></span><span id="mini-state"></span></div>
+    </div>
+    <div id="mini-weeks" role="group" aria-label="주차 선택">
+      <button type="button" data-mini-week="0">1주차</button><button type="button" data-mini-week="1">2주차</button>
+      <button type="button" data-mini-week="2">3주차</button><button type="button" data-mini-week="3">4주차</button>
+    </div>
+    <div class="transport">
+      <button id="mini-play" type="button" aria-keyshortcuts="Space"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8Z"/><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span>재생</span></button>
+      <button id="mini-pause" type="button" aria-label="현재 위치에 일시정지" title="현재 위치에 일시정지"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="4"/></svg><span>일시정지</span></button>
+      <div class="rates" role="group" aria-label="배속 선택"><button type="button" data-mini-rate="1">1×</button><button type="button" data-mini-rate="0.8">0.8×</button></div>
+    </div>
+  </main>
+</template>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.18"></script>
 </body></html>

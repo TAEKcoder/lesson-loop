@@ -122,6 +122,7 @@ export class OutputStage {
     }
   }
   activate(db) {
+    this.releaseMeter();
     this.input.disconnect();
     this.gate?.disconnect();
     this.activeDb = db;
@@ -139,6 +140,7 @@ export class OutputStage {
     if (this.gate) this.gate.gain.setValueAtTime(this.muted || this.silenced ? 0 : 1, this.context.currentTime);
   }
   silence() {
+    this.releaseMeter();
     this.silenced = true;
     if (this.gate) this.gate.gain.setValueAtTime(0, this.context.currentTime);
     this.node?.port.postMessage({ type: 'reset' });
@@ -157,7 +159,47 @@ export class OutputStage {
       this.node.port.postMessage({ type: 'reset', id });
     });
   }
+  /** Sample the exact post-fader output. The analysers are terminal branches. */
+  readPeak() {
+    if (this.disposed || this.context.state !== 'running') return 0;
+    if (!this.meter) {
+      const source = this.activeDb > 0 ? this.gate : this.input;
+      // Match the destination's speaker mix, then measure channels separately so
+      // opposite-polarity stereo and hard-panned music are measured correctly.
+      const mix = this.context.createGain();
+      mix.channelCount = this.destination.channelCount;
+      mix.channelCountMode = 'explicit';
+      mix.channelInterpretation = this.destination.channelInterpretation;
+      const splitter = this.context.createChannelSplitter(mix.channelCount);
+      const fftSize = Math.min(32768, 2 ** Math.ceil(Math.log2(this.context.sampleRate * .08)));
+      const analysers = Array.from({ length: mix.channelCount }, (_, channel) => {
+        const analyser = this.context.createAnalyser();
+        analyser.fftSize = fftSize;
+        splitter.connect(analyser, channel);
+        return analyser;
+      });
+      mix.connect(splitter);
+      source.connect(mix);
+      this.meter = { source, mix, splitter, analysers, samples: new Float32Array(fftSize) };
+    }
+    const { analysers, samples } = this.meter;
+    let peak = 0;
+    for (const analyser of analysers) {
+      analyser.getFloatTimeDomainData(samples);
+      for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+    }
+    return peak;
+  }
+  releaseMeter() {
+    if (!this.meter) return;
+    const { source, mix, splitter } = this.meter;
+    source.disconnect(mix);
+    mix.disconnect();
+    splitter.disconnect();
+    this.meter = null;
+  }
   dispose() {
+    this.releaseMeter();
     this.disposed = true; this.input.disconnect(); this.gate?.disconnect(); this.node?.disconnect();
     for (const { reject, timer } of this.pending.values()) { clearTimeout(timer); reject(new DOMException('Output stage disposed.', 'AbortError')); }
     this.pending.clear();

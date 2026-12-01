@@ -36,15 +36,8 @@ if output_stage:
     # bytes, including its exports and processor registration. Only the window
     # copy's relative URL is replaced; file:// cannot resolve sibling modules.
     encoded_worklet = base64.b64encode((source / 'output-stage.js').read_bytes()).decode('ascii')
-    worklet_bootstrap = '''
-const BUNDLED_OUTPUT_WORKLET_BASE64 = "''' + encoded_worklet + '''";
-const BUNDLED_OUTPUT_WORKLET_URL = URL.createObjectURL(new Blob([
-  Uint8Array.from(atob(BUNDLED_OUTPUT_WORKLET_BASE64), byte => byte.charCodeAt(0))
-], { type: 'text/javascript' }));
-window.addEventListener('pagehide', event => {
-  if (!event.persisted) URL.revokeObjectURL(BUNDLED_OUTPUT_WORKLET_URL);
-});
-'''
+    # Chromium's AudioWorklet loader rejects blob:null URLs from a local file.
+    worklet_bootstrap = f'const BUNDLED_OUTPUT_WORKLET_URL = "data:text/javascript;base64,{encoded_worklet}";'
     output_stage, count = re.subn(
         r"new URL\(['\"]\./output-stage\.js['\"],\s*import\.meta\.url\)\.href",
         'BUNDLED_OUTPUT_WORKLET_URL', output_stage,
@@ -64,6 +57,7 @@ modules = [
     inline_module('audio-engine.js'),
     inline_module('storage.js'),
     scoped_module('playback-shortcut.js', ['bindPlaybackSpace','bindLessonShortcuts']),
+    scoped_module('mini-player.js', ['createMiniPlayer']),
     scoped_module('week-attendance.js', ['renderWeekGrid']),
     scoped_module('sidebar-layout.js', ['bindSidebarLayout']),
     scoped_module('aux-standby.js', ['createAuxStandby']),
@@ -72,6 +66,7 @@ modules = [
     scoped_module('player-mode-motion.js', ['createPlayerModeMotion']),
     scoped_module('shortcut-feedback.js', ['createShortcutFeedback']),
     scoped_module('fade-monitor.js', ['createFadeMonitor']),
+    scoped_module('music-output-meter.js', ['musicOutputSection','monitorMusicOutput']),
     scoped_module('wave-trim.js', ['createWaveTrim']),
     scoped_module('week-markers.js', ['getWeekStopMarkers','selectWeekStopMarker','removeWeekStopMarker','moveWeekStopMarker','reconcileWeekMarkers','validWeekMarkers']),
     scoped_module('marker-gestures.js', ['bindMarkerGestures']),

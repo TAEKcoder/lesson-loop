@@ -88,6 +88,15 @@ export class AudioEngine extends EventTarget {
   get _outputMuted() { return this._volume === 0 || this.trackVolume === 0; }
   get outputGainDb() { return this._outputGainDb; }
   get outputMode() { return this._outputMode; }
+  readMusicOutputPeak() {
+    if (this._outputMode === 'native') return null;
+    if (this._disposed || this._state === 'error' || !this.isPlaying || this._outputMuted) {
+      this.releaseMusicOutputMeter();
+      return 0;
+    }
+    return this._outputStage?.readPeak() ?? 0;
+  }
+  releaseMusicOutputMeter() { this._outputStage?.releaseMeter?.(); }
   get rateChanging() { return Boolean(this._rateRequest); }
   get fadeDuration() { return this._fade; }
   get loop() { return { ...this._loop }; }

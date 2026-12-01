@@ -5,7 +5,9 @@ import { createViewMotion } from './view-motion.js';
 import { createPlayerModeMotion } from './player-mode-motion.js';
 import { createShortcutFeedback } from './shortcut-feedback.js';
 import { bindPlaybackSpace, bindLessonShortcuts } from './playback-shortcut.js';
+import { createMiniPlayer } from './mini-player.js';
 import { createFadeMonitor } from './fade-monitor.js';
+import { musicOutputSection, monitorMusicOutput } from './music-output-meter.js';
 import { createClassHome } from './class-home.js';
 import { createWaveTrim } from './wave-trim.js';
 import { createLyricsDisplay } from './track-lyrics.js';
@@ -17,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.17';
+import AudioEngine from './audio-engine.js?v=1.7.18';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -218,6 +220,7 @@ function renderView(){
 function showHome(){
  if(homeOpen){homePlayRequest=null;++navigationId;syncAuxPlayback();return;}
  homePlayRequest=null;
+ miniPlayer.close();
  modeMotion.cancel();previewingSelection=false;clearShortcut();++navigationId;homeOpen=true;waveTrim.cancel();closeMarkerMenu();warmupQueue.cancel();warmupQueue.invalidate();
  if(sourceSwitching){++switching;weekAction++;sourceSwitching=false;homeNeedsLoad=true;}
  homeStop=(engine.isPlaying || ['starting','stopping','pausing'].includes(engine.state)||engine.rateChanging)?
@@ -376,7 +379,21 @@ function renderControls(){
  $('restart').setAttribute('aria-label',isWarmup()?'곡 처음부터 재생':'주차 시작부터 재생');
  renderQueueControls();
  updateTime();
+ miniPlayer.sync();
 }
+const miniPlayer=createMiniPlayer({
+ button:$('open-mini-player'),template:$('mini-player-template'),
+ read:()=>{
+   const warmup=isWarmup(),range=week();
+   return {song:track()?.title || '음원 연결 대기',warmup,
+     context:warmup?'준비운동':teacher().name+' 선생님 · '+(library.selectedWeek+1)+'주차',
+     range:timeText(range.start)+' – '+(range.end===null?'곡 끝':timeText(range.end)),
+     blocked:homeOpen || restoring || isImporting || !$('empty-upload-panel').hidden};
+ },
+ clock:()=>formatTime(displayPosition()),
+ adjustVolume:step=>{if(setPlayerVolume(library.settings.volume*100+step))void persist();},
+ onError:message=>toast(message,true)
+});
 function emptyTargetKey(){
  return JSON.stringify([isWarmup()?'warmup':teacher()?.id,track()?.id||'']);
 }
@@ -899,7 +916,9 @@ async function importAudio(files){
   navigator.storage?.persist?.().catch(()=>{});
  }finally{isImporting=false;$('connect-audio').disabled=false;renderQueueControls();}
 }
+let disposeMusicMeter;
 function showModal(title,html,eyebrow='LESSON LOOP'){
+ disposeMusicMeter?.();disposeMusicMeter=null;
  trimAnalysisAbort?.abort();trimAnalysisAbort=null;
  const dialog=$('modal');
  changeDialogPanel(dialog,()=>{
@@ -1424,7 +1443,8 @@ function showSettings(){
   <div class="button-row"><button type="button" class="secondary-button" id="aux-preview" aria-describedby="aux-preview-hint">신호 한 번 시험</button></div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
- showModal('재생 설정 · 백업',`<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생은 시작점에서 볼륨만 서서히 커집니다. 정지는 볼륨이 서서히 작아진 뒤 선택한 주차의 시작점으로 돌아갑니다. 준비운동곡은 다듬은 시작점으로 돌아갑니다. 정지 중 재생을 누르면 시작점으로 이동한 뒤 다시 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div>${auxSection}<div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
+ showModal('재생 설정 · 백업',`<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생은 시작점에서 볼륨만 서서히 커집니다. 정지는 볼륨이 서서히 작아진 뒤 선택한 주차의 시작점으로 돌아갑니다. 준비운동곡은 다듬은 시작점으로 돌아갑니다. 정지 중 재생을 누르면 시작점으로 이동한 뒤 다시 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div>${musicOutputSection}${auxSection}<div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
+ disposeMusicMeter=monitorMusicOutput($('modal'),()=>engine);
  $('fade-setting').onchange=e=>{library.settings.fade=Number(e.target.value);engine.setFade(library.settings.fade);applyLoop();persist();renderControls();};
  $('output-gain-setting').onchange=e=>{library.settings.outputGainDb=Number(e.target.value);engine.setOutputGainDb(library.settings.outputGainDb);renderControls();persist();};
  $('aux-preview').onclick=()=>{
@@ -1787,6 +1807,14 @@ function setPlayerVolume(percent){
 }
 $('volume').oninput=e=>setPlayerVolume(Number(e.target.value));
 $('volume').onchange=()=>persist();
+$('volume-guide').onclick=event=>{
+ event.currentTarget.focus({preventScroll:true});
+ showModal('음량 조절 안내',`<dl class="volume-guide-list">
+   <div><dt>교실과 방송 음악</dt><dd>Lesson Loop 전체 음량</dd></div>
+   <div><dt>교실 음악만</dt><dd>파티박스 볼륨 노브</dd></div>
+   <div><dt>방송 음악만</dt><dd>OBS 음악 페이더</dd></div>
+ </dl>`);
+};
 function renderTrackVolume(){
  const song=track(),percent=getTrackVolumePercent(song);
  if(unsavedWaveVolume && unsavedWaveVolume!==song)saveWaveVolume();
