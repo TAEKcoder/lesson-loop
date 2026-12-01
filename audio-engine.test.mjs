@@ -21,7 +21,7 @@ class FakeAudio extends EventTarget {
   defaultPlaybackRate = 1;
   error = null;
   pendingPlay = null;
-  pause() { this.paused = true; this.dispatchEvent(new Event('pause')); }
+  pause() { if (!this.paused) { this.paused = true; this.dispatchEvent(new Event('pause')); } }
   play() { this.playPositions.push(this.currentTime); this.paused = false; this.ended = false; return this.pendingPlay || Promise.resolve(); }
   load() { this.playbackRate = this.defaultPlaybackRate; this.loadCalls++; if (this.autoMetadata && this.src) queueMicrotask(() => this.metadata()); }
   removeAttribute(name) { if (name === 'src') { this.sourceCleared = true; this.src = ''; } }
@@ -59,6 +59,7 @@ function setup(options = {}) {
   const revoked = [];
   const createdBlobs = [];
   const engine = new AudioEngine({ audio, prepareAudio: options.prepareAudio || (blob => ({ blob, mode: 'native', precise: true })), audioFactory: () => { const next = new FakeAudio(); next.readyState = 0; next.autoMetadata = options.autoMetadata !== false; next.metadataReadyState = options.replacementReadyState ?? 4; next.asyncSeek = engine.audio.asyncSeek; next.playPositions = playPositions; elements.push(next); return next; }, contextFactory: () => context,
+    outputMode: options.outputMode, nativeNow: options.nativeNow,
     requestAnimationFrame: () => ++id, cancelAnimationFrame() {},
     setTimeout: (fn, ms) => { jobs.set(++id, { fn, ms }); return id; },
     clearTimeout: timer => jobs.delete(timer),
@@ -80,9 +81,10 @@ test('track volume feeds a separate gain through decoder changes and does not re
   await s.loaded();
   s.engine.setVolume(.8);
   await s.engine.play();
-  const [master, track] = s.gains;
+  const [master, track, boundary] = s.gains;
   assert.equal(s.sources[0].output, track);
-  assert.equal(track.output, master);
+  assert.equal(track.output, boundary);
+  assert.equal(boundary.output, master);
   assert.equal(track.gain.value, .5);
   const fades = [...s.calls];
   s.context.currentTime = .5;
@@ -112,6 +114,141 @@ test('track volume feeds a separate gain through decoder changes and does not re
   assert.equal(s.audio.muted, true);
   s.engine.dispose();
   assert.equal(track.output, null);
+});
+
+test('a delayed week callback hands the already-attenuated audio to a manual stop', async () => {
+  const s = setup();
+  await s.loaded();
+  s.engine.setRate(.8);
+  s.engine.setPlaybackRange(0, 4, { fadeTailLimit: 10, fadeOutSeconds: 1 });
+  let ended = 0;
+  s.engine.on('segmentend', () => ended++);
+  await s.engine.play();
+  const boundary = s.gains[2];
+  assert.deepEqual(boundary.events.slice(-2), [['set', 1, 5], ['ramp', 0, 6]]);
+  // The renderer reaches the middle of the tail with all UI callbacks held.
+  s.context.currentTime = 5.5;
+  s.audio.currentTime = 4.4;
+  const stopped = s.engine.stop(0);
+  assert.ok(Math.abs(s.engine.visualState.masterGain - .425) < 1e-8);
+  assert.ok(Math.abs(s.calls.at(-1)[2] - 6) < 1e-8);
+  s.context.currentTime = 6;
+  s.run(501);
+  assert.equal(await stopped, true);
+  assert.equal(s.engine.currentTime, 0);
+  assert.equal(ended, 0);
+  s.engine.dispose();
+});
+
+test('a trim boundary is automated before the file ends and rescheduled when playback stalls or seeks', async () => {
+  const s = setup();
+  await s.loaded();
+  s.engine.setPlaybackRange(0, 8, { fadeOutSeconds: 1 });
+  await s.engine.play();
+  const boundary = s.gains[2];
+  assert.deepEqual(boundary.events.slice(-2), [['set', 1, 7], ['ramp', 0, 8]]);
+  s.context.currentTime = 2;
+  s.audio.currentTime = 2;
+  s.audio.dispatchEvent(new Event('waiting'));
+  assert.deepEqual(boundary.events.slice(-2), [['cancel', 2], ['set', 1, 2]]);
+  s.context.currentTime = 5;
+  s.audio.dispatchEvent(new Event('playing'));
+  assert.deepEqual(boundary.events.slice(-2), [['set', 1, 10], ['ramp', 0, 11]]);
+  s.engine.seek(5);
+  assert.deepEqual(boundary.events.slice(-2), [['set', 1, 7], ['ramp', 0, 8]]);
+  s.context.currentTime = 7.5;
+  s.audio.currentTime = 7.5;
+  s.audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(s.engine.segmentEnding, true);
+  assert.equal(s.engine.visualState.masterGain, .425);
+  assert.deepEqual(s.calls.at(-1), ['ramp', 0, 8]);
+  s.engine.dispose();
+});
+
+test('the native mini clock begins following a cue before throttled main-window callbacks run', async () => {
+  let now = 0;
+  const s = setup({ outputMode: 'native', nativeNow: () => now });
+  await s.loaded();
+  s.engine.setPlaybackRange(0, 4, { fadeTailLimit: 6, fadeOutSeconds: .3 });
+  await s.engine.play();
+  now = 2000;
+  s.audio.currentTime = 2;
+  assert.equal(s.engine.sampleNativeFade(), false);
+  now = 3800;
+  s.audio.currentTime = 3.8;
+  assert.equal(s.engine.sampleNativeFade(), true);
+  assert.equal(s.engine.segmentEnding, false);
+  now = 4000;
+  s.audio.currentTime = 4;
+  assert.equal(s.engine.sampleNativeFade(), true);
+  assert.equal(s.engine.segmentEnding, true);
+  now = 4150;
+  s.audio.currentTime = 4.15;
+  assert.equal(s.engine.sampleNativeFade(), true);
+  assert.ok(Math.abs(s.audio.volume - .425) < 1e-8);
+  let completions = 0;
+  s.engine.on('segmentend', () => completions++);
+  const stale = [...s.jobs.values()].map(job => job.fn);
+  now = 4300;
+  s.audio.currentTime = 4.3;
+  s.engine.sampleNativeFade();
+  assert.equal(completions, 1);
+  assert.equal(s.audio.paused, true);
+  assert.equal(s.audio.volume, 0);
+  for (const callback of stale) callback();
+  assert.equal(completions, 1);
+  s.engine.dispose();
+});
+
+test('native mini true-pause settles at silence even with the opener timers withheld', async () => {
+  let now = 0;
+  const s = setup({ outputMode: 'native', nativeNow: () => now });
+  await s.loaded();
+  s.engine.setFade(.3);
+  await s.engine.play();
+  now = 1000;
+  s.audio.currentTime = 1;
+  const paused = s.engine.pause();
+  const stale = [...s.jobs.values()].map(job => job.fn);
+  now = 1150;
+  s.audio.currentTime = 1.15;
+  s.engine.sampleNativeFade();
+  assert.equal(s.audio.paused, false);
+  assert.ok(Math.abs(s.audio.volume - .425) < 1e-8);
+  now = 1300;
+  s.audio.currentTime = 1.3;
+  s.engine.sampleNativeFade();
+  assert.equal(s.audio.paused, true);
+  assert.equal(s.audio.volume, 0);
+  assert.equal(await paused, true);
+  assert.equal(s.engine.currentTime, 1.3);
+  s.audio.autoMetadata = true;
+  assert.equal(await s.engine.play(), true);
+  for (const callback of stale) callback();
+  assert.equal(s.audio.paused, false);
+  assert.equal(s.engine.state, 'playing');
+  s.engine.dispose();
+});
+
+test('manual stop follows an advancing Web Audio clock through a delayed fade and settles if interrupted', async () => {
+  for (const interrupted of [false, true]) {
+    const s = setup();
+    await s.loaded();
+    await s.engine.play();
+    s.context.currentTime = 1;
+    const stopped = s.engine.stop(0);
+    s.context.currentTime = 1.4;
+    s.run(1000);
+    assert.equal(s.audio.paused, false);
+    assert.ok(Math.abs(s.engine.visualState.masterGain - .51) < 1e-8);
+    if (interrupted) s.context.state = 'interrupted';
+    else s.context.currentTime = 2;
+    s.run(601);
+    assert.equal(await stopped, true);
+    assert.equal(s.engine.currentTime, 0);
+    assert.equal(s.audio.paused, true);
+    s.engine.dispose();
+  }
 });
 
 test('play fades from silence and pause waits for fade before pausing', async () => {

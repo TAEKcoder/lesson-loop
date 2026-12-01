@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.25';
+import AudioEngine from './audio-engine.js?v=1.7.26';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -463,7 +463,7 @@ const miniPlayer=createMiniPlayer({
    return saveWeekAttendance(ownerId,index,parseWeekRecord({date:'',attendance:value,memo:''})?.attendance??null);
  },
  saveWeekRange:saveMiniWeekRange,
- clock:()=>formatTime(displayPosition()),renderWallClock,
+ clock:()=>formatTime(displayPosition()),renderWallClock,sampleNativeFade:()=>engine.sampleNativeFade(),
  readWave:()=>{
    const song=track(), ready=!!activeBlob && activeTrackId===song?.id;
    const duration=previewingSelection?sourceDuration(song):ready?engine.duration:0;

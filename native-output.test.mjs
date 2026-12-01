@@ -77,6 +77,49 @@ test('a bounded end timer completes fade-in when requestAnimationFrame is suspen
   close(s);
 });
 
+test('the element follows a full fade-out when the main window stops painting', () => {
+  const s = setup();
+  s.parameter.setValueAtTime(.8, 0).linearRampToValueAtTime(0, 1);
+  for (let ms = 50; ms <= 1000; ms += 50) {
+    s.advance(ms, { raf: false });
+    assert.ok(Math.abs(s.audio.volume - .8 * (1 - ms / 1000)) < 1e-9);
+  }
+  assert.equal(s.frames.size, 0); assert.equal(s.timers.size, 0);
+  close(s);
+});
+
+test('native media progress also advances the fade between delayed timer and frame callbacks', () => {
+  const s = setup();
+  s.audio = new EventTarget();
+  s.parameter.setValueAtTime(1, 0).linearRampToValueAtTime(0, 1);
+  const originalAudio = s.audio;
+  s.advance(250, { raf: false, timeouts: false });
+  originalAudio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(originalAudio.volume, .75);
+  s.audio = new EventTarget(); s.output.refreshAudio();
+  s.advance(500, { raf: false, timeouts: false });
+  originalAudio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(originalAudio.volume, 0); assert.equal(s.audio.volume, .75);
+  s.audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(s.audio.volume, .5);
+  close(s);
+  s.audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(s.audio.volume, 0);
+});
+
+test('the mini window can sample an active fade to completion while opener callbacks are suspended', () => {
+  const s = setup();
+  assert.equal(s.output.sampleActiveFade(), false);
+  s.parameter.setValueAtTime(1, 0).linearRampToValueAtTime(0, 1);
+  s.advance(400, { raf: false, timeouts: false });
+  assert.equal(s.output.sampleActiveFade(), true); assert.equal(s.audio.volume, .6);
+  s.advance(1000, { raf: false, timeouts: false });
+  assert.equal(s.output.sampleActiveFade(), false); assert.equal(s.audio.volume, 0);
+  assert.equal(s.timers.size, 0); assert.equal(s.frames.size, 0);
+  close(s);
+  assert.equal(s.output.sampleActiveFade(), false);
+});
+
 test('cancel and reverse preserve the current level without an old endpoint returning', () => {
   const s = setup();
   s.parameter.setValueAtTime(0, 0).linearRampToValueAtTime(1, 1);

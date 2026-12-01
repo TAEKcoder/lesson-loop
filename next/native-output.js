@@ -66,12 +66,21 @@ export function createNativeOutput(options = {}) {
     const value = valueAt(time);
     events = [{ type: 'set', time, value, order: serial++ }, ...events.filter(event => event.time > time)];
   };
+  const sampleActiveFade = () => {
+    if (boundaryTimer === null || disposed) return false;
+    synchronize();
+    return boundaryTimer !== null;
+  };
   const applyVolume = value => {
     const audio = getAudio();
     if (audio !== lastAudio) {
       // A replaced element must never keep the old envelope's last output.
-      if (lastAudio) lastAudio.volume = 0;
+      if (lastAudio) {
+        lastAudio.removeEventListener?.('timeupdate', sampleActiveFade);
+        lastAudio.volume = 0;
+      }
       lastAudio = audio || null;
+      if (!disposed) audio?.addEventListener?.('timeupdate', sampleActiveFade);
     }
     if (audio) audio.volume = disposed ? 0 : gainValue(value);
   };
@@ -83,20 +92,24 @@ export function createNativeOutput(options = {}) {
     if (frame !== null) caf(frame);
     frame = null;
   };
-  const pendingBoundary = time => events.find(event => event.time > time)?.time ?? null;
   const synchronize = () => {
     if (disposed) return;
     const time = clock();
     applyVolume(valueAt(time) * (trackEnvelope ? gainAtTime(trackEnvelope, time) : 1));
-    let next = pendingBoundary(time);
-    if (trackEnvelope && trackEnvelope.endAt > time) next = Math.min(next ?? Infinity, trackEnvelope.endAt);
-    if (next === null) { cancelFrame(); cancelBoundary(); return; }
-    if (frame === null) frame = raf(() => { frame = null; synchronize(); });
-    if (boundaryTimer === null || boundaryAt !== next) {
-      cancelBoundary(); boundaryAt = next;
+    const nextEvent = events.find(event => event.time > time);
+    const trackRamping = trackEnvelope && trackEnvelope.endAt > time;
+    const next = Math.min(nextEvent?.time ?? Infinity, trackRamping ? trackEnvelope.endAt : Infinity);
+    if (!Number.isFinite(next)) { cancelFrame(); cancelBoundary(); return; }
+    const ramping = nextEvent?.type === 'ramp' || trackRamping;
+    if (ramping && frame === null) frame = raf(() => { frame = null; synchronize(); });
+    // The main window may stop painting while the mini player controls playback.
+    // Sample an active fade between its endpoints even without animation frames.
+    const wakeAt = ramping ? Math.min(next, time + .025) : next;
+    if (boundaryTimer === null || wakeAt < boundaryAt) {
+      cancelBoundary(); boundaryAt = wakeAt;
       boundaryTimer = setTimer(() => {
         boundaryTimer = null; boundaryAt = null; synchronize();
-      }, Math.max(1, Math.ceil((next - time) * 1000)));
+      }, Math.max(1, Math.ceil((wakeAt - time) * 1000)));
     }
   };
 
@@ -135,6 +148,7 @@ export function createNativeOutput(options = {}) {
     if (disposed) return;
     closedTime = clock(); disposed = true;
     cancelFrame(); cancelBoundary();
+    lastAudio?.removeEventListener?.('timeupdate', sampleActiveFade);
     events = [{ type: 'set', time: closedTime, value: 0, order: serial++ }];
     applyVolume(0);
   };
@@ -153,7 +167,7 @@ export function createNativeOutput(options = {}) {
   };
   synchronize();
   const setTrackEnvelope = ramp => { trackEnvelope = ramp; synchronize(); };
-  return { context, gain, refreshAudio, setTrackEnvelope, dispose };
+  return { context, gain, refreshAudio, sampleActiveFade, setTrackEnvelope, dispose };
 }
 
 export default createNativeOutput;

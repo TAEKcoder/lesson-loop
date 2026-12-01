@@ -56,6 +56,28 @@ export class AudioEngine extends EventTarget {
   get state() { return this._state; }
   get queuedPlay() { return this._queuedPlay; }
   get stopCompletion() { return this._stopRequest?.promise ?? null; }
+  sampleNativeFade() {
+    if (!this._nativeOutput || this._samplingNativeFade) return false;
+    this._samplingNativeFade = true;
+    try {
+      let approaching = false;
+      if (!this._rangeRequest && this._rangeCanRun()) {
+        const remaining = (this._rangeFadeStart() - this.currentTime) / this._rate;
+        if (remaining <= 0) this._checkPlaybackRange();
+        // The mini clock samples every 200 ms. Use its foreground frames only
+        // near the cue and through the ramp when the opener is throttled.
+        else approaching = remaining <= .25;
+      }
+      const active = this._nativeOutput.sampleActiveFade?.() ?? false;
+      const pending = this._pendingPause;
+      if (pending && this._context.currentTime >= pending.endAt) pending.finish();
+      const ending = this._rangeRequest;
+      if (ending && this.currentTime >= this._rangeStopTime()) this._finishPlaybackRange(ending);
+      return active || approaching;
+    } finally {
+      this._samplingNativeFade = false;
+    }
+  }
   get isPlaying() { return !this.audio.paused && !this.audio.ended; }
   get fading() { return Boolean(this._ramp && this._context && this._context.currentTime < this._ramp.endAt); }
   /** Display-only master fade telemetry; this is not a signal/VU meter.
@@ -253,6 +275,7 @@ export class AudioEngine extends EventTarget {
       this._applyRate(this.audio);
       await this.audio.play();
       if (playId !== this._playWaitId || action !== this._action || !this._intent || this._disposed) return false;
+      this._rangeWaiting = false;
       this._playedMedia.add(this.audio);
       this._rampTo(this._volume, fadeIn ? (Number.isFinite(options.fadeSeconds) ? Math.max(0, Math.min(10, options.fadeSeconds)) : this._fade) : 0.005);
       this._setState('playing');
@@ -325,16 +348,31 @@ export class AudioEngine extends EventTarget {
     this._rampTo(0, fadeSeconds);
     this._setState(state);
     return new Promise(resolve => {
-      const timer = this._setTimeout(() => {
-        this._pendingPause = null;
+      const endAt = this._ramp.endAt;
+      let lastTime = this._ramp.startAt;
+      const finish = () => {
+        if (this._pendingPause?.finish !== finish) return;
         if (action !== this._action || this._disposed) { resolve(false); return; }
+        const now = this._context.currentTime;
+        // A wall timer can expire while an interrupted audio clock is catching
+        // up. Let a running, advancing renderer finish the requested envelope.
+        const beforeEnd = !this._playbackRange.enabled || this._loop.enabled || this.currentTime < this._rangeStopTime();
+        if (this._outputMode === 'webaudio' && this._context.state === 'running' && this.isPlaying && beforeEnd &&
+            now > lastTime && endAt - now > .003) {
+          lastTime = now;
+          this._pendingPause.timer = this._setTimeout(finish, Math.max(8, (endAt - now) * 1000));
+          return;
+        }
+        this._clearTimeout(this._pendingPause.timer);
+        this._pendingPause = null;
         this.audio.pause();
         this._rampTo(0, 0);
         this._stopTick();
         this._setState(['stopping', 'changing-rate'].includes(state) ? state : 'paused');
         resolve(true);
-      }, fadeSeconds * 1000);
-      this._pendingPause = { timer, resolve };
+      };
+      const timer = this._setTimeout(finish, fadeSeconds * 1000);
+      this._pendingPause = { timer, resolve, endAt, finish };
     });
   }
 
@@ -371,8 +409,7 @@ export class AudioEngine extends EventTarget {
   seek(seconds) {
     const time = Number(seconds);
     if (!Number.isFinite(time) || !this._url || !this.duration) return false;
-    const wasEnding = Boolean(this._rangeRequest);
-    this._cancelRangeEnd();
+    const wasEnding = this._cancelRangeEnd();
     this._rangeDone = false;
     const range = this._playbackRange;
     const target = Math.max(range.enabled ? range.start : 0, Math.min(time, range.enabled ? range.end : this.duration));
@@ -621,8 +658,7 @@ export class AudioEngine extends EventTarget {
     const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 - 1e-9 && (!this.duration || to <= this.duration + .01) && Number.isFinite(fade) && fade >= 0 && fade <= 10;
     const limit = options.fadeTailLimit;
     if (!valid || (limit !== undefined && (!Number.isFinite(limit) || limit < to - 1e-9))) return false;
-    const ending = Boolean(this._rangeRequest);
-    this._cancelRangeEnd();
+    const ending = this._cancelRangeEnd();
     this._rangeVersion++;
     this._rangeDone = false;
     this._playbackRange = { start: from, end: Math.min(to, this.duration || to), enabled: options.enabled !== false, fadeOutSeconds: fade };
@@ -633,8 +669,8 @@ export class AudioEngine extends EventTarget {
     return true;
   }
   clearPlaybackRange() {
-    const ending = Boolean(this._rangeRequest);
-    this._cancelRangeEnd(); this._rangeVersion++; this._rangeDone = false;
+    const ending = this._cancelRangeEnd();
+    this._rangeVersion++; this._rangeDone = false;
     this._playbackRange = { start: 0, end: 0, enabled: false, fadeOutSeconds: 0 };
     if (ending && this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1);
   }
@@ -644,7 +680,10 @@ export class AudioEngine extends EventTarget {
     const valid = Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= .1 - 1e-9 && (!this.duration || to <= this.duration + 0.01);
     this._loop = { start: valid ? from : 0, end: valid ? Math.min(to, this.duration || to) : 0, enabled: Boolean(enabled && valid) };
     this._loopSeeking = false;
-    if (this._loop.enabled && this._rangeRequest) { this._cancelRangeEnd(); if (this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1); }
+    if (this._loop.enabled && (this._rangeRequest || this._scheduledRangeGain)) {
+      const ending = this._cancelRangeEnd();
+      if (ending && this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1);
+    }
     this._scheduleLoop();
     this._schedulePlaybackRange();
     this._emit('loopchange');
@@ -677,6 +716,7 @@ export class AudioEngine extends EventTarget {
     for (const [audio, type, callback] of this._listeners) audio.removeEventListener(type, callback);
     this._source?.disconnect();
     this._trackGain?.disconnect();
+    this._rangeGain?.disconnect();
     this._gain?.disconnect();
     this._context?.close().catch(() => {});
   }
@@ -698,7 +738,19 @@ export class AudioEngine extends EventTarget {
     audio.playbackRate = this._rate;
   }
   _bindMediaListeners() {
-    this._listen('timeupdate', () => { this._checkPlaybackRange(); this._checkLoop(); this._emit('timeupdate'); });
+    this._listen('timeupdate', () => {
+      this._checkPlaybackRange();
+      const plan = this._scheduledRangeGain;
+      if (plan && Math.abs(plan.startAt - this._context.currentTime - (this._rangeFadeStart() - this.currentTime) / this._rate) > .1) this._schedulePlaybackRange();
+      this._checkLoop(); this._emit('timeupdate');
+    });
+    this._listen('waiting', () => {
+      if (!this._rangeGain) return;
+      this._rangeWaiting = true;
+      this._clearRangeTimer();
+      if (this._releaseRangeGain() && this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1);
+    });
+    this._listen('playing', () => { this._rangeWaiting = false; this._schedulePlaybackRange(); });
     this._listen('seeked', () => { this._loopSeeking = false; this._scheduleLoop(); this._schedulePlaybackRange(); this._emit('timeupdate'); });
     this._listen('ended', () => this._ended());
     this._listen('error', () => this._mediaError());
@@ -857,7 +909,9 @@ export class AudioEngine extends EventTarget {
     this._gain.gain.value = 0;
     this._trackGain = this._context.createGain();
     this._trackGain.gain.value = this.trackVolume;
-    this._trackGain.connect(this._gain);
+    this._rangeGain = this._context.createGain();
+    this._trackGain.connect(this._rangeGain);
+    this._rangeGain.connect(this._gain);
     this._outputStage = this._outputStageFactory(this._context, this._gain, this._context.destination, { muted: this._outputMuted });
     if (this._outputGainDb > 0) this._queueOutputChange(this._outputGainDb);
     this._attachSource();
@@ -927,8 +981,25 @@ export class AudioEngine extends EventTarget {
   _cancelRangeEnd() {
     this._cancelTailRate();
     this._clearRangeTimer();
+    const ending = this._releaseRangeGain() || Boolean(this._rangeRequest);
     if (this._rangeRequest) this._clearTimeout(this._rangeRequest.timer);
     this._rangeRequest = null;
+    return ending;
+  }
+  // Transfer any attenuation already performed by the audio thread to the
+  // transport gain before a seek, manual stop or delayed end callback takes over.
+  _releaseRangeGain() {
+    const plan = this._scheduledRangeGain;
+    if (!plan) return false;
+    this._scheduledRangeGain = null;
+    const now = this._context.currentTime;
+    const level = gainAtTime(plan, now);
+    this._rangeGain.gain.cancelScheduledValues(now);
+    this._rangeGain.gain.setValueAtTime(1, now);
+    if (level === 1) return false;
+    const { masterGain, envelopeLevel } = this.visualState;
+    this._rampTo(masterGain * level, 0, envelopeLevel * level);
+    return true;
   }
   _rangeStopTime() {
     const range = this._playbackRange;
@@ -940,13 +1011,25 @@ export class AudioEngine extends EventTarget {
     return range.end - Math.min(range.fadeOutSeconds * this._rate, (range.end - range.start) / 2);
   }
   _rangeCanRun() {
-    return this._playbackRange.enabled && !this._loop.enabled && !this._rangeDone && !this._disposed && !this._stopRequest && !this._rateRequest && this._intent && !this.audio.paused && this._state === 'playing';
+    return this._playbackRange.enabled && !this._rangeWaiting && !this._loop.enabled && !this._rangeDone && !this._disposed && !this._stopRequest && !this._rateRequest && this._intent && !this.audio.paused && this._state === 'playing';
   }
   _schedulePlaybackRange() {
     this._clearRangeTimer();
     if (!this._rangeCanRun() || this._rangeRequest) return;
+    const attenuated = this._releaseRangeGain();
     const remaining = (this._rangeFadeStart() - this.currentTime) / this._rate;
     if (remaining <= 1e-9) { this._checkPlaybackRange(); return; }
+    if (attenuated) this._rampTo(this._volume, .04, 1);
+    const duration = (this._rangeStopTime() - this._rangeFadeStart()) / this._rate;
+    if (this._rangeGain && !this.audio.seeking && duration > 0) {
+      // The opener can be hidden behind the mini player. The audio thread
+      // still reaches the cue even if every main-thread callback arrives late.
+      const startAt = this._context.currentTime + remaining;
+      const endAt = startAt + duration;
+      this._scheduledRangeGain = { from: 1, to: 0, startAt, endAt };
+      this._rangeGain.gain.setValueAtTime(1, startAt);
+      this._rangeGain.gain.linearRampToValueAtTime(0, endAt);
+    }
     this._rangeTimer = this._setTimeout(() => { this._rangeTimer = null; this._checkPlaybackRange(); if (!this._rangeRequest) this._schedulePlaybackRange(); }, Math.max(4, remaining * 1000));
   }
   _checkPlaybackRange() {
@@ -957,6 +1040,7 @@ export class AudioEngine extends EventTarget {
     const request = { loadId: this._loadId, version: this._rangeVersion, action: this._action };
     this._rangeRequest = request;
     this._clearRangeTimer();
+    this._releaseRangeGain();
     const seconds = Math.max(0, (stopTime - Math.max(position, fadeStart)) / this._rate);
     this._rampTo(0, seconds);
     this._emit('statechange');

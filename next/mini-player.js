@@ -2,7 +2,7 @@ import { createMiniWaveform } from './mini-waveform.js';
 import { bindPlaybackSpace, bindLessonShortcuts } from './playback-shortcut.js';
 
 // Both window types control the original deck and share its audio transport.
-export function createMiniPlayer({button, template, read, clock, renderWallClock, readWave, seekWave, formatWaveTime, formatWeekField, adjustVolume,
+export function createMiniPlayer({button, template, read, clock, renderWallClock, sampleNativeFade, readWave, seekWave, formatWaveTime, formatWeekField, adjustVolume,
   selectTeacher, selectWarmup, setAttendance, saveWeekRange, onError}) {
   const owner = button.ownerDocument;
   const host = owner.defaultView;
@@ -23,8 +23,18 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     setText(view.feedback, message);
     view.feedbackUntil = host.performance.now() + 3400;
   }
+  function followNativeFade() {
+    const panel = view;
+    if (!panel || panel.fadeFrame != null || !sampleNativeFade()) return;
+    // Safari can suspend the main window's frames while the mini window is visible.
+    panel.fadeFrame = miniWindow.requestAnimationFrame(() => {
+      panel.fadeFrame = null;
+      if (view === panel) followNativeFade();
+    });
+  }
   function refreshClock() {
     if (!view) return;
+    followNativeFade();
     setText(view.time, clock());
     view.waveform.update();
     renderWallClock(view.wallClock);
@@ -230,7 +240,10 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     }
     if (view) for (const field of view.counts) commitCount(field);
     view?.waveform?.dispose();
-    if (view && !detached && !win.closed) win.clearInterval(view.timer);
+    if (view && !detached && !win.closed) {
+      win.clearInterval(view.timer);
+      if (view.fadeFrame != null) win.cancelAnimationFrame(view.fadeFrame);
+    }
     miniWindow = null;
     view = null;
     button.setAttribute('aria-expanded','false');
