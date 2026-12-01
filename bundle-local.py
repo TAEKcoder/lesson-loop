@@ -62,7 +62,7 @@ modules = [
     scoped_module('mini-player.js', ['createMiniPlayer']),
     scoped_module('week-attendance.js', ['renderWeekGrid']),
     scoped_module('sidebar-layout.js', ['bindSidebarLayout']),
-    scoped_module('aux-standby.js', ['createAuxStandby','AUX_STANDBY_PROFILES']),
+    scoped_module('aux-standby.js', ['createAuxStandby','AUX_STANDBY_PROFILES','AUX_STANDBY_LEVEL']),
     scoped_module('view-motion.js', ['createViewMotion']),
     scoped_module('interaction-motion.js', ['bindInteractionMotion','revealWeekSelection','changeDialogPanel']),
     scoped_module('player-mode-motion.js', ['createPlayerModeMotion']),

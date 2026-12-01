@@ -1,7 +1,7 @@
-const SIGNAL_PEAK_GAIN = 0.001; // −60 dBFS peak with the master at 100%.
+export const AUX_STANDBY_LEVEL = Object.freeze({ minDb: -80, maxDb: -30, defaultDb: -60 });
 export const AUX_STANDBY_PROFILES = Object.freeze({
-  standard: Object.freeze({ frequencyHz: 80, durationSeconds: 3, intervalMs: 900_000, maxGain: SIGNAL_PEAK_GAIN }),
-  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 8, intervalMs: 600_000, maxGain: SIGNAL_PEAK_GAIN })
+  standard: Object.freeze({ frequencyHz: 80, durationSeconds: 3, intervalMs: 900_000 }),
+  stage320: Object.freeze({ frequencyHz: 160, durationSeconds: 8, intervalMs: 600_000 })
 });
 const BUSY_STATES = new Set(['starting', 'playing', 'pausing', 'stopping', 'changing-rate']);
 const ENVELOPE_RATE = 64;
@@ -33,10 +33,20 @@ export function createAuxStandby({
   let volume = 0;
   let context = null;
   let profileId = 'standard';
+  let peakDb = AUX_STANDBY_LEVEL.defaultDb;
   let envelope = null;
   let sequence = null;
   let lastPulseAt = null;
   let status = 'off';
+
+  function outputLevel() {
+    return volume * 10 ** (peakDb / 20);
+  }
+
+  function updateOutputLevel() {
+    // New targets follow the running gain continuously, including rapid slider changes.
+    if (sequence) sequence.output.gain.setTargetAtTime(outputLevel(), context.currentTime, 0.008);
+  }
 
   function currentStatus() {
     if (!enabled) return 'off';
@@ -118,7 +128,7 @@ export function createAuxStandby({
       run.gate = context.createGain();
       run.gate.gain.value = 0;
       run.output = context.createGain();
-      run.output.gain.value = profile.maxGain * volume;
+      run.output.gain.value = outputLevel();
       run.control.connect(run.gate.gain);
       run.carrier.connect(run.gate);
       run.gate.connect(run.output);
@@ -168,6 +178,16 @@ export function createAuxStandby({
     return profileId;
   }
 
+  function setPeakDb(value) {
+    if (!Number.isFinite(value)) return peakDb;
+    const next = Math.max(AUX_STANDBY_LEVEL.minDb, Math.min(AUX_STANDBY_LEVEL.maxDb, Math.round(value)));
+    if (next !== peakDb) {
+      peakDb = next;
+      updateOutputLevel();
+    }
+    return peakDb;
+  }
+
   function setEnabled(value) {
     enabled = Boolean(value);
     if (!enabled) {
@@ -212,7 +232,7 @@ export function createAuxStandby({
         cancelSequence();
         arm(start);
       } else {
-        sequence.output.gain.value = AUX_STANDBY_PROFILES[profileId].maxGain * volume;
+        updateOutputLevel();
       }
     }
     sync();
@@ -221,6 +241,7 @@ export function createAuxStandby({
   return {
     get enabled() { return enabled; },
     get profile() { return profileId; },
+    get peakDb() { return peakDb; },
     get status() { return status; },
     get needsActivation() { return enabled && !unavailable && context?.state !== 'running'; },
     get remainingSeconds() {
@@ -229,7 +250,7 @@ export function createAuxStandby({
       return Math.ceil(nextStart(sequence, time) - time);
     },
     get lastPulseAt() { return lastPulseAt; },
-    setEnabled, setProfile, activate, setPlayback, preview,
+    setEnabled, setProfile, setPeakDb, activate, setPlayback, preview,
     dispose: () => setEnabled(false)
   };
 }

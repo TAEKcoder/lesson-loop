@@ -1,5 +1,5 @@
 import { bindSidebarLayout } from './sidebar-layout.js';
-import { AUX_STANDBY_PROFILES, createAuxStandby } from './aux-standby.js';
+import { AUX_STANDBY_LEVEL, AUX_STANDBY_PROFILES, createAuxStandby } from './aux-standby.js';
 import { bindInteractionMotion, revealWeekSelection, changeDialogPanel } from './interaction-motion.js';
 import { createViewMotion } from './view-motion.js';
 import { createPlayerModeMotion } from './player-mode-motion.js';
@@ -19,7 +19,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.28';
+import AudioEngine from './audio-engine.js?v=1.7.29';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -697,8 +697,18 @@ window.addEventListener('keydown',activateAuxOnGesture,true);
 // The speaker and the broadcast routing belong to this browser, independent of class backups.
 const auxPreferenceKey='lesson-loop.aux-standby-enabled';
 const auxProfileKey='lesson-loop.aux-standby-profile';
-let auxPreference=true,auxPreferenceSaved=true,auxProfileSaved=true;
+const auxPeakKey='lesson-loop.aux-standby-peak-db';
+let auxPreference=true,auxPreferenceSaved=true,auxProfileSaved=true,auxPeakSaved=true;
+function restoreAuxPeak(){
+ if(!auxPeakSaved)return;
+ try{
+   const db=Number(localStorage.getItem(auxPeakKey));
+   const valid=Number.isInteger(db) && db>=AUX_STANDBY_LEVEL.minDb && db<=AUX_STANDBY_LEVEL.maxDb;
+   auxStandby.setPeakDb(valid?db:AUX_STANDBY_LEVEL.defaultDb);
+ }catch{}
+}
 function restoreAuxPreference(){
+ restoreAuxPeak();
  if(auxProfileSaved){
    try{auxStandby.setProfile(localStorage.getItem(auxProfileKey)==='stage320'?'stage320':'standard');}catch{}
  }
@@ -711,7 +721,14 @@ function restoreAuxPreference(){
 window.addEventListener('pagehide',()=>auxStandby.setEnabled(false));
 window.addEventListener('pageshow',event=>{if(event.persisted)restoreAuxPreference();});
 window.addEventListener('storage',event=>{
+ if(event.key===auxPeakKey){
+   auxPeakSaved=true;
+   restoreAuxPeak();
+   renderAuxPeak();
+   return;
+ }
  if(event.key!==auxPreferenceKey && event.key!==auxProfileKey && event.key!==null)return;
+ if(event.key===null)auxPeakSaved=true;
  if(event.key===auxPreferenceKey || event.key===null)auxPreferenceSaved=true;
  if(event.key===auxProfileKey || event.key===null)auxProfileSaved=true;
  restoreAuxPreference();
@@ -1512,6 +1529,25 @@ function auxSignalDescription(){
  const {frequencyHz,durationSeconds,intervalMs}=AUX_STANDBY_PROFILES[auxStandby.profile];
  return `음악이 멈춘 동안 ${intervalMs/60000}분마다 ${frequencyHz}Hz 저음을 ${durationSeconds}초간 보냅니다.`;
 }
+function formatAuxDb(db){return String(db).replace('-','−')+' dBFS';}
+function renderAuxPeak(){
+ const slider=$('aux-signal-db');
+ if(!slider)return;
+ const value=auxStandby.peakDb, text=formatAuxDb(value);
+ slider.value=String(value);
+ slider.setAttribute('aria-valuetext',text);
+ $('aux-signal-db-value').value=text;
+ $('aux-signal-db-reset').disabled=value===AUX_STANDBY_LEVEL.defaultDb;
+}
+function changeAuxPeak(db){
+ const value=auxStandby.setPeakDb(db);
+ try{localStorage.setItem(auxPeakKey,String(value));auxPeakSaved=true;}
+ catch{
+   if(auxPeakSaved)toast('신호 음량을 저장하지 못해 이 창에만 적용됩니다.',true);
+   auxPeakSaved=false;
+ }
+ renderAuxPeak();
+}
 function renderAuxStandbySetting(){
  const button=$('aux-standby-toggle');
  const state=auxStandby.status;
@@ -1542,8 +1578,8 @@ function refreshAuxPreview(){
  const preview=$('aux-preview');
  if(!preview)return;
  $('aux-signal-profile').value=auxStandby.profile;
- const peakDb=Math.round(20*Math.log10(AUX_STANDBY_PROFILES[auxStandby.profile].maxGain));
- $('aux-profile-detail').textContent=auxSignalDescription()+' 전체 음량 100%에서 신호 피크는 '+String(peakDb).replace('-','−')+' dBFS입니다.';
+ $('aux-profile-detail').textContent=auxSignalDescription();
+ renderAuxPeak();
  preview.disabled=auxStandby.status!=='waiting';
  const last=lastAuxOutput();
  const hint={
@@ -1562,8 +1598,12 @@ function showSettings(){
   <h3 id="aux-settings-title">스피커 켜짐 유지</h3>
   <div class="setting-line"><label for="aux-signal-profile">유지 신호</label><select id="aux-signal-profile" aria-describedby="aux-profile-detail"><option value="standard">기본</option><option value="stage320">Stage 320 시험용</option></select></div>
   <p class="modal-note" id="aux-profile-detail"></p>
-  <p class="modal-note">저음이 교실에서 들릴 수 있고 OBS로 브라우저 소리를 캡처하면 방송에도 들어갑니다.</p>
-  <div class="button-row"><button type="button" class="secondary-button" id="aux-preview" aria-describedby="aux-preview-hint">신호 한 번 시험</button></div>
+  <div class="setting-line aux-level-field">
+   <label for="aux-signal-db">유지 신호 음량</label><output for="aux-signal-db" id="aux-signal-db-value" aria-live="off"></output>
+   <input type="range" id="aux-signal-db" min="${AUX_STANDBY_LEVEL.minDb}" max="${AUX_STANDBY_LEVEL.maxDb}" step="1" aria-describedby="aux-level-note">
+  </div>
+  <p class="modal-note" id="aux-level-note">전체 음량 100%에서의 피크입니다. OBS로 브라우저 소리를 캡처하면 신호가 방송에도 들어갑니다.</p>
+  <div class="button-row"><button type="button" class="secondary-button" id="aux-preview" aria-describedby="aux-preview-hint">신호 한 번 시험</button><button type="button" class="secondary-button" id="aux-signal-db-reset">기본값 ${formatAuxDb(AUX_STANDBY_LEVEL.defaultDb)}로 복원</button></div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
  showModal('재생 설정 · 백업',`<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생은 시작점에서 볼륨만 서서히 커집니다. 정지는 볼륨이 서서히 작아진 뒤 선택한 주차의 시작점으로 돌아갑니다. 준비운동곡은 다듬은 시작점으로 돌아갑니다. 정지 중 재생을 누르면 시작점으로 이동한 뒤 다시 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div>${musicOutputSection}${auxSection}<div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
@@ -1576,6 +1616,8 @@ function showSettings(){
   catch{auxProfileSaved=false;toast('신호 선택을 저장하지 못해 이 창에만 적용됩니다.',true);}
   renderAuxStandbySetting();
  };
+ $('aux-signal-db').oninput=event=>changeAuxPeak(event.target.valueAsNumber);
+ $('aux-signal-db-reset').onclick=()=>changeAuxPeak(AUX_STANDBY_LEVEL.defaultDb);
  $('aux-preview').onclick=()=>{
   if(auxStandby.preview()){
    renderAuxCountdown();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAuxStandby, AUX_STANDBY_PROFILES } from './next/aux-standby.js';
+import { createAuxStandby, AUX_STANDBY_LEVEL, AUX_STANDBY_PROFILES } from './next/aux-standby.js';
 
 const idle = { playing:false, transportState:'stopped', volume:1 };
 const fifteenMinutes = 900_000;
@@ -20,6 +20,18 @@ function source(fields) {
     stop() { this.stopped = true; }
   });
 }
+class VirtualGainParam {
+  value = 1;
+  targets = [];
+  setTargetAtTime(value, start, timeConstant) {
+    this.targets.push({ value, start, timeConstant, from:this.at(start) });
+  }
+  at(time) {
+    const target = this.targets.findLast(event => event.start <= time);
+    if (!target) return this.value;
+    return target.value + (target.from - target.value) * Math.exp((target.start - time) / target.timeConstant);
+  }
+}
 class VirtualContext extends EventTarget {
   state = 'running';
   currentTime = 21;
@@ -30,7 +42,7 @@ class VirtualContext extends EventTarget {
   setState(value) { this.state = value; this.dispatchEvent(new Event('statechange')); }
   async close() { this.setState('closed'); }
   async resume() { this.setState('running'); }
-  createGain() { return node({ gain:{value:1} }); }
+  createGain() { return node({ gain:new VirtualGainParam() }); }
   createBuffer(channels, length, rate) {
     assert.equal(channels, 1);
     const samples = new Float32Array(length);
@@ -56,7 +68,7 @@ class VirtualContext extends EventTarget {
           control.output !== gate.gain || time < control.startAt || time < carrier.startAt) continue;
       const samples = control.buffer.getChannelData(0);
       const index = Math.floor((time - control.startAt) * control.playbackRate.value * control.buffer.sampleRate);
-      level += (gate.gain.value + samples[control.loop ? index % samples.length : index]) * gate.output.gain.value;
+      level += (gate.gain.value + samples[control.loop ? index % samples.length : index]) * gate.output.gain.at(time);
     }
     return level;
   }
@@ -279,6 +291,62 @@ test('a volume change during silence keeps the original deadline and the saved c
   assert.equal(unit.remainingSeconds, 900);
   unit.setEnabled(false);
   assert.equal(unit.lastPulseAt, null);
+});
+
+test('the peak setting is bounded, shared across profiles, and never starts a signal', async () => {
+  const { unit, arm, contexts, advance } = harness();
+  assert.deepEqual(AUX_STANDBY_LEVEL, { minDb:-80, maxDb:-30, defaultDb:-60 });
+  assert.equal(unit.peakDb, -60);
+  assert.equal(unit.setPeakDb(-100), -80);
+  assert.equal(unit.setPeakDb(0), -30);
+  assert.equal(unit.setPeakDb(-56.8), -57);
+  for (const invalid of [undefined, null, '', '-50', NaN, Infinity]) assert.equal(unit.setPeakDb(invalid), -57);
+  assert.equal(contexts.length, 0);
+  const ctx = await arm('stage320');
+  advance(540_000);
+  assert.equal(unit.setPeakDb(-40), -40);
+  assert.equal(unit.remainingSeconds, 60);
+  assert.equal(ctx.gainAt(), 0);
+  assert.equal(ctx.carriers.length, 1);
+  advance(61_000);
+  assert.equal(ctx.gainAt(), .01);
+  unit.setProfile('standard');
+  assert.equal(unit.peakDb, -40);
+  assert.equal(ctx.gainAt(), 0);
+  assert.equal(unit.preview(), true);
+  advance(1000);
+  assert.equal(ctx.gainAt(), .01);
+  unit.setEnabled(false);
+  unit.setPeakDb(-49);
+  assert.equal(ctx.gainAt(), 0);
+  assert.equal(unit.enabled, false);
+});
+
+test('rapid level changes during a preview stay continuous and set the next automatic peak at the current master', async () => {
+  const { unit, arm, advance } = harness();
+  const ctx = await arm('standard', .5);
+  assert.equal(unit.preview(), true);
+  advance(1000);
+  const original = ctx.gainAt(), nextSignal = ctx.carriers.at(-1);
+  unit.setPeakDb(-40);
+  assert.ok(Math.abs(ctx.gainAt() - original) < 1e-12);
+  advance(8);
+  const rising = ctx.gainAt();
+  assert.ok(original < rising && rising < .005);
+  unit.setPeakDb(-80);
+  assert.ok(Math.abs(ctx.gainAt() - rising) < 1e-12);
+  advance(8);
+  assert.ok(ctx.gainAt() > .00005 && ctx.gainAt() < rising);
+  advance(200);
+  assert.ok(Math.abs(ctx.gainAt() - .00005) < 1e-12);
+  assert.equal(ctx.carriers.at(-1), nextSignal);
+  assert.equal(unit.remainingSeconds, 899);
+  advance(10_000);
+  assert.equal(ctx.gainAt(), 0);
+  unit.setPlayback(idle);
+  advance(fifteenMinutes - 10_000);
+  assert.ok(Math.abs(ctx.gainAt() - .0001) < 1e-12);
+  unit.dispose();
 });
 
 test('switching profiles cancels the old pulse and starts a fresh interval without changing the enabled choice', async () => {
