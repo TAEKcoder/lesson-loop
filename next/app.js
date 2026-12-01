@@ -17,7 +17,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.16';
+import AudioEngine from './audio-engine.js?v=1.7.17';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -594,13 +594,22 @@ function activateAuxOnGesture(event){
 }
 window.addEventListener('click',activateAuxOnGesture,true);
 window.addEventListener('keydown',activateAuxOnGesture,true);
-let restoreAuxOnReturn=false;
-window.addEventListener('pagehide',event=>{
- restoreAuxOnReturn=event.persisted && auxStandby.enabled;
- auxStandby.setEnabled(false);
-});
-window.addEventListener('pageshow',()=>{
- if(restoreAuxOnReturn){restoreAuxOnReturn=false;void setAuxStandbyEnabled(true,false);}
+// The speaker and the broadcast routing belong to this browser, independent of class backups.
+const auxPreferenceKey='lesson-loop.aux-standby-enabled';
+let auxPreference=true,auxPreferenceSaved=true;
+function restoreAuxPreference(){
+ if(auxPreferenceSaved){
+   try{auxPreference=localStorage.getItem(auxPreferenceKey)!=='false';}catch{}
+ }
+ void setAuxStandbyEnabled(auxPreference,false);
+ renderAuxStandbySetting();
+}
+window.addEventListener('pagehide',()=>auxStandby.setEnabled(false));
+window.addEventListener('pageshow',event=>{if(event.persisted)restoreAuxPreference();});
+window.addEventListener('storage',event=>{
+ if(event.key!==auxPreferenceKey && event.key!==null)return;
+ auxPreferenceSaved=true;
+ restoreAuxPreference();
 });
 function wireEngine(){
  syncAuxPlayback();
@@ -1411,7 +1420,7 @@ function showSettings(){
  const nativeOutput=engine.outputMode==='native';
  const auxSection=`<section class="settings-section" aria-labelledby="aux-settings-title">
   <h3 id="aux-settings-title">스피커 켜짐 유지</h3>
-  <p class="modal-note">음악을 멈춘 동안 10분마다 AUX 스피커로 작은 80Hz 저음을 3초간 보냅니다. 아래 버튼으로 한 번 들어볼 수 있어요.</p>
+  <p class="modal-note">음악을 멈춘 동안 10분마다 작은 80Hz 저음을 3초간 보냅니다. OBS로 이 브라우저의 소리를 캡처하면 유지 신호도 함께 들어갑니다. 켬·끔 선택은 이 브라우저에 저장됩니다.</p>
   <div class="button-row"><button type="button" class="secondary-button" id="aux-preview" aria-describedby="aux-preview-hint">신호 한 번 시험</button></div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
@@ -1443,8 +1452,27 @@ async function exportBackup(includeAudio){
   const stored=await readLibrary().catch(()=>null);
   const records=withStoredWeekRecords(snapshot,stored);
   const result={type:'lessonloop-backup',version:1,createdAt:new Date().toISOString(),library:persistenceOK?withStoredTrackVolumes(records,stored):records,audio:[]};
-  if(includeAudio){for(const s of allLibraryTracks(result.library)){const blob=await getAudio(s.id);if(blob){const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(blob);});result.audio.push({id:s.id,data,name:s.fileName||'audio',type:blob.type});}}}
-  const blob=new Blob([JSON.stringify(result)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`LessonLoop-${new Date().toLocaleDateString('sv-SE')}${includeAudio?'-음원포함':''}.lessonloop`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);if(progress)progress.textContent='백업 파일을 내려받았습니다.';toast('백업 파일을 내려받았습니다.');
+  const missing=[];
+  if(includeAudio){
+    for(const song of allLibraryTracks(result.library)){
+      const blob=await getAudio(song.id);
+      if(!blob?.size){
+        if(song.hasAudio || song.fileName)missing.push(song.title || song.fileName || '제목 없는 곡');
+        continue;
+      }
+      const data=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);
+      });
+      result.audio.push({id:song.id,data,name:song.fileName||'audio',type:blob.type});
+    }
+  }
+  const blob=new Blob([JSON.stringify(result)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`LessonLoop-${new Date().toLocaleDateString('sv-SE')}${includeAudio?'-음원포함':''}.lessonloop`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  let message=includeAudio?`수업 설정과 음원 ${result.audio.length}곡을 백업했습니다.`:'수업 설정만 백업했습니다.';
+  if(missing.length)message+=` 원본을 찾을 수 없는 ${missing.length}곡은 설정만 포함했습니다 (${missing.join(', ')}).`;
+  if(progress)progress.textContent=message;
+  if(!missing.length)toast('백업 파일을 내려받았습니다.');
+  else if(!progress?.isConnected)toast(message,true);
  }catch(error){fail(error);if(progress)progress.textContent='백업하지 못했습니다.';}
 }
 async function importBackup(file){
@@ -1930,10 +1958,16 @@ $('edit-teacher').onclick=()=>manageClass();$('add-teacher').onclick=()=>manageC
 $('open-settings').onclick=showSettings;$('fade-shortcut').onclick=showSettings;
 $('aux-standby-toggle').onclick=async()=>{
  const enable=!auxStandby.enabled;
+ auxPreference=enable;
+ try{localStorage.setItem(auxPreferenceKey,String(enable));auxPreferenceSaved=true;}
+ catch{auxPreferenceSaved=false;}
  await setAuxStandbyEnabled(enable);
- if(auxStandby.enabled===enable)toast(enable?$('aux-standby-toggle').title:'스피커 켜짐 유지를 껐습니다.');
+ if(auxStandby.enabled===enable){
+   const message=enable?$('aux-standby-toggle').title:'스피커 켜짐 유지를 껐습니다.';
+   toast(auxPreferenceSaved?message:message+' 선택을 저장하지 못해 이 창에만 적용됩니다.',!auxPreferenceSaved);
+ }
 };
-setAuxStandbyEnabled(true,false);
+restoreAuxPreference();
 $('open-help').onclick=showHelp;$('close-modal').onclick=closeModal;
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}};
 if(window.ResizeObserver){
