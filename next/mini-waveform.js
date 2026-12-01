@@ -1,10 +1,12 @@
+import { createWaveformSampler, paintWaveformBar } from './waveform-bars.js';
+
 // The original deck owns playback. Only its moving cursor is repainted on clock ticks.
 const paintFields = [
-  'peaks', 'duration', 'start', 'end', 'trimStart', 'trimEnd', 'weekOnly',
+  'waveform', 'peaks', 'duration', 'start', 'end', 'trimStart', 'trimEnd', 'weekOnly',
   'amplitude', 'markers', 'stopAt', 'activeStop'
 ];
 
-function paintWave(canvas, state, colors, markers) {
+function paintWave(canvas, state, colors, markers, sample) {
   const ratio = canvas.ownerDocument.defaultView.devicePixelRatio || 1;
   const width = canvas.clientWidth, height = canvas.clientHeight;
   canvas.width = Math.round(width * ratio);
@@ -19,21 +21,15 @@ function paintWave(canvas, state, colors, markers) {
   ctx.globalAlpha = .13;
   ctx.fillRect(left, 0, right - left, height);
 
-  const count = Math.max(1, Math.floor(width / 3)), step = width / count;
-  const peaks = state.peaks, n = peaks?.length || 0;
+  const count = Math.max(1, Math.floor(width / 2.5)), step = width / count;
+  const bars = sample(state.waveform, state.peaks, count);
   for (let i = 0; i < count; i++) {
     const px = step * i;
     const selected = px >= left && px < right;
     const trimmed = px < trimLeft || px >= trimRight;
-    // Retain transients when several source peaks fit into a single screen bar.
-    const first = Math.floor(i * n / count);
-    const last = Math.max(first + 1, Math.floor((i + 1) * n / count));
-    let peak = 0;
-    for (let j = first; n && j < last; j++) peak = Math.max(peak, peaks[j]);
-    const bar = Math.max(1.5, Math.min(1, peak) * (height - 6)) * state.amplitude;
     ctx.fillStyle = selected ? colors.accent : colors.muted;
     ctx.globalAlpha = trimmed ? .22 : !selected && state.weekOnly ? .38 : 1;
-    ctx.fillRect(px, (height - bar) / 2, Math.max(1, step - 1), bar);
+    paintWaveformBar(ctx, px, height / 2, Math.max(1, step - .7), height * .9, bars[i], state.amplitude);
   }
   ctx.globalAlpha = .85;
   ctx.strokeStyle = colors.accent;
@@ -55,6 +51,7 @@ export function createMiniWaveform(doc, read, seek, formatTime) {
   const win = doc.defaultView;
   const canvas = doc.getElementById('mini-wave-canvas'), cursor = doc.getElementById('mini-wave-playhead');
   const slider = doc.getElementById('mini-wave-seek');
+  const sample = createWaveformSampler();
   let painted = null, palette = null, disposed = false, revision = 0;
 
   function update() {
@@ -72,7 +69,7 @@ export function createMiniWaveform(doc, read, seek, formatTime) {
         Number.isFinite(seconds) && seconds - state.start >= .1 - 1e-9 && seconds <= state.end + 1e-9);
       const hint = markers.length ? '정지 마커 ' + markers.map(seconds => formatTime(seconds)).join(', ') + '. ' : '';
       slider.setAttribute('aria-description', hint + '좌우 방향키로 재생 위치를 이동합니다.');
-      paintWave(canvas, state, palette, markers);
+      paintWave(canvas, state, palette, markers, sample);
       painted = state;
       revision = ratio;
     }

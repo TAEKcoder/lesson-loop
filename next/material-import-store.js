@@ -91,6 +91,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
       rememberFileTeacher(song,teacher?.name);
       song.duration=info.duration; song.audioInfo=info.audioInfo;
       delete song.peaks;
+      delete song.waveform;
       audio.push({id:song.id,blob:row.file});
     }
     if (!row.warmup) {

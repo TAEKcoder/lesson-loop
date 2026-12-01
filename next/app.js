@@ -10,6 +10,7 @@ import { createFadeMonitor } from './fade-monitor.js';
 import { musicOutputSection, monitorMusicOutput } from './music-output-meter.js';
 import { createClassHome } from './class-home.js';
 import { createWaveTrim } from './wave-trim.js';
+import { createWaveformSampler, paintWaveformBar } from './waveform-bars.js';
 import { createLyricsDisplay } from './track-lyrics.js';
 import { openClassManager } from './class-management.js';
 import { groupClassesByDay, schedulePickerValues } from './class-schedule.js';
@@ -19,7 +20,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.19';
+import AudioEngine from './audio-engine.js?v=1.7.20';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -28,8 +29,9 @@ import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playb
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
-import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, makePeaks } from './storage.js';
+import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
+const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
 let waveVolumeDrag=null, unsavedWaveVolume=null;
 const wallClock=$('current-clock');
@@ -52,6 +54,8 @@ window.addEventListener('pageshow',updateWallClock);
 window.addEventListener('pagehide',()=>clearTimeout(wallClockTimer));
 
 bindSidebarLayout(document);
+const compactTools=$('compact-tools');
+compactTools.onclick=()=>compactTools.setAttribute('aria-expanded',String(compactTools.getAttribute('aria-expanded')!=='true'));
 bindInteractionMotion(document);
 const modeMotion=createPlayerModeMotion($('player-card'));
 const showShortcut=createShortcutFeedback($('shortcut-feedback'));
@@ -110,12 +114,33 @@ const waveTrim=createWaveTrim({
  },
  onSave:(id,trim)=>saveSongTrim(id,trim,true),onChange:drawWaveform,onError:fail
 });
-const peakJobs=new Map(), audioRevisions=new Map();let analysisGeneration=0;
+const waveformJobs=new Map(), audioRevisions=new Map();
+let materialSave=null;
+function discardWaveformJob(id){
+ waveformJobs.get(id)?.controller.abort();
+ waveformJobs.delete(id);
+}
 function analyzeWaveform(song,blob){
- const revision=audioRevisions.get(song.id)||0,generation=analysisGeneration;
- if(song.peaks?.length||peakJobs.get(song.id)?.revision===revision)return;
- const job={revision};peakJobs.set(song.id,job);
- makePeaks(blob,700).then(peaks=>{if(peaks&&generation===analysisGeneration&&revision===(audioRevisions.get(song.id)||0)){song.peaks=peaks;persist();if(track()?.id===song.id)drawWaveform();}}).catch(()=>{}).finally(()=>{if(peakJobs.get(song.id)===job)peakJobs.delete(song.id);});
+ if(!blob||hasDetailedWaveform(song?.waveform)||!allLibraryTracks(library).includes(song))return;
+ const id=song.id,revision=audioRevisions.get(id)||0;
+ const current=waveformJobs.get(id);
+ if(current?.revision===revision)return current.promise;
+ const job={revision,controller:new AbortController()};
+ waveformJobs.set(id,job);
+ job.promise=makeWaveform(blob,job.controller.signal).then(async waveform=>{
+   // A rejected format or oversized file keeps its legacy preview. Retry after replacement.
+   if(!waveform)return;
+   if(materialSave)await materialSave;
+   if(waveformJobs.get(id)!==job || revision!==(audioRevisions.get(id)||0))return;
+   const saved=allLibraryTracks(library).find(item=>item.id===id);
+   if(!saved)return;
+   saved.waveform=waveform;
+   delete saved.peaks;
+   waveformJobs.delete(id);
+   if(track()?.id===id && !homeOpen)drawWaveform();
+   await persist();
+ });
+ return job.promise;
 }
 const teacher = () => library.teachers.find(t => t.id === library.selectedTeacher) || library.teachers[0];
 const isWarmup = () => library.playbackMode==='warmup';
@@ -241,9 +266,12 @@ function render(){
   $('edit-teacher').innerHTML=`${icon('settings')} ${isWarmup()?'곡 관리':'수업 관리'}`;
   $('edit-teacher').disabled=false;
   $('back-to-class').classList.toggle('hidden',!isWarmup());
+  $('compact-class-return').textContent=t.name+' 수업곡으로';
+  $('back-to-class').title=t.name+' 선생님 수업곡으로 돌아가기';
   $('weeks-section').classList.toggle('hidden',isWarmup());
   $('track-title').textContent=song?.title||(isWarmup()?'준비운동곡을 추가하세요':'새로운 수업을 준비하세요');
-  $('track-artist').textContent=song ? (song.artist || '아티스트 미등록') : (isWarmup()?'원하는 순서로 이어서 재생하세요':'음원을 추가하고 주차별 구간을 설정해 보세요');
+  $('compact-class-owner').textContent=isWarmup()?'':t.name+' 선생님 · ';
+  $('track-artist-name').textContent=song ? (song.artist || '아티스트 미등록') : (isWarmup()?'원하는 순서로 이어서 재생하세요':'음원을 추가하고 주차별 구간을 설정해 보세요');
   $('track-label').textContent=isWarmup()?'WARMUP TRACK':'CLASS TRACK';
   const info=song?.audioInfo;
   $('quality-badge').textContent=info?.format||'원본 음원';
@@ -395,7 +423,7 @@ const miniPlayer=createMiniPlayer({
    const song=track(), ready=!!activeBlob && activeTrackId===song?.id;
    const duration=previewingSelection?sourceDuration(song):ready?engine.duration:0;
    const plan=plannedRange(), weekOnly=weekOnlyEnabled(), item=isWarmup()?null:song?.weeks?.[library.selectedWeek];
-   return {duration,position:displayPosition(),peaks:song?.peaks,amplitude:getTrackVolumePercent(song)/100,
+   return {duration,position:displayPosition(),waveform:song?.waveform,peaks:song?.peaks,amplitude:getTrackVolumePercent(song)/100,
      start:plan.valid?plan.start:0,end:plan.valid?plan.end:0,weekOnly:weekOnly&&plan.valid,
      trimStart:song?.trim?.start||0,trimEnd:song?.trim?.end??duration,
      markers:item?.stopMarkers,stopAt:item?.stopAt,activeStop:item?.stopEnabled && !weekOnly?item.stopAt:null,
@@ -700,19 +728,18 @@ function drawWaveform(){
  lastWavePixel=Math.round(playhead);
  const colors=waveColors();
  c.fillStyle=colors.accent;c.globalAlpha=dur ? .11 : .03;c.fillRect(xstart,0,xend-xstart,h);c.globalAlpha=1;
- const peaks=song?.peaks;
  $('waveform-empty').classList.toggle('hidden',Boolean((activeBlob&&activeTrackId===song?.id)||(previewingSelection&&song?.hasAudio)));
- const bars=Math.max(50,Math.floor(width/4.5)),barWidth=Math.max(1,dpr*2),mid=h*.51;
+ const count=Math.max(1,Math.floor(width/2.5)),step=w/count,barWidth=Math.max(1,step-.75*dpr);
+ const bars=sampleDeckWaveform(song?.waveform,song?.peaks,count);
  // The trim editor needs the original peaks, including when the song is muted.
  const amplitude=waveTrim.active?1:getTrackVolumePercent(song)/100;
  const outsideAlpha=dur && !waveTrim.active && weekOnlyEnabled() && plannedRange().valid ? .4 : 1;
- for(let i=0;i<bars;i++){
-  const x=i/bars*w,peak=peaks?.length?peaks[Math.floor(i/bars*peaks.length)]:.035;
-  const height=Math.max(2*dpr,Math.min(.85,peak)*h*.88)*amplitude;
+ for(let i=0;i<count;i++){
+  const x=i*step;
   const inRange=dur && x>=xstart && x<=xend;
   c.fillStyle=inRange?(x<=playhead?colors.active:colors.selected):colors.base;
   c.globalAlpha=inRange?1:outsideAlpha;
-  c.fillRect(x,mid-height/2,barWidth,height);
+  paintWaveformBar(c,x,h/2,barWidth,h*.9,bars[i],amplitude);
  }
  c.globalAlpha=1;
  if(dur){
@@ -1225,9 +1252,10 @@ async function editPlayRange(song=track()){
  const active=track()?.id===song.id;
  showModal('앞뒤 무음 다듬기',`<div class="trim-editor"><p class="modal-note"><strong>${esc(song.title)}</strong> · 파형의 양 끝을 움직이거나 시간을 입력하세요.</p><div class="trim-original-note">원본 음원을 그대로 보관하고 지정한 범위만 재생합니다. 수업 주차 시간은 원본 시간 기준으로 유지됩니다.</div><div class="trim-waveform-wrap" id="trim-wave" style="--trim-start:0;--trim-end:1"><canvas id="trim-waveform" aria-hidden="true"></canvas><div class="trim-selected-region" aria-hidden="true"></div><button type="button" class="trim-handle is-start" data-trim-boundary="start" aria-label="재생 시작점 조절"></button><button type="button" class="trim-handle is-end" data-trim-boundary="end" aria-label="재생 종료점 조절"></button></div><div class="trim-summary" id="trim-summary"></div><form id="trim-form" data-track-id="${esc(song.id)}"><div class="trim-time-grid"><label for="trim-start">재생 시작<input id="trim-start" type="text" inputmode="decimal" value="${timeText(draft.start)}" required autocomplete="off"></label><label for="trim-end">재생 종료<input id="trim-end" type="text" inputmode="decimal" value="${draft.end===null?'':timeText(draft.end)}" placeholder="곡 끝까지" autocomplete="off"></label></div><div class="trim-point-actions"><button type="button" class="secondary-button" id="trim-start-current" ${active?'':'disabled'}>현재 위치를 시작으로</button><button type="button" class="secondary-button" id="trim-end-current" ${active?'':'disabled'}>현재 위치를 끝으로</button></div><div class="trim-tools"><button type="button" class="trim-detect-button" id="trim-detect">앞뒤 무음 찾기</button><button type="button" class="text-button" id="trim-reset">전체 범위로 되돌리기</button></div><p class="trim-detect-status" id="trim-detect-status" role="status">무음 찾기는 제안만 표시합니다. 확인한 뒤 저장해 주세요.</p><p class="form-error" id="trim-error" role="alert"></p><div class="modal-actions"><button type="button" class="secondary-button" id="trim-cancel">취소</button><button class="primary-button" id="trim-save" type="submit">재생 범위 저장</button></div></form></div>`,'PLAY RANGE');
  const startInput=$('trim-start'),endInput=$('trim-end'),wave=$('trim-wave');
+ const sampleTrimWaveform=createWaveformSampler();
  const values=()=>({start:parseTime(startInput.value),end:endInput.value.trim()?parseTime(endInput.value):null});
  const paint=()=>{
-  if(!$('trim-form'))return;
+  if(!wave.isConnected)return;
   const value=values(),end=value.end??duration;
   if(value.start===null||(endInput.value.trim()&&value.end===null)){ $('trim-summary').textContent='분:초 형식으로 시간을 입력하세요.';return; }
   wave.style.setProperty('--trim-start',duration?Math.min(1,value.start/duration):0);
@@ -1235,10 +1263,14 @@ async function editPlayRange(song=track()){
   $('trim-summary').textContent=duration&&end>value.start?`${timeText(value.start)} – ${timeText(end)} · ${timeText(end-value.start)} 재생 · 앞 ${timeText(value.start)}, 뒤 ${timeText(Math.max(0,duration-end))} 제외`:duration?'종료 시간은 시작 시간보다 뒤여야 합니다.':'음원을 연결하면 파형과 길이를 확인할 수 있어요.';
   const canvas=$('trim-waveform'),rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
   canvas.width=Math.max(1,Math.round(rect.width*dpr));canvas.height=Math.max(1,Math.round(rect.height*dpr));
-  const c=canvas.getContext('2d'),bars=Math.max(50,Math.floor(rect.width/5)),w=canvas.width,h=canvas.height;
+  const c=canvas.getContext('2d'),count=Math.max(1,Math.floor(rect.width/2.5)),w=canvas.width,h=canvas.height;
   c.clearRect(0,0,w,h);
-  const colors=waveColors();
-  for(let i=0;i<bars;i++){const t=i/bars*(duration||1),peak=song.peaks?.[Math.floor(i/bars*song.peaks.length)]||.04,height=Math.max(3*dpr,peak*h*.85);c.fillStyle=t>=value.start&&t<=end?colors.active:colors.base;c.fillRect(i/bars*w,(h-height)/2,2*dpr,height);}
+  const colors=waveColors(),bars=sampleTrimWaveform(song.waveform,song.peaks,count),step=w/count;
+  for(let i=0;i<count;i++){
+   const t=i/count*duration;
+   c.fillStyle=t>=value.start && t<=end ? colors.active : colors.base;
+   paintWaveformBar(c,i*step,h/2,Math.max(1,step-.75*dpr),h*.9,bars[i]);
+  }
  };
  const assign=(start,end)=>{startInput.value=timeText(start);endInput.value=end===null?'':timeText(end);paint();};
  startInput.oninput=endInput.oninput=paint;
@@ -1268,6 +1300,13 @@ async function editPlayRange(song=track()){
   catch(error){if($('trim-error'))$('trim-error').textContent=error.message;}
  };
  requestAnimationFrame(paint);
+ if(song.hasAudio && !hasDetailedWaveform(song.waveform)){
+  const blob=activeTrackId===song.id && activeBlob ? activeBlob : await getAudio(song.id);
+  if(blob && wave.isConnected){
+   await analyzeWaveform(song,blob);
+   paint();
+  }
+ }
 }
 
 function deleteWarmup(song){
@@ -1283,7 +1322,7 @@ function deleteWarmup(song){
      const active=isWarmup()&&track()?.id===id;
      if(active){warmupQueue.cancel();await engine.pause();}
      if(active||warmupQueue.cache?.id===id)warmupQueue.invalidate(id);
-     await deleteAudio(id);
+     await deleteAudio(id);discardWaveformJob(id);
      library.warmupTracks=library.warmupTracks.filter(s=>s.id!==id);
      if(library.selectedWarmupTrack===id)library.selectedWarmupTrack=(library.warmupTracks[index]||library.warmupTracks[index-1])?.id||null;
      if(active)await loadCurrent({resetRate:false});
@@ -1386,7 +1425,7 @@ function showDeleteSong(t,song){
  $('song-delete-confirm').onclick=async()=>{
   const active=track()?.id===song.id;
   if(active)await engine.pause();
-  await deleteAudio(song.id);t.tracks=t.tracks.filter(s=>s.id!==song.id);
+  await deleteAudio(song.id);discardWaveformJob(song.id);t.tracks=t.tracks.filter(s=>s.id!==song.id);
   if(active){library.selectedTrack=t.tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();}
   await persist();render();closeModal();toast('곡을 삭제했습니다.');
  };
@@ -1394,7 +1433,7 @@ function showDeleteSong(t,song){
 function showDeleteClass(t){
  showModal('이 수업을 삭제할까요?',`<p class="modal-note">${esc(t.name)} 선생님의 수업과 연결된 ${t.tracks.length}곡의 기기 저장본, 주차 설정과 수업 기록이 삭제됩니다. 원래 음원 파일은 그대로 유지됩니다.</p><div class="modal-actions"><button class="secondary-button" id="delete-cancel">취소</button><button class="primary-button" id="confirm-delete">수업 삭제</button></div>`);
  $('delete-cancel').onclick=closeModal;
- $('confirm-delete').onclick=async()=>{await engine.pause();for(const s of t.tracks)await deleteAudio(s.id);library.teachers=library.teachers.filter(x=>x.id!==t.id);if(!library.teachers.length)library.teachers=[{id:uid(),name:'나의',schedule:'',tracks:[]}];library.selectedTeacher=library.teachers[0].id;library.selectedTrack=teacher().tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();await persist();render();closeModal();toast('수업을 삭제했습니다.');};
+ $('confirm-delete').onclick=async()=>{await engine.pause();for(const s of t.tracks){await deleteAudio(s.id);discardWaveformJob(s.id);}library.teachers=library.teachers.filter(x=>x.id!==t.id);if(!library.teachers.length)library.teachers=[{id:uid(),name:'나의',schedule:'',tracks:[]}];library.selectedTeacher=library.teachers[0].id;library.selectedTrack=teacher().tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();await persist();render();closeModal();toast('수업을 삭제했습니다.');};
 }
 function renderAuxCountdown(){
  const countdown=$('aux-standby-countdown');
@@ -1514,7 +1553,7 @@ async function importBackup(file){
   $('restore-cancel').onclick=showSettings;
   $('restore-confirm').onclick=async()=>{
    if(isImporting||restoring){toast('현재 음원 작업이 끝난 뒤 백업을 불러와 주세요.');return;}
-   warmupQueue.cancel();warmupQueue.invalidate();analysisGeneration++;peakJobs.clear();restoring=true;$('restore-confirm').disabled=true;
+   warmupQueue.cancel();warmupQueue.invalidate();for(const id of waveformJobs.keys())discardWaveformJob(id);restoring=true;$('restore-confirm').disabled=true;
    try{
     await engine.pause();
     // Validate all embedded payloads before mutating the current library.
@@ -1527,8 +1566,19 @@ async function importBackup(file){
     nextLibrary.settings={rate:1,volume:Number.isFinite(Number(nextLibrary.settings?.volume))?Math.max(0,Math.min(1,Number(nextLibrary.settings?.volume))):.8,fade:[.3,.5,1,1.5,2,3,5].includes(nextLibrary.settings?.fade)?nextLibrary.settings.fade:1,repeat:false,warmupRepeat:nextLibrary.settings?.warmupRepeat===true,warmupAutoNext:nextLibrary.settings?.warmupAutoNext!==false,warmupListRepeat:nextLibrary.settings?.warmupListRepeat===true,outputGainDb:[0,1,2,3].includes(nextLibrary.settings?.outputGainDb)?nextLibrary.settings.outputGainDb:0};
     const nextTeacher=nextLibrary.teachers.find(t=>t.id===nextLibrary.selectedTeacher)||nextLibrary.teachers[0];
     nextLibrary.selectedTeacher=nextTeacher.id;nextLibrary.selectedTrack=(nextTeacher.tracks.find(s=>s.id===nextLibrary.selectedTrack)||nextTeacher.tracks[0])?.id||null;nextLibrary.selectedWeek=Math.max(0,Math.min(3,Math.trunc(nextLibrary.selectedWeek)||0));
-    const incomingIds=new Set(blobs.map(a=>a.id));
-    for(const s of allLibraryTracks(nextLibrary))s.hasAudio=incomingIds.has(s.id)||!!(await getAudio(s.id));
+    const incomingIds=new Set(blobs.map(a=>a.id)),previousTracks=new Map(allLibraryTracks(library).map(song=>[song.id,song]));
+    for(const song of allLibraryTracks(nextLibrary)){
+      if(incomingIds.has(song.id)){song.hasAudio=true;continue;}
+      song.hasAudio=!!(await getAudio(song.id));
+      if(song.hasAudio){
+        // A settings-only restore keeps this device's file, even if the backup used another song under the same ID.
+        const previous=previousTracks.get(song.id);
+        if(hasDetailedWaveform(previous?.waveform))song.waveform=previous.waveform;
+        else delete song.waveform;
+        if(previous?.peaks?.length)song.peaks=previous.peaks;
+        else delete song.peaks;
+      }
+    }
     restoring=true;await saveChain.catch(()=>{});await restoreLibrary(nextLibrary,blobs);warmupQueue.invalidate();library=nextLibrary;restoring=false;
     applySettings();await loadCurrent();render();closeModal();toast('수업과 구간을 불러왔습니다.');
    }catch(error){restoring=false;fail(error);if($('restore-confirm'))$('restore-confirm').disabled=false;}
@@ -2040,6 +2090,9 @@ window.addEventListener('keydown',e=>{
 });
 let materialsSession;
 async function storeMaterials(rows,media,options){
+ // A commit can replace track objects, including unrelated songs, with a fresh library snapshot.
+ let finishSave;
+ materialSave=new Promise(resolve=>{finishSave=resolve;});
  restoring=true;
  try{
    await saveChain.catch(()=>{});
@@ -2051,9 +2104,10 @@ async function storeMaterials(rows,media,options){
    for(const {id} of result.audio){
      if(replacedAudio.has(id))warmupQueue.invalidate(id);
      audioRevisions.set(id,(audioRevisions.get(id)||0)+1);
+     discardWaveformJob(id);
    }
    return result;
- }finally{restoring=false;}
+ }finally{restoring=false;materialSave=null;finishSave();}
 }
 async function applyMaterials(rows){
  if(isImporting || restoring) throw new Error('진행 중인 음원 작업이 끝나면 다시 적용해 주세요.');

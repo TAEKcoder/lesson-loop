@@ -140,7 +140,9 @@ test('adding a new same-named song twice creates separate tracks only in the sel
 });
 
 test('reconnecting by stable track ID applies the new original file, title and explicitly blank artist', () => {
-  const library=existingLibrary(), before=structuredClone(library);
+  const library=existingLibrary();
+  library.teachers[0].tracks[0].waveform={version:2,peaks:[.9],rms:[.25]};
+  const before=structuredClone(library);
   const file=new File(['new original'],'다른 곡.flac');
   const info={duration:105,audioInfo:{format:'FLAC',sampleRate:192000}};
   const row={...chosen,teacher:'무관',title:' 다른 곡 ',artist:' ',file};
@@ -149,6 +151,7 @@ test('reconnecting by stable track ID applies the new original file, title and e
   const expected={...before.teachers[0].tracks[0],title:'다른 곡',artist:'',fileName:file.name,
     expectedFile:file.name,duration:info.duration,audioInfo:info.audioInfo};
   delete expected.peaks;
+  delete expected.waveform;
   before.teachers[0].tracks[0]=expected;
   assert.deepEqual(result.library,before);
   assert.deepEqual([...result.touched],['track']);

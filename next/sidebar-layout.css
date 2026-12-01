@@ -11,6 +11,7 @@
 .sidebar-toggle:hover { background:var(--album-hover,#38353b); color:var(--album-text,var(--text)); }
 .sidebar-toggle svg { width:21px; height:21px; }
 .sidebar-toggle-direction { transform-origin:15px 12px; }
+.sidebar-toggle-label,#player-card #compact-tools,#compact-class-owner,#compact-class-return { display:none; }
 .sidebar-collapsed .sidebar-toggle-direction { transform:rotate(180deg); }
 @media (min-width:601px) and (max-width:1230px) {
   .sidebar .sidebar-heading .brand { gap:5px; }
@@ -65,16 +66,31 @@
 }
 @media (max-width:600px) {
   .sidebar-heading { min-height:35px; margin-bottom:0; }
-  .sidebar-toggle { width:36px; height:36px; }
+  .sidebar-toggle { display:flex; align-items:center; gap:5px; width:auto; min-height:36px; padding:0 8px; font-size:12px; }
+  .sidebar-toggle-label { display:inline; white-space:nowrap; }
+  .sidebar-heading #warmup-nav {
+    display:inline-flex; align-items:center; width:auto; min-height:34px; margin:0 0 0 auto;
+    padding:4px 8px; gap:4px; border-radius:8px; font-size:12px; white-space:nowrap;
+  }
+  .sidebar-heading #warmup-nav svg { width:14px; height:14px; }
   .sidebar-navigation { display:grid; grid-template-rows:1fr; opacity:1; }
   .sidebar-links { display:block; min-height:0; overflow:hidden; }
-  .sidebar .add-teacher { right:63px; top:15px; }
+  .sidebar .add-teacher { position:static; display:inline-flex; width:auto; margin:7px 0 0; }
   .sidebar .sidebar-bottom { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
   .sidebar .sidebar-bottom #open-settings {
     display:inline-flex; align-items:center; width:auto; min-height:32px; padding:6px 9px;
     border:1px solid var(--hairline); border-radius:6px; font-size:12px; gap:5px;
   }
   .sidebar-collapsed .sidebar-navigation { grid-template-rows:0fr; opacity:0; visibility:hidden; }
+}
+@media (max-width:1000px) {
+  #player-card #back-to-class .wide-class-return { display:none; }
+  #player-card #compact-class-return { display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .app-shell:has(.sidebar-collapsed) #compact-class-owner { display:inline; }
+  #player-card #compact-tools { display:inline-flex; }
+  #player-card #compact-tools::after { content:""; width:5px; height:5px; margin-inline:3px 1px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg); }
+  #player-card #compact-tools[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg); }
+  #track-toolbar:has(#compact-tools[aria-expanded=false]) :is(#edit-teacher,#open-lyrics,#review-cover) { display:none; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .sidebar-motion .sidebar-toggle-direction { transition:transform 170ms ease; }

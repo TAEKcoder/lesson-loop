@@ -182,3 +182,104 @@ test('atomic restore waits for commit, retains unrelated audio, and rolls back a
   assert.deepEqual(saved.library.get('main'), { version: 1, name: 'new' });
   assert.equal(saved.audio.get('song'), newBlob, 'a failed restore must preserve the previous original');
 });
+
+test('mastered sections with equal peaks retain distinct RMS, including anti-phase stereo and digital silence', async () => {
+  const {measureWaveform,hasDetailedWaveform}=await import('./next/storage.js');
+  const left=new Float32Array(80);
+  left.fill(1,0,20); left[20]=1;
+  for(let i=40;i<60;i++)left[i]=(i%2?-.5:.5);
+  const right=Float32Array.from(left,s=>-s);
+  const waveform=await measureWaveform({length:left.length,sampleRate:1000,numberOfChannels:2,getChannelData:i=>[left,right][i]});
+  assert.deepEqual(waveform.peaks,[1,1,.5,0]);
+  assert.deepEqual(waveform.rms,[1,.224,.5,0]);
+  assert.ok(hasDetailedWaveform(JSON.parse(JSON.stringify(waveform))));
+  assert.equal(hasDetailedWaveform({peaks:waveform.peaks}),false);
+});
+
+test('waveform analysis includes narrow right-channel transients and stops at a bounded cache size', async () => {
+  const {measureWaveform,hasDetailedWaveform}=await import('./next/storage.js');
+  const right=new Float32Array(3000);
+  right[right.length-1]=-.99;
+  const channels=[new Float32Array(3000),right];
+  const measured=await measureWaveform({length:3000,sampleRate:150000,numberOfChannels:2,getChannelData:i=>channels[i]});
+  assert.deepEqual(measured.peaks,[.99]);
+  assert.deepEqual(measured.rms,[.013]);
+  const long=new Float32Array(20000).fill(.25);
+  const result=await measureWaveform({length:long.length,numberOfChannels:1,sampleRate:2,getChannelData:()=>long});
+  assert.equal(result.rms.length,8192);
+  assert.ok(result.rms.every(v=>v===.25));
+  assert.ok(hasDetailedWaveform(result));
+  assert.equal(hasDetailedWaveform({version:2,peaks:[1],rms:[]}),false);
+});
+
+test('optional waveform decoding skips oversized or unsupported sources without creating an output', async t => {
+  const {makeWaveform}=await import('./next/storage.js');
+  const old=Object.getOwnPropertyDescriptor(globalThis,'OfflineAudioContext');
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'OfflineAudioContext',old);else delete globalThis.OfflineAudioContext;});
+  let attempts=0;
+  globalThis.OfflineAudioContext=class {async decodeAudioData(){attempts++;throw new Error('unsupported');}};
+  assert.equal(await makeWaveform({size:71*1024*1024,arrayBuffer(){assert.fail('oversized source read');}}),null);
+  assert.equal(attempts,0);
+  assert.equal(await makeWaveform(new Blob(['not an audio file'])),null);
+  assert.equal(attempts,1);
+});
+
+test('large 24-bit stereo WAVs use bounded frame-aligned reads and include the final transient', async () => {
+  const {makeWaveform}=await import('./next/storage.js');
+  const framesPerBlock=32768, block=Buffer.alloc(framesPerBlock*6);
+  for(let offset=0;offset<block.length;offset+=6){
+    block.writeIntLE(-4194304,offset,3);
+    block.writeIntLE(2097152,offset+3,3);
+  }
+  const part=new Blob([block]), repeats=384;
+  const lastFrame=Buffer.alloc(6);
+  lastFrame.writeIntLE(-4194304,0,3); lastFrame.writeIntLE(6291456,3,3);
+  const dataBytes=repeats*block.length+lastFrame.length;
+  const header=Buffer.alloc(80);
+  header.write('RIFF');header.writeUInt32LE(header.length+dataBytes-8,4);header.write('WAVE',8);
+  header.write('JUNK',12);header.writeUInt32LE(3,16);
+  header.write('fmt ',24);header.writeUInt32LE(40,28);header.writeUInt16LE(0xfffe,32);
+  header.writeUInt16LE(2,34);header.writeUInt32LE(96000,36);header.writeUInt32LE(96000*6,40);
+  header.writeUInt16LE(6,44);header.writeUInt16LE(24,46);header.writeUInt16LE(22,48);header.writeUInt16LE(24,50);
+  header.set(Buffer.from('0100000000001000800000aa00389b71','hex'),56);
+  header.write('data',72);header.writeUInt32LE(dataBytes,76);
+  const original=new Blob([header,...Array(repeats).fill(part),lastFrame]);
+  let largestRead=0,reads=0;
+  const source={size:original.size,slice(start,end){largestRead=Math.max(largestRead,end-start);reads++;return original.slice(start,end);}};
+  const measured=await makeWaveform(source);
+  assert.ok(largestRead<=1024*1024);
+  assert.ok(reads>70);
+  assert.equal(measured.peaks.at(-1),.75);
+  assert.ok(measured.peaks.slice(0,-1).every(value=>value===.5));
+  assert.ok(measured.rms.every(value=>Math.abs(value-.395)<=.001));
+  const controller=new AbortController();
+  const cancelled=await makeWaveform({size:source.size,slice(start,end){
+    if(end-start>1000)controller.abort();
+    return original.slice(start,end);
+  }},controller.signal);
+  assert.equal(cancelled,null);
+});
+
+test('oversized WAVs containing other PCM / float types and large metadata can be read without decoding', async () => {
+  const {makeWaveform}=await import('./next/storage.js');
+  const paddingSize=71*1024*1024;
+  const pad=new Blob(Array(71).fill(new Blob([Buffer.alloc(1024*1024)])));
+  for(const [format,bits,encode] of [
+    [1,8,(data,i)=>data.writeUInt8(64,i)],
+    [1,16,(data,i)=>data.writeInt16LE(-16384,i)],
+    [1,32,(data,i)=>data.writeInt32LE(-1073741824,i)],
+    [3,32,(data,i)=>data.writeFloatLE(-.5,i)],
+    [3,64,(data,i)=>data.writeDoubleLE(-.5,i)]
+  ]){
+    const bytes=bits/8, samples=Buffer.alloc(bytes*200);
+    for(let i=0;i<samples.length;i+=bytes)encode(samples,i);
+    const prefix=Buffer.alloc(20),fmt=Buffer.alloc(32);
+    prefix.write('RIFF');prefix.writeUInt32LE(12+paddingSize+fmt.length+samples.length,4);prefix.write('WAVEJUNK',8);prefix.writeUInt32LE(paddingSize,16);
+    fmt.write('fmt ');fmt.writeUInt32LE(16,4);fmt.writeUInt16LE(format,8);fmt.writeUInt16LE(1,10);
+    fmt.writeUInt32LE(8000,12);fmt.writeUInt32LE(8000*bytes,16);fmt.writeUInt16LE(bytes,20);fmt.writeUInt16LE(bits,22);
+    fmt.write('data',24);fmt.writeUInt32LE(samples.length,28);
+    const measured=await makeWaveform(new Blob([prefix,pad,fmt,samples]));
+    assert.deepEqual(measured.peaks,[.5,.5],String(bits));
+    assert.deepEqual(measured.rms,[.5,.5],String(bits));
+  }
+});

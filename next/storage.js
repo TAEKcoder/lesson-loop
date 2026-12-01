@@ -272,28 +272,141 @@ export async function inspectAudio(file) {
   return info;
 }
 
-/** Optional display-only waveform. Large source files keep playing without being decoded twice. */
-export async function makePeaks(blob, bins = 200) {
-  if (blob.size > 70 * 1024 * 1024) return null;
-  const OfflineContext = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-  if (!OfflineContext) return null;
-  try {
-    const context = new OfflineContext(1, 1, 22050);
-    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-    const count = Math.max(8, Math.min(2000, Math.round(bins)));
-    const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
-    const peaks = new Array(count).fill(0);
-    for (let i = 0; i < count; i++) {
-      const start = Math.floor(i * decoded.length / count);
-      const end = Math.floor((i + 1) * decoded.length / count);
-      // Sampling at most ~1000 points per bin bounds work on long songs.
-      const stride = Math.max(1, Math.floor((end - start) / 1000));
-      for (let p = start; p < end; p += stride) {
-        for (const channel of channels) peaks[i] = Math.max(peaks[i], Math.abs(channel[p] || 0));
+const WAVEFORM_VERSION = 2;
+const MAX_WAVEFORM_BINS = 8192;
+
+export function hasDetailedWaveform(waveform) {
+  return waveform?.version === WAVEFORM_VERSION &&
+    Array.isArray(waveform.peaks) && waveform.peaks.length > 0 && waveform.peaks.length <= MAX_WAVEFORM_BINS &&
+    Array.isArray(waveform.rms) && waveform.rms.length === waveform.peaks.length;
+}
+
+// Three decimals exceed the display resolution and keep backups compact.
+const waveformLevel = amplitude => Math.round(Math.min(1, amplitude) * 1000) / 1000;
+const waveformBinCount = (frames, rate) => Math.min(frames, MAX_WAVEFORM_BINS, Math.ceil(frames / rate * 50));
+
+/** Measure energy and momentary peaks separately; hard-limited music can have identical maxima. */
+export async function measureWaveform(buffer, signal) {
+  const frames = buffer.length;
+  const channels = Array.from({length:buffer.numberOfChannels}, (_, i) => buffer.getChannelData(i));
+  if (!frames || !channels.length || !(buffer.sampleRate > 0)) return null;
+  const count = waveformBinCount(frames, buffer.sampleRate);
+  const peaks = new Array(count), rms = new Array(count);
+  let processed = 0;
+  for (let i = 0; i < count; i++) {
+    const start = Math.floor(i * frames / count);
+    const end = Math.floor((i + 1) * frames / count);
+    let peak = 0, squares = 0;
+    for (const channel of channels) {
+      for (let f = start; f < end; f++) {
+        const sample = channel[f];
+        squares += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
       }
     }
-    return peaks;
+    const samples = (end - start) * channels.length;
+    if (!Number.isFinite(squares)) return null;
+    peaks[i] = waveformLevel(peak);
+    rms[i] = waveformLevel(Math.sqrt(squares / samples));
+    processed += samples;
+    if (processed >= 524288 && i + 1 < count) {
+      processed = 0;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (signal?.aborted) return null;
+    }
+  }
+  return {version:WAVEFORM_VERSION, peaks, rms};
+}
+
+// Uncompressed high-resolution WAV files often exceed the whole-file decoder budget.
+// Read only chunk headers first, skipping album art / metadata without loading them.
+async function pcmWaveLayout(blob, signal) {
+  const riff = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  if (ascii(riff, 0, 4) !== 'RIFF' || ascii(riff, 8, 4) !== 'WAVE') return null;
+  let format, sampleRate, channels, blockAlign, bits;
+  for (let chunk = 0, at = 12; chunk < 256 && at + 8 <= blob.size && !signal?.aborted; chunk++) {
+    const header = new Uint8Array(await blob.slice(at, at + 48).arrayBuffer());
+    const view = new DataView(header.buffer);
+    const id = ascii(header, 0, 4), length = view.getUint32(4, true), start = at + 8;
+    if (start + length > blob.size) return null;
+    if (id === 'fmt ' && length >= 16) {
+      format = view.getUint16(8, true);
+      channels = view.getUint16(10, true);
+      sampleRate = view.getUint32(12, true);
+      blockAlign = view.getUint16(20, true);
+      bits = view.getUint16(22, true);
+      if (format === 0xfffe && length >= 40 && view.getUint16(24, true) >= 22) {
+        // Standard PCM/IEEE-float extensible GUID: xxxxxxxx-0000-0010-8000-00aa00389b71.
+        if (view.getUint32(36, true) !== 0x00100000 || view.getUint32(40) !== 0x800000aa ||
+            view.getUint32(44) !== 0x00389b71) return null;
+        format = view.getUint32(32, true);
+      }
+    } else if (id === 'data') {
+      if (!channels || !sampleRate || blockAlign !== channels * bits / 8 || !length) return null;
+      if (!(format === 1 && [8,16,24,32].includes(bits)) && !(format === 3 && [32,64].includes(bits))) return null;
+      const frames = Math.floor(length / blockAlign);
+      return frames ? {start, frames, sampleRate, channels, blockAlign, bits, format} : null;
+    }
+    at = start + length + (length % 2);
+  }
+  return null;
+}
+
+function pcmSampleReader(view, format, bits) {
+  if (format === 3) return bits === 32 ? at => view.getFloat32(at, true) : at => view.getFloat64(at, true);
+  if (bits === 8) return at => (view.getUint8(at) - 128) / 128;
+  if (bits === 16) return at => view.getInt16(at, true) / 32768;
+  if (bits === 24) return at => (view.getInt8(at + 2) * 65536 + view.getUint16(at, true)) / 8388608;
+  return at => view.getInt32(at, true) / 2147483648;
+}
+
+async function measureLargePcmWave(blob, signal) {
+  const layout = await pcmWaveLayout(blob, signal);
+  if (!layout) return null;
+  const {frames, sampleRate, channels, blockAlign, bits, format, start} = layout;
+  const count = waveformBinCount(frames, sampleRate), peaks = new Array(count), rms = new Array(count);
+  const chunkFrames = Math.max(1, Math.floor(1024 * 1024 / blockAlign));
+  let bin = 0, binStart = 0, binEnd = Math.floor(frames / count), peak = 0, squares = 0;
+  for (let first = 0; first < frames; first += chunkFrames) {
+    const last = Math.min(first + chunkFrames, frames);
+    const slice = await blob.slice(start + first * blockAlign, start + last * blockAlign).arrayBuffer();
+    if (signal?.aborted) return null;
+    const read = pcmSampleReader(new DataView(slice), format, bits);
+    for (let frame = first; frame < last;) {
+      const end = Math.min(last, binEnd);
+      for (let offset = (frame - first) * blockAlign; offset < (end - first) * blockAlign; offset += bits / 8) {
+        const value = read(offset);
+        peak = Math.max(peak, Math.abs(value));
+        squares += value * value;
+      }
+      frame = end;
+      if (frame === binEnd) {
+        if (!Number.isFinite(squares)) return null;
+        peaks[bin] = waveformLevel(peak);
+        rms[bin] = waveformLevel(Math.sqrt(squares / ((binEnd - binStart) * channels)));
+        bin++;
+        binStart = binEnd;
+        binEnd = Math.floor((bin + 1) * frames / count);
+        squares = peak = 0;
+      }
+    }
+  }
+  return {version:WAVEFORM_VERSION, peaks, rms};
+}
+
+/** Display analysis has no real-time output and never blocks native playback. */
+export async function makeWaveform(blob, signal) {
+  if (!blob?.size || signal?.aborted) return null;
+  const OfflineContext = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+  try {
+    if (blob.size > 70 * 1024 * 1024) return await measureLargePcmWave(blob, signal);
+    if (!OfflineContext) return null;
+    const context = new OfflineContext(1, 1, 22050);
+    const input = await blob.arrayBuffer();
+    if (signal?.aborted) return null;
+    const decoded = await context.decodeAudioData(input);
+    return signal?.aborted ? null : await measureWaveform(decoded, signal);
   } catch {
-    return null; // Unsupported waveform decoding must never prevent native media playback.
+    return null;
   }
 }
