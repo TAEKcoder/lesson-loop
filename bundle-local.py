@@ -11,10 +11,10 @@ parser.add_argument('--demo', action='store_true', help='Start with the fictiona
 parser.add_argument('--output', type=Path, default=root / 'Lesson Loop.html')
 args = parser.parse_args()
 source = root / 'next' if (root / 'next/index.html').exists() else root / 'dist'
-html = (source / 'index.html').read_text()
+html = (source / 'index.html').read_text(encoding='utf-8')
 # The install manifest belongs to the hosted app. The standalone file embeds its icon below.
 html = html.replace('<link rel="manifest" href="../../manifest.webmanifest">\n', '')
-css = re.sub(r"@import url\([^)]*\);?", '', (source / 'styles.css').read_text(), count=1)
+css = re.sub(r"@import url\([^)]*\);?", '', (source / 'styles.css').read_text(encoding='utf-8'), count=1)
 
 
 def inline_module(name):
@@ -22,7 +22,7 @@ def inline_module(name):
     path = source / name
     if not path.exists():
         return ''
-    code = path.read_text()
+    code = path.read_text(encoding='utf-8')
     code = re.sub(r'^import\b[\s\S]*?;\s*\n', '', code, flags=re.M)
     code = re.sub(r'^export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)', '', code, flags=re.M)
     code = re.sub(r'^export default [A-Za-z_$][\w$]*;\s*$', '', code, flags=re.M)
@@ -66,6 +66,7 @@ modules = [
     scoped_module('sidebar-layout.js', ['bindSidebarLayout']),
     scoped_module('guided-tour.js', ['startGuidedTour']),
     scoped_module('boop-sample.js', ['createBoopBuffer','BOOP_DURATION_SECONDS']),
+    scoped_module('test-track.js', ['createTestTrackFile','TEST_TRACK_FILE_NAME']),
     scoped_module('aux-standby.js', ['createAuxStandby','AUX_INTERVAL_MS']),
     scoped_module('view-motion.js', ['createViewMotion']),
     scoped_module('interaction-motion.js', ['bindInteractionMotion','revealWeekSelection','changeDialogPanel']),
@@ -106,16 +107,16 @@ modules.append(app if args.demo else app.replace('else await saveLibrary(library
 script = '\n'.join(modules).replace('</script', '<\\/script')
 backup_markup = ''
 if not args.demo:
-    backup = (root / '11월-수업-음원포함.lessonloop').read_text()
+    backup = (root / '11월-수업-음원포함.lessonloop').read_text(encoding='utf-8')
     backup_markup = '<script type="application/json" id="bundled-backup">' + backup.replace('</', '<\\/') + '</script>'
 ocr_dir = root / 'dist/assets/ocr-v1'
 ocr_files = ('worker.min.js','tesseract-core-lstm.wasm.js','kor.traineddata.gz','eng.traineddata.gz')
 ocr_pack = {name:base64.b64encode((ocr_dir / name).read_bytes()).decode('ascii') for name in ocr_files}
 for name in ('LICENSE.txt','worker.min.js.LICENSE.txt','SOURCES.txt'):
-    ocr_pack[name] = (ocr_dir / name).read_text()
+    ocr_pack[name] = (ocr_dir / name).read_text(encoding='utf-8')
 ocr_markup = '<script type="application/json" id="lesson-ocr-assets">' + json.dumps(ocr_pack).replace('</', '<\\/') + '</script>'
 for stylesheet in ('material-import.css', 'player-theme.css', 'wave-trim.css', 'class-home.css', 'fade-monitor.css', 'player-mode-motion.css', 'view-motion.css', 'interaction-motion.css', 'brand-playback.css', 'sidebar-layout.css', 'compact-player.css', 'guided-tour.css'):
-    html = html.replace(f'<link rel="stylesheet" href="{stylesheet}">', '<style>' + (source / stylesheet).read_text() + '</style>')
+    html = html.replace(f'<link rel="stylesheet" href="{stylesheet}">', '<style>' + (source / stylesheet).read_text(encoding='utf-8') + '</style>')
 icon = base64.b64encode((source / 'icon.svg').read_bytes()).decode('ascii')
 html, asset_count = re.subn(
     r'<link rel="icon" href="icon\.svg" type="image/svg\+xml"><link rel="stylesheet" href="styles\.css">',
@@ -134,5 +135,6 @@ if script_count != 1:
 html = re.sub(r'<script[^>]+src=[\"\'](?:\./|/)?release-manager\.js[^>]*></script>', '', html)
 html = html.replace('</body>', '<script>const b=document.getElementById("apply-update");if(b)b.onclick=()=>{document.getElementById("update-status").textContent="로컬 파일은 새 파일을 열어 업데이트하세요.";};</script></body>')
 output = args.output
-output.write_text(html)
+# Write UTF-8 with LF line endings on every OS.
+output.write_bytes(html.encode('utf-8'))
 print(f'{output} ({output.stat().st_size:,} bytes)')

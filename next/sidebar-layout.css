@@ -199,3 +199,29 @@
 @media (max-height:510px) {
   .compact-session:has(#compact-tools[aria-expanded=false]) #lesson-week-record {display:none}
 }
+
+/* Edit a class from the pencil at the top right of its teacher's name: audio, songs and week times. */
+#player-card #edit-teacher[hidden] { display:none; }
+.teacher-entry { position:relative; display:flex; width:100%; }
+/* The entry takes over the width the class button used to have in each layout. */
+@media (max-width:600px) { .teacher-entry { width:auto; flex-shrink:0; } }
+.compact-session .sidebar-navigation .teacher-entry { width:100%; }
+.sidebar .teacher-edit {
+  position:absolute; top:4px; right:4px; z-index:1; display:grid; place-items:center;
+  width:26px; height:26px; padding:0; border:0; border-radius:7px;
+  color:var(--album-muted,var(--muted)); background:transparent; visibility:hidden;
+}
+.sidebar .teacher-entry:is(.active,:hover,:focus-within) .teacher-edit { visibility:visible; }
+.sidebar .teacher-edit:hover,.sidebar .teacher-edit:focus-visible {
+  color:var(--album-text,var(--text)); background:var(--album-hover,#38353b);
+}
+.sidebar .teacher-edit svg { width:14px; height:14px; }
+@media (min-width:601px) {
+  /* The collapsed rail shows only avatars, so the selected class keeps a small badge on its avatar. */
+  .sidebar.sidebar-collapsed .teacher-edit {
+    top:-2px; right:0; width:20px; height:20px; border-radius:50%;
+    color:var(--album-text,var(--text)); background:var(--album-rail,var(--surface)); border:1px solid var(--hairline);
+  }
+  .sidebar.sidebar-collapsed .teacher-entry:not(.active) .teacher-edit { visibility:hidden; }
+  .sidebar.sidebar-collapsed .teacher-edit svg { width:11px; height:11px; }
+}

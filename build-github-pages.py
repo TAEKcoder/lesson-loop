@@ -9,7 +9,14 @@ ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / 'dist'
 OUTPUT = ROOT / '_site'
 VERSION = re.compile(r'^[a-zA-Z0-9._-]+$')
-manifest = json.loads((SOURCE / 'release.json').read_text())
+
+
+def write_utf8(path, text):
+    """Write UTF-8 with LF line endings on every OS, so a Windows build matches CI."""
+    path.write_bytes(text.encode('utf-8'))
+
+
+manifest = json.loads((SOURCE / 'release.json').read_text(encoding='utf-8'))
 version = manifest['version']
 if not VERSION.fullmatch(version) or version in {'.', '..'}:
     raise ValueError('Invalid release version')
@@ -24,7 +31,7 @@ if OUTPUT.exists():
         raise ValueError('Refusing to replace an unrecognized output folder')
     shutil.rmtree(OUTPUT)
 OUTPUT.mkdir()
-(OUTPUT / '.lesson-loop-build').write_text('Generated GitHub Pages assets\n')
+write_utf8(OUTPUT / '.lesson-loop-build', 'Generated GitHub Pages assets\n')
 (OUTPUT / '.nojekyll').touch()
 
 for release in sorted((SOURCE / 'releases').iterdir()):
@@ -40,7 +47,7 @@ for release in sorted((SOURCE / 'releases').iterdir()):
         relative = source.relative_to(SOURCE)
         target = OUTPUT / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        content = source.read_text()
+        content = source.read_text(encoding='utf-8')
         if source.name == 'index.html':
             content = content.replace('src="/release-manager.js"', 'src="../../release-manager.js"')
         if source.name == 'storage.js':
@@ -48,7 +55,7 @@ for release in sorted((SOURCE / 'releases').iterdir()):
             if content.count(original) != 1:
                 raise ValueError('Unexpected storage module; review the Pages namespace')
             content = content.replace(original, "const DB_NAME = 'classroom-player-v1:' + new URL('../../', import.meta.url).pathname;")
-        target.write_text(content)
+        write_utf8(target, content)
 
 # OCR assets are shared by releases and loaded only when a screenshot is selected.
 ocr_files = ('worker.min.js', 'tesseract-core-lstm.wasm.js', 'kor.traineddata.gz', 'eng.traineddata.gz',
@@ -70,11 +77,11 @@ icon_dir = Path('assets/app-icon')
 for name in ('icon-192.png', 'icon-512.png', 'icon-maskable-512.png'):
     shutil.copy2(SOURCE / icon_dir / name, OUTPUT / icon_dir / name)
 manifest['url'] = f'releases/{version}/index.html'
-(OUTPUT / 'release.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
+write_utf8(OUTPUT / 'release.json', json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
 # Refresh the launcher script on changes even when the player release number stays the same.
 launcher_revision = hashlib.sha256((OUTPUT / 'release-manager.js').read_bytes()).hexdigest()[:12]
-(OUTPUT / 'index.html').write_text(f'''<!doctype html>
+write_utf8(OUTPUT / 'index.html', f'''<!doctype html>
 <html lang="ko" data-release="bootstrap" data-initial-release="{version}">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#151b17"><link rel="icon" href="./icon.svg">

@@ -49,10 +49,10 @@ button.brand:focus-visible { border-radius:8px; }
  .home-class-songs { margin:0 11px 8px; }
 }
 
-/* Keep the upload target across the panel, with separate rows for the clock and controls. */
+/* Keep the upload target across the panel, with separate rows for the clock, test track and controls. */
 #player-card .empty-upload-panel {
  grid-template-columns:minmax(0,1fr);
- grid-template-rows:auto minmax(0,1fr) auto auto;
+ grid-template-rows:auto minmax(0,1fr) auto minmax(0,1fr) auto auto;
  place-content:stretch;
  justify-items:stretch;
 }
@@ -71,9 +71,22 @@ button.brand:focus-visible { border-radius:8px; }
  margin:clamp(12px,2vw,30px) clamp(12px,2vw,30px) 0;
 }
 #empty-speaker-slot:empty { display:none; }
-#player-card .empty-upload-title { grid-row:2; padding-inline:14px; }
+#player-card .empty-upload-title { grid-row:2; align-self:end; padding-inline:14px; }
+/* The title and test-track button stay together in the centre, clear of the bottom controls,
+   and the button sits above the full-card drop target. */
+#player-card .empty-test-track {
+ grid-area:3 / 1; justify-self:center; position:relative; z-index:1;
+ display:inline-flex; align-items:center; gap:7px; margin-top:clamp(10px,1.6vw,18px);
+ min-height:36px; padding:6px 16px; font-size:14px; font-weight:580; white-space:nowrap; color:#faf5f9;
+ background:rgba(31,27,33,.55); border:1px solid rgba(255,245,255,.24); border-radius:999px;
+}
+#player-card .empty-test-track:hover:not(:disabled) {
+ background:color-mix(in srgb,var(--accent) 22%,rgba(31,27,33,.7)); border-color:color-mix(in srgb,var(--accent) 60%,transparent);
+}
+#player-card .empty-test-track:disabled { opacity:.55; cursor:progress; }
+#player-card .empty-test-track svg { width:13px; height:13px; }
 #player-card .empty-upload-status:not(:empty) {
- grid-area:3 / 1;
+ grid-area:5 / 1;
  top:auto;
  padding:0 14px 8px;
 }
@@ -81,7 +94,7 @@ button.brand:focus-visible { border-radius:8px; }
 #player-card .empty-player-actions {
  position:relative;
  inset:auto;
- grid-area:4 / 1;
+ grid-area:6 / 1;
  justify-content:flex-start;
  padding:0 clamp(12px,2vw,14px) clamp(12px,2vw,14px);
 }

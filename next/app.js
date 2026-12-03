@@ -20,7 +20,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.36';
+import AudioEngine from './audio-engine.js?v=1.7.37';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -28,6 +28,7 @@ import { bindMarkerGestures } from './marker-gestures.js';
 import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
+import { createTestTrackFile, TEST_TRACK_FILE_NAME } from './test-track.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
@@ -106,7 +107,7 @@ updateWallClock();
 let activeTrackId = null, activeBlob = null, switching = 0, weekAction = 0, importMode = 'connect', sourceSwitching = false;
 let saveChain = Promise.resolve(), saveRevision = 0, toastTimer, isImporting = false, restoring = false, persistenceOK = true;
 let renderedSelection=null,previewingSelection=false;
-let firstSourceResolved=false, emptyStageKey='', emptyFileTarget=null, emptyUploadPending=false;
+let firstSourceResolved=false, emptyStageKey='', emptyFileTarget=null, emptyUploadPending=false, testTrackPending=false;
 let renderFrame = 0,lastWavePixel=-1,seekPointer=null;
 let warmupQueue, trimAnalysisAbort;
 let lessonResumeAt=null,homePlayRequest=null;
@@ -218,16 +219,20 @@ function renderSidebar(){
  const list=$('teacher-list');
  if(roster!==sidebarClasses){
    sidebarClasses=roster;
-   const focus=list.contains(document.activeElement)?document.activeElement.dataset.teacher:null;
-   const teacherButton=t=>`<button class="teacher-button" data-teacher="${esc(t.id)}" title="${esc(t.name+' 선생님 · '+(t.schedule||'수업 시간 미설정'))}"><span class="teacher-avatar">${esc(t.name.slice(0,1))}</span><span class="teacher-info"><strong>${esc(t.name)} 선생님</strong><small>${esc(t.schedule||'수업 시간 미설정')}</small></span>${icon('chevron')}</button>`;
+   const focused=list.contains(document.activeElement)?document.activeElement:null;
+   const focus=focused?.dataset.teacher?`[data-teacher="${CSS.escape(focused.dataset.teacher)}"]`:
+     focused?.dataset.editTeacher?`[data-edit-teacher="${CSS.escape(focused.dataset.editTeacher)}"]`:null;
+   // The pencil sits beside the class button (a button cannot hold another) and accepts the same audio drops.
+   const teacherButton=t=>`<div class="teacher-entry"><button class="teacher-button" data-teacher="${esc(t.id)}" title="${esc(t.name+' 선생님 · '+(t.schedule||'수업 시간 미설정'))}"><span class="teacher-avatar">${esc(t.name.slice(0,1))}</span><span class="teacher-info"><strong>${esc(t.name)} 선생님</strong><small>${esc(t.schedule||'수업 시간 미설정')}</small></span>${icon('chevron')}</button><button type="button" class="teacher-edit" data-edit-teacher="${esc(t.id)}" data-drop-teacher="${esc(t.id)}" aria-haspopup="dialog" aria-controls="class-manager" aria-label="${esc(t.name)} 선생님 수업 관리" title="수업 관리 · 음원, 곡 정보, 주차 시간 수정">${icon('pencil')}</button></div>`;
    list.innerHTML=groupClassesByDay(library.teachers).map(group=>
      `<section class="class-day" aria-label="${group.label} 수업"><h3 class="class-day-label">${group.label}</h3><div class="class-day-entries">${group.teachers.map(teacherButton).join('')}</div></section>`
    ).join('');
-   if(focus)list.querySelector(`[data-teacher="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+   if(focus)list.querySelector(focus)?.focus({preventScroll:true});
  }
  for(const button of list.querySelectorAll('[data-teacher]')){
    const selected=button.dataset.teacher===activeTeacher;
    button.classList.toggle('active',selected);
+   button.parentElement.classList.toggle('active',selected);
    button.setAttribute('aria-pressed',String(selected));
  }
 }
@@ -297,7 +302,9 @@ function render(){
   $('breadcrumb-teacher').textContent=isWarmup()?'준비운동곡':`${t.name} 선생님`;
   $('class-heading').textContent=isWarmup()?'준비운동':`${t.name} 선생님 수업`;
   $('class-schedule').textContent=isWarmup()?'모든 수업에서 함께 사용하는 준비운동곡':t.schedule||'수업 시간을 등록해 주세요';
-  $('edit-teacher').innerHTML=`${icon('settings')} ${isWarmup()?'곡 관리':'수업 관리'}`;
+  // Classes are edited from the pencil beside the teacher's name; warmup songs keep this button.
+  $('edit-teacher').innerHTML=`${icon('settings')} 곡 관리`;
+  $('edit-teacher').hidden=!isWarmup();
   $('edit-teacher').disabled=false;
   $('back-to-class').classList.toggle('hidden',!isWarmup());
   $('compact-class-return').textContent=t.name+' 수업곡으로';
@@ -489,6 +496,7 @@ function placeControl(id,host){
 function renderEmptyPlayer(){
  const panel=$('empty-upload-panel'),button=$('player-empty-drop');
  button.disabled=sourceSwitching||emptyUploadPending||!firstSourceResolved;
+ $('empty-test-track').disabled=button.disabled||testTrackPending;
  if((sourceSwitching||!firstSourceResolved)&&!previewingSelection)return;
  const song=track();
  const connected=song && (song.hasAudio || (coverSource?.id===song.id && coverSource.blob));
@@ -1603,7 +1611,8 @@ function showGuidedHelp(){
  }else{
    steps.push(guideStep('#player-empty-drop','음원 연결하기',warm?
      '준비운동에 쓸 음원 파일들을 여기에 놓으세요. 놓은 곡들이 재생목록에 추가돼요.':
-     '이 선생님의 음원 파일을 여기에 놓거나 눌러 선택하세요. 연결한 뒤 가이드를 다시 열면 주차와 재생 조작을 살펴볼 수 있어요.'));
+     '이 선생님의 음원 파일을 여기에 놓거나 눌러 선택하세요. 연결한 뒤 가이드를 다시 열면 주차와 재생 조작을 살펴볼 수 있어요.'),
+     guideStep('#empty-test-track','테스트 음원으로 먼저 들어보기','이 기기에서 만든 1분 20초짜리 연습용 비트를 곡 목록에 추가해요. 수업 음원 없이도 재생, 배속, 페이드를 미리 시험해 볼 수 있어요.'));
    if(warm){
      steps.push(
        guideStep('#compact-warmup-manage, #open-playlist','준비운동 재생목록 열기','곡을 추가하거나 순서를 바꿀 때 재생목록을 여세요.'),
@@ -1612,7 +1621,7 @@ function showGuidedHelp(){
      steps.push(
        guideStep('#week-grid .week-card.active','주차 선택하기','1~4주차 버튼이나 숫자 키로 연습할 구간의 시작점을 고르세요. 카드에 시작 시간과 끝 시간이 표시돼요.'),
        guideStep('#week-grid .week-entry:has(.active) [data-edit-week]','주차 시간 수정하기','연필을 누르면 이 주차의 시작과 끝을 바꿀 수 있어요. 1분 3초는 103으로 입력해도 돼요.'),
-       guideStep('#empty-player-actions #edit-teacher','주차 시간 준비하기','수업 관리에서 선생님과 곡 정보를 확인하고 주차별 시간을 입력할 수 있어요.'));
+       guideStep('#teacher-list .teacher-entry.active .teacher-edit','수업 수정하기','선생님 이름 오른쪽 위의 연필을 누르면 수업 관리가 열려요. 음원과 곡 정보, 주차별 시간을 고칠 수 있어요.'));
    }
    steps.push(
      guideStep('#play','재생하고 멈추기',warm?'누르면 곡을 재생하고, 다시 누르면 페이드아웃하며 곡의 시작점으로 돌아가요.':'누르면 선택한 시작점에서 재생하고, 다시 누르면 페이드아웃하며 주차 시작점으로 돌아가요.'),
@@ -1707,7 +1716,17 @@ async function importBackup(file){
 }
 $('go-home').onclick=showHome;
 $('home-add-teacher').onclick=()=>manageClass({creating:true,warmup:false});
-$('teacher-list').onclick=e=>{const b=e.target.closest('[data-teacher]');if(b)selectTeacher(b.dataset.teacher).catch(fail);};
+$('teacher-list').onclick=e=>{
+ const edit=e.target.closest('[data-edit-teacher]');
+ if(edit){editTeacherClass(edit.dataset.editTeacher);return;}
+ const b=e.target.closest('[data-teacher]');if(b)selectTeacher(b.dataset.teacher).catch(fail);
+};
+// Open a class from its pencil without switching the player, so editing never interrupts playback.
+function editTeacherClass(id){
+ const owner=library.teachers.find(t=>t.id===id);if(!owner)return;
+ const selected=owner.tracks.some(song=>song.id===library.selectedTrack);
+ manageClass({warmup:false,teacherId:id,songId:selected?library.selectedTrack:owner.tracks[0]?.id,focusWeek:selected?library.selectedWeek:0});
+}
 const playlistDialog = $('playlist-dialog');
 let playlistEditTrigger;
 function openPlaylist(){
@@ -2142,6 +2161,23 @@ $('player-empty-drop').onclick=()=>{
  emptyFileTarget=directAudioTarget();
  $('player-file-status').textContent='';
  const input=$('player-audio-file');input.value='';input.click();
+};
+$('empty-test-track').onclick=async()=>{
+ const status=$('player-file-status');
+ if(isImporting||restoring||testTrackPending){status.textContent='진행 중인 작업이 끝나면 음원을 추가해 주세요.';return;}
+ // Reopen an earlier test track instead of adding another copy.
+ const pool=isWarmup()?library.warmupTracks:teacher()?.tracks||[];
+ const existing=pool.find(song=>song.hasAudio&&song.fileName===TEST_TRACK_FILE_NAME);
+ if(existing){await (isWarmup()?selectWarmup(existing.id):selectTrack(existing.id)).catch(fail);return;}
+ // Add it as its own song, so a named empty slot keeps waiting for its real class audio.
+ const target={...directAudioTarget(),trackId:null};
+ testTrackPending=true;renderEmptyPlayer();
+ status.textContent='테스트 음원을 만들고 있습니다…';
+ try{
+   await new Promise(resolve=>setTimeout(resolve,30));
+   await addPlayerAudio([createTestTrackFile()],target);
+ }catch(error){fail(error);}
+ finally{testTrackPending=false;renderEmptyPlayer();}
 };
 $('player-audio-file').onchange=event=>{
  const files=Array.from(event.target.files);event.target.value='';
