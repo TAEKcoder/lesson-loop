@@ -20,7 +20,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.37';
+import AudioEngine from './audio-engine.js?v=1.7.38';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -28,7 +28,7 @@ import { bindMarkerGestures } from './marker-gestures.js';
 import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
-import { createTestTrackFile, TEST_TRACK_FILE_NAME } from './test-track.js';
+import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
@@ -907,7 +907,7 @@ function directAudioTarget(){
    wasPlaying:engine.isPlaying||engine.state==='starting'||engine.state==='stopping'||engine.rateChanging||warmupQueue.busy};
 }
 let directQueue=Promise.resolve(),directPending=0;
-function addPlayerAudio(files,target=directAudioTarget()){
+function addPlayerAudio(files,target=directAudioTarget(),{weeks}={}){
  const list=Array.from(files),panel=$('empty-upload-panel'),status=$('player-file-status');
  function report(message,error=false){
    if(!homeOpen && !panel.hidden && target.warmup===isWarmup() && (target.warmup||target.teacherId===teacher()?.id))status.textContent=message;
@@ -929,7 +929,9 @@ function addPlayerAudio(files,target=directAudioTarget()){
        try{
          const [metadata,identity]=await Promise.all([inspectImportFile(file),readTrackIdentity(file,owner?.name||'')]);
          const trackId=rows.length===0?slot?.id:undefined;
-         rows.push({teacherId:owner?.id,warmup:target.warmup,trackId,fillIfEmpty:Boolean(trackId),createNew:!trackId,file,...identity,titleEdited:false,artistEdited:false});
+         // Preset week ranges (the test track) apply only to the first class song.
+         const preset=weeks&&!target.warmup&&rows.length===0?{weeks}:{};
+         rows.push({teacherId:owner?.id,warmup:target.warmup,trackId,fillIfEmpty:Boolean(trackId),createNew:!trackId,file,...identity,titleEdited:false,artistEdited:false,...preset});
          media.set(file,metadata);
        }catch(error){errors.push(error.message);}
      }
@@ -1612,7 +1614,7 @@ function showGuidedHelp(){
    steps.push(guideStep('#player-empty-drop','음원 연결하기',warm?
      '준비운동에 쓸 음원 파일들을 여기에 놓으세요. 놓은 곡들이 재생목록에 추가돼요.':
      '이 선생님의 음원 파일을 여기에 놓거나 눌러 선택하세요. 연결한 뒤 가이드를 다시 열면 주차와 재생 조작을 살펴볼 수 있어요.'),
-     guideStep('#empty-test-track','테스트 음원으로 먼저 들어보기','이 기기에서 만든 1분 20초짜리 연습용 비트를 곡 목록에 추가해요. 수업 음원 없이도 재생, 배속, 페이드를 미리 시험해 볼 수 있어요.'));
+     guideStep('#empty-test-track','테스트 음원으로 먼저 들어보기','가사 없는 2분 19초짜리 연습용 댄스곡을 곡 목록에 추가하고 1~4주차 시간도 채워요. 수업 음원 없이도 재생, 배속, 페이드를 미리 시험해 볼 수 있어요.'));
    if(warm){
      steps.push(
        guideStep('#compact-warmup-manage, #open-playlist','준비운동 재생목록 열기','곡을 추가하거나 순서를 바꿀 때 재생목록을 여세요.'),
@@ -2167,15 +2169,15 @@ $('empty-test-track').onclick=async()=>{
  if(isImporting||restoring||testTrackPending){status.textContent='진행 중인 작업이 끝나면 음원을 추가해 주세요.';return;}
  // Reopen an earlier test track instead of adding another copy.
  const pool=isWarmup()?library.warmupTracks:teacher()?.tracks||[];
- const existing=pool.find(song=>song.hasAudio&&song.fileName===TEST_TRACK_FILE_NAME);
+ const existing=pool.find(song=>song.hasAudio&&TEST_TRACK_FILE_NAMES.includes(song.fileName));
  if(existing){await (isWarmup()?selectWarmup(existing.id):selectTrack(existing.id)).catch(fail);return;}
  // Add it as its own song, so a named empty slot keeps waiting for its real class audio.
  const target={...directAudioTarget(),trackId:null};
  testTrackPending=true;renderEmptyPlayer();
- status.textContent='테스트 음원을 만들고 있습니다…';
+ status.textContent='테스트 음원을 불러오고 있습니다…';
  try{
-   await new Promise(resolve=>setTimeout(resolve,30));
-   await addPlayerAudio([createTestTrackFile()],target);
+   const {file,weeks}=await loadTestTrack();
+   await addPlayerAudio([file],target,{weeks});
  }catch(error){fail(error);}
  finally{testTrackPending=false;renderEmptyPlayer();}
 };

@@ -1,0 +1,13 @@
+test-track.mp3 — Lesson Loop test track (instrumental, 2:18.7, 48 kHz stereo MP3)
+
+Generated on 2026-12-03 with Suno V5_5 through RSW AI Studio (removesorawatermark.online),
+using the account's Unlimited mode, from this prompt:
+
+  Instrumental only, no vocals, no lyrics. Bright, upbeat dance-pop for a dance class,
+  120 BPM, 4/4, steady four-on-the-floor kick so students can count 1 to 8, punchy drums,
+  groovy bass, light synth chords, clear 8-count phrases, short intro, clean ending.
+
+The original title "Dance Class Groove" and other tags were replaced with
+title "테스트 음원" and artist "Lesson Loop". The audio stream is unchanged.
+It is not a teacher's class music. When this file cannot be loaded, the player uses
+a beat generated on the device instead (next/test-track.js).

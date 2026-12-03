@@ -68,6 +68,15 @@ for name in ocr_files:
     (OUTPUT / asset).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, OUTPUT / asset)
 
+# The test track is shared by releases and downloaded only when a teacher adds it.
+for name in ('test-track.mp3', 'SOURCES.txt'):
+    asset = Path('assets/test-track-v1') / name
+    src = SOURCE / asset
+    if src.is_symlink() or not src.is_file():
+        raise ValueError(f'Missing or invalid test track asset: {name}')
+    (OUTPUT / asset).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, OUTPUT / asset)
+
 shutil.copy2(ROOT / 'github-pages' / 'release-manager.js', OUTPUT / 'release-manager.js')
 shutil.copy2(SOURCE / 'update.html', OUTPUT / 'update.html')
 shutil.copy2(SOURCE / 'icon.svg', OUTPUT / 'icon.svg')

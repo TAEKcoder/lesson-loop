@@ -66,7 +66,7 @@ modules = [
     scoped_module('sidebar-layout.js', ['bindSidebarLayout']),
     scoped_module('guided-tour.js', ['startGuidedTour']),
     scoped_module('boop-sample.js', ['createBoopBuffer','BOOP_DURATION_SECONDS']),
-    scoped_module('test-track.js', ['createTestTrackFile','TEST_TRACK_FILE_NAME']),
+    scoped_module('test-track.js', ['loadTestTrack','TEST_TRACK_FILE_NAMES']),
     scoped_module('aux-standby.js', ['createAuxStandby','AUX_INTERVAL_MS']),
     scoped_module('view-motion.js', ['createViewMotion']),
     scoped_module('interaction-motion.js', ['bindInteractionMotion','revealWeekSelection','changeDialogPanel']),

@@ -1,5 +1,6 @@
-// A practice beat generated on this device, so a teacher can try the player before
-// connecting class music. No recording ships with the app.
+// The test track lets a teacher try the player before connecting class music. It is an
+// instrumental shipped as a shared asset (see assets/test-track-v1/SOURCES.txt); when that
+// file cannot be loaded, a practice beat generated on this device takes its place.
 export const TEST_TRACK_TITLE = '테스트 음원';
 export const TEST_TRACK_ARTIST = 'Lesson Loop';
 export const TEST_TRACK_FILE_NAME = `${TEST_TRACK_TITLE}.wav`;
@@ -11,6 +12,14 @@ const BARS = 40;
 export const TEST_TRACK_DURATION_SECONDS = BARS * BAR;
 // About −6 dBFS: quieter than typical mastered music, so a first try never startles the room.
 export const TEST_TRACK_PEAK = 0.5;
+// Week ranges in seconds, set when the track is added so the week cards show how ranges work.
+// They follow the sections below: intro and groove, build-up, break into the drop, drop and outro.
+export const TEST_TRACK_WEEKS = [
+  { start: 0, end: 24 },
+  { start: 24, end: 40 },
+  { start: 40, end: 56 },
+  { start: 56, end: 80 },
+];
 
 // i–VI–III–VII in A minor (MIDI notes). Pads stay in one octave; the bass plays roots.
 const CHORDS = [
@@ -163,4 +172,32 @@ export function encodeWav(samples, rate, { title = '', artist = '' } = {}) {
 export function createTestTrackFile() {
   const wav = encodeWav(renderTestTrack(), TEST_TRACK_SAMPLE_RATE, { title: TEST_TRACK_TITLE, artist: TEST_TRACK_ARTIST });
   return new File([wav], TEST_TRACK_FILE_NAME, { type: 'audio/wav' });
+}
+
+// Releases live in releases/<version>/, so the shared asset sits two folders up.
+export const RECORDED_TEST_TRACK_URL = new URL('../../assets/test-track-v1/test-track.mp3', import.meta.url).href;
+export const RECORDED_TEST_TRACK_FILE_NAME = `${TEST_TRACK_TITLE}.mp3`;
+export const RECORDED_TEST_TRACK_DURATION_SECONDS = 138.744;
+// Weeks follow where the arrangement changes (1:03, 1:37 and 2:00). Whole seconds keep the
+// week cards readable; each start lands under half a second before its 8-count downbeat.
+export const RECORDED_TEST_TRACK_WEEKS = [
+  { start: 0, end: 34 },
+  { start: 34, end: 63 },
+  { start: 63, end: 97 },
+  { start: 97, end: 120 },
+];
+// Both names, so a test track added by an earlier version is reopened instead of duplicated.
+export const TEST_TRACK_FILE_NAMES = [RECORDED_TEST_TRACK_FILE_NAME, TEST_TRACK_FILE_NAME];
+
+export async function loadTestTrack({ fetchFile = globalThis.fetch } = {}) {
+  try {
+    const response = await fetchFile(RECORDED_TEST_TRACK_URL);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    if (!blob.size) throw new Error('Empty test track');
+    return { file: new File([blob], RECORDED_TEST_TRACK_FILE_NAME, { type: 'audio/mpeg' }), weeks: RECORDED_TEST_TRACK_WEEKS, recorded: true };
+  } catch {
+    // Offline, or a standalone copy without the shared asset.
+    return { file: createTestTrackFile(), weeks: TEST_TRACK_WEEKS, recorded: false };
+  }
 }
