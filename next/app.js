@@ -20,7 +20,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.38';
+import AudioEngine from './audio-engine.js?v=1.7.39';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -74,7 +74,8 @@ const paintFadeMonitor=createFadeMonitor($('fade-monitor'));
 const coverLinkEditor=createCoverLinkEditor($('cover-review'),saveManualCover);
 const albumCover=createAlbumCoverDisplay($('record-art'),readAlbumArt,findOnlineCover,drawWaveform,updateCoverReview);
 let homeOpen=true,homeNeedsLoad=true,homeStop=Promise.resolve(),navigationId=0;
-const classHome=createClassHome($('class-home'),(owner,id)=>selectTeacher(owner,id).catch(fail));
+const classHome=createClassHome($('class-home'),(owner,id)=>selectTeacher(owner,id).catch(fail),
+  day=>manageClass({creating:true,warmup:false,schedule:day?day+'요일':''}));
 const viewMotion=createViewMotion($('class-home'),$('player-card'),outgoing=>{
  if(outgoing===$('class-home'))classHome.reset();
  else albumCover.clear();
@@ -1468,9 +1469,10 @@ async function saveMiniWeekRange(ownerId,trackId,index,startText,endText){
  if(weeks[index].start===song.weeks[index].start&&weeks[index].end===song.weeks[index].end)return;
  await saveClassManagement(null,[{teacherId:ownerId,trackId,weeks}]);
 }
-function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focusWeek,focusRecord=false}={}){
+function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focusWeek,focusRecord=false,schedule=''}={}){
  const owner=library.teachers.find(item=>item.id===teacherId)||teacher();
- const profile=warmup?null:creating?{id:uid(),name:'',schedule:'',createNew:true}:
+ // A new class may start with a weekday chosen (from that day's add button on the home screen).
+ const profile=warmup?null:creating?{id:uid(),name:'',schedule,createNew:true}:
    {id:owner.id,name:owner.name,schedule:owner.schedule||'',weekRecords:displayedWeekRecords(owner),createNew:false};
  const songs=warmup?library.warmupTracks:creating?[]:owner.tracks;
  openClassManager({classProfile:profile,warmup,tracks:songs,focusWeek:focusWeek??(creating?0:library.selectedWeek),focusRecord,

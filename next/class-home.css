@@ -100,3 +100,14 @@ button.brand:focus-visible { border-radius:8px; }
 }
 #player-card .empty-player-actions #open-playlist { order:1; }
 #player-card .empty-player-actions #back-to-class { order:2; }
+
+/* Faded add buttons: a card closing each weekday and a full-width row below all days. */
+.home-add {
+ display:flex; align-items:center; justify-content:center; gap:7px; min-height:64px; padding:14px;
+ color:#d6cbd8; font-size:14px; border:1px dashed #5d5463; border-radius:14px; background:transparent;
+ opacity:.5; transition:opacity .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.home-add:hover,.home-add:focus-visible { opacity:1; background-color:#ffffff08; border-color:#8d7d92; }
+.home-add svg { width:15px; height:15px; flex:none; }
+.home-add-class { flex-wrap:wrap; width:100%; margin-top:28px; }
+.home-add-class small { color:#bdb2bf; font-size:12px; }

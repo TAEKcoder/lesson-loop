@@ -7,7 +7,7 @@ import { manualCoverBlob } from './manual-cover.js';
 const escapeHomeText=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const homeIcon=name=>`<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
-export function createClassHome(container,openTeacher){
+export function createClassHome(container,openTeacher,addClass){
  const groups=container.querySelector('#class-home-groups');
  let generation=0,signature='',pending=[],workers=0;
  const sources=new Map(),visibleImages=new Map(),objectUrls=new Set();
@@ -64,6 +64,12 @@ export function createClassHome(container,openTeacher){
    if(next===signature)return;
    const focus=groups.contains(document.activeElement)?[document.activeElement.dataset.homeTeacher,document.activeElement.dataset.homeSong]:null;
    reset();signature=next;
+   // Faded add buttons: a card closing each weekday (that day preselected) and a row below for any other day.
+   const addTeacher=group=>{
+     const undecided=group.label==='요일 미정',day=undecided?'':group.label.slice(0,1);
+     return `<button type="button" class="home-add home-add-teacher" data-home-add-day="${escapeHomeText(day)}" aria-label="${escapeHomeText(undecided?'선생님 추가':group.label+'에 선생님 추가')}">${homeIcon('plus')}<span>선생님 추가</span></button>`;
+   };
+   const addAnyDay=`<button type="button" class="home-add home-add-class" data-home-add-day="">${homeIcon('plus')}<span>수업 추가</span><small>다른 요일과 시간으로 새 수업을 만들어요</small></button>`;
    groups.innerHTML=groupClassesByDay(teachers).map(group=>`<section class="home-day"><h2>${escapeHomeText(group.label)}</h2><div class="home-classes">${group.teachers.map(teacher=>{
      const owner=escapeHomeText(teacher.id),connected=teacher.tracks.filter(song=>song.hasAudio);
      const songs=connected.map(song=>{
@@ -71,7 +77,7 @@ export function createClassHome(container,openTeacher){
        return `<button type="button" class="home-song" data-home-song="${escapeHomeText(song.id)}" data-song-owner="${owner}"><span class="home-sleeve">${homeIcon('music')}<img hidden alt="" decoding="async" data-home-art="${escapeHomeText(song.id)}"></span><span class="home-song-info"><strong>${escapeHomeText(song.title)}</strong>${song.artist?`<small>${escapeHomeText(song.artist)}</small>`:''}</span></button>`;
      }).join('');
      return `<article class="home-class" data-drop-teacher="${owner}"><button type="button" class="home-class-open" data-home-teacher="${owner}"><span><strong>${escapeHomeText(teacher.name)} 선생님</strong><small>${escapeHomeText(teacher.schedule||'일정 미정')}</small></span>${homeIcon('chevron')}</button><div class="home-class-songs">${songs||'<span class="home-unconnected">음원 연결 전</span>'}</div></article>`;
-   }).join('')}</div></section>`).join('');
+   }).join('')}${addTeacher(group)}</div></section>`).join('')+addAnyDay;
    const images=groups.querySelectorAll('[data-home-art]');
    for(const image of images){
      const id=image.dataset.homeArt;
@@ -89,6 +95,8 @@ export function createClassHome(container,openTeacher){
    }
  }
  groups.onclick=event=>{
+   const add=event.target.closest('[data-home-add-day]');
+   if(add){addClass?.(add.dataset.homeAddDay);return;}
    const button=event.target.closest('button');
    if(button)openTeacher(button.dataset.homeTeacher||button.dataset.songOwner,button.dataset.homeSong);
  };
