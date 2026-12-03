@@ -962,3 +962,33 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #compact-warmup-list strong { font-size:clamp(12px,1.6vw,15px); }
   #compact-warmup-list small { font-size:clamp(11px,1.4vw,13px); color:var(--album-muted,var(--muted)); }
 }
+
+/* Song menu (⋯) in the song lists, the undo notice and the replace confirmation. */
+.track-row-item { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.track-row-item .track-row { flex:1; min-width:0; margin-bottom:0; }
+#playlist-dialog .song-menu-button { flex:none; display:grid; place-items:center; width:38px; min-width:38px; height:38px; padding:0; font-size:18px; line-height:1; }
+.song-menu {
+  position:fixed; inset:auto; margin:0; min-width:150px; padding:5px; display:grid; gap:2px; overflow:visible;
+  color:#f1eaf2; background:#2f2a33; border:1px solid #5b4f60; border-radius:10px; box-shadow:0 14px 30px #0008;
+}
+.song-menu[hidden] { display:none; }
+.song-menu button { display:block; width:100%; padding:9px 12px; text-align:left; font-size:13px; color:inherit; background:transparent; border:0; border-radius:7px; }
+.song-menu button:hover,.song-menu button:focus-visible { background:#45394a; outline:none; }
+.song-menu .song-menu-danger { color:#ffb7c3; }
+.undo-toast {
+  position:fixed; inset:auto auto 26px 50%; transform:translateX(-50%); margin:0; display:flex; align-items:center; gap:12px;
+  max-width:calc(100vw - 32px); padding:9px 9px 9px 18px; overflow:visible; color:#f6eef4; font-size:13px;
+  background:#423b46; border:1px solid #66526a; border-radius:9px; box-shadow:0 10px 26px #0007;
+}
+.undo-toast[hidden] { display:none; }
+.undo-toast button { flex:none; padding:6px 12px; font-size:13px; font-weight:650; color:#2b1f27; background:#f4b6cb; border:0; border-radius:7px; }
+.undo-toast button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.replace-compare { display:grid; gap:8px; margin:0 0 12px; }
+.replace-compare>div { display:grid; gap:2px; padding:10px 12px; border:1px solid var(--hairline,#443d48); border-radius:9px; }
+.replace-compare span { font-size:11px; color:#bdb2bf; }
+.replace-compare strong { font-size:14px; overflow-wrap:anywhere; }
+.replace-compare small { font-size:12px; color:#d6cbd8; }
+.replace-warning { margin:0 0 12px; padding:9px 12px; font-size:13px; color:#ffe0c2; background:#332a28; border:1px solid #745c4d; border-radius:9px; }
+.replace-ranges { display:grid; gap:6px; margin:0 0 10px; padding:0; border:0; }
+.replace-ranges legend { margin-bottom:6px; font-size:13px; font-weight:600; }
+.replace-ranges label { display:flex; align-items:center; gap:8px; font-size:13px; }

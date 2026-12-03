@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './next/playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDuration } from './next/playback-plan.js';
 
 const song = () => ({id:'song',trim:{start:2,end:88},weeks:[{start:0,end:20},{start:20,end:40},{start:40,end:60},{start:60,end:null}]});
 
@@ -70,4 +70,19 @@ test('a stopping cue is opt-in per week and must fit both the week and the curre
  }
  track.weeks[1].end=12;assert.equal(effectiveLessonStop(track,1,25),null);
  track.trim.end=null;assert.equal(effectiveLessonStop(track,2,9),null);
+});
+
+test('a shorter replacement lists the week ranges and trim it would not reach',()=>{
+ const track=song();
+ assert.deepEqual(rangesBeyondDuration(track,100),[]);
+ // 50 s ends inside week 3 (40–60) and before week 4 starts; the trim end (88) is also past it.
+ assert.deepEqual(rangesBeyondDuration(track,50),['3주차','4주차','앞뒤 자르기']);
+ // An open-ended week only fails when its start is past the new end.
+ assert.deepEqual(rangesBeyondDuration({weeks:[{start:0,end:null}],trim:{start:0,end:null}},10),[]);
+ assert.deepEqual(rangesBeyondDuration({weeks:[{start:30,end:null}],trim:{start:0,end:null}},10),['1주차']);
+});
+
+test('warmup songs are checked only for their trim when the audio is replaced',()=>{
+ assert.deepEqual(rangesBeyondDuration({trim:{start:5,end:80}},60,{warmup:true}),['앞뒤 자르기']);
+ assert.deepEqual(rangesBeyondDuration({trim:{start:0,end:null}},60,{warmup:true}),[]);
 });

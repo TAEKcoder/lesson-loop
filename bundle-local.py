@@ -90,7 +90,7 @@ modules = [
     scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks','enableWeekTimeShortcuts','formatWeekField']),
     scoped_module('class-home.js', ['createClassHome']),
     scoped_module('class-management.js', ['openClassManager']),
-    'const { effectivePlaybackRange, effectiveLessonStop, nextWarmup } = (() => {\n' + inline_module('playback-plan.js') + '\nreturn { effectivePlaybackRange, effectiveLessonStop, nextWarmup }; })();',
+    'const { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDuration } = (() => {\n' + inline_module('playback-plan.js') + '\nreturn { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDuration }; })();',
     'const { analyzeSilence } = (() => {\n' + inline_module('silence-analysis.js') + '\nreturn { analyzeSilence }; })();',
     'const { WarmupQueue } = (() => {\n' + inline_module('warmup-controller.js') + '\nreturn { WarmupQueue }; })();',
 ]

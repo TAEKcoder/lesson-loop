@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.39">
+<html lang="ko" data-release="1.7.40">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -54,7 +54,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.39</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.40</span></div>
 </div>
 </div></div>
 </aside>
@@ -169,7 +169,7 @@
 <footer class="main-footer"><span>음악에 집중하고, 수업의 흐름을 이어가세요.</span><span><span class="key-pair"><kbd>1</kbd>–<kbd>4</kbd></span> 주차 선택 <span class="footer-sep">·</span> <kbd>↑</kbd><kbd>↓</kbd> 볼륨 <span class="footer-sep">·</span> <kbd>Tab</kbd> 배속</span></footer>
 </div>
 </main></div>
-<input type="file" id="audio-input" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.aiff,.aif,.webm" multiple hidden>
+<input type="file" id="audio-input" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.aiff,.aif,.webm" multiple hidden><input type="file" id="replace-audio-file" accept="audio/*,.mp3,.wav,.wave,.flac,.m4a,.aac,.ogg,.opus,.aiff,.aif,.webm" hidden>
 <input type="file" id="backup-input" accept=".json,.lessonloop,application/json" hidden>
 <div id="stop-marker-menu" role="group" aria-label="정지 마커 관리" hidden><button id="delete-stop-marker" type="button">마커 삭제</button></div>
 <dialog id="cover-review" aria-labelledby="cover-review-heading">
@@ -180,7 +180,7 @@
 <tbody><tr><th scope="row">가수</th><td id="cover-query-artist"></td><td id="cover-credit-artist"></td></tr>
 <tr><th scope="row">곡명</th><td id="cover-query-title"></td><td id="cover-credit-title"></td></tr></tbody></table>
 <p class="cover-review-filename">연결한 파일 <span id="cover-review-filename"></span></p>
-<div class="modal-actions"><button type="button" class="secondary-button" id="cover-review-edit">곡명·가수 수정</button><button type="button" class="primary-button" id="cover-review-search">다시 검색</button></div>
+<div class="modal-actions"><button type="button" class="secondary-button" id="cover-review-replace">음원 교체</button><button type="button" class="secondary-button" id="cover-review-edit">곡명·가수 수정</button><button type="button" class="primary-button" id="cover-review-search">다시 검색</button></div>
 <form id="cover-link-form" novalidate>
 <label for="cover-link-url">커버 이미지 링크</label>
 <div class="cover-link-entry"><input id="cover-link-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="https://…" aria-describedby="cover-link-status"><button type="submit" class="secondary-button" id="cover-link-preview" disabled>미리보기</button></div>
@@ -193,10 +193,12 @@
 <section class="warmup-library hidden" id="warmup-library" aria-labelledby="warmup-heading"><div class="section-heading"><div><h2 id="warmup-heading">준비운동 재생목록 <span id="warmup-count">0 TRACKS</span></h2></div><button class="text-button" id="add-warmup"><svg aria-hidden="true"><use href="#i-plus"/></svg> 준비운동곡 추가</button></div><div class="playlist-table-header" aria-hidden="true"><span>순서</span><span>준비운동곡</span><span>재생 시간</span><span>관리</span></div><div id="warmup-list" class="warmup-playlist"></div></section>
 <section class="track-library" id="lesson-library" aria-labelledby="lesson-list-heading"><div class="section-heading compact"><h2 id="lesson-list-heading">수업 곡 목록 <span id="song-count">1 TRACK</span></h2><button class="text-button" id="add-track"><svg><use href="#i-plus"/></svg> 곡 추가</button></div><div id="track-list"></div></section>
 <div class="playlist-dialog-footer"><button type="button" class="secondary-button" id="close-playlist">닫기</button></div>
+<div class="song-menu" id="song-menu" popover role="menu" aria-label="곡 메뉴" hidden><button type="button" role="menuitem" data-song-action="edit">곡 정보 수정</button><button type="button" role="menuitem" data-song-action="replace" id="song-menu-replace">음원 교체</button><button type="button" role="menuitem" data-song-action="delete" class="song-menu-danger">곡 삭제</button></div>
 </dialog>
 <dialog id="class-manager" aria-labelledby="manager-title"><div class="modal-header"><h2 id="manager-title">수업 관리</h2><button type="button" class="icon-button" id="manager-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="manager-body"></div></dialog>
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="undo-toast" id="undo-toast" popover="manual" role="status" aria-live="polite" hidden><span id="undo-toast-text"></span><button type="button" id="undo-toast-action">되돌리기</button></div>
 <output id="volume-key-feedback" popover="manual" role="status" aria-live="polite" aria-atomic="true" hidden></output>
 <template id="mini-player-template">
   <style>
@@ -491,5 +493,5 @@ main.warmup #mini-context option {color:var(--text)}
     </dialog>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.39"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.40"></script>
 </body></html>

@@ -20,17 +20,17 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.39';
+import AudioEngine from './audio-engine.js?v=1.7.40';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
 import { bindMarkerGestures } from './marker-gestures.js';
-import { effectivePlaybackRange, effectiveLessonStop, nextWarmup } from './playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDuration } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
 import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
-import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
+import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, putAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
 const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
@@ -83,6 +83,8 @@ const viewMotion=createViewMotion($('class-home'),$('player-card'),outgoing=>{
 let coverSource=null;
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+// Each listed song opens one menu to edit its details, replace its audio or delete it.
+const songMenuButton=(song,warmup)=>`<button type="button" class="icon-button song-menu-button" data-song-menu="${esc(song.id)}"${warmup?' data-song-warmup="true"':''} aria-haspopup="menu" aria-expanded="false" aria-label="${esc(song.title)} 곡 메뉴" title="곡 메뉴"><span aria-hidden="true">⋯</span></button>`;
 const uid = () => crypto.randomUUID();
 const weekSet = (pairs) => pairs.map(([start,end]) => ({start,end}));
 const seedLibrary = () => ({version:1,selectedTeacher:'demo-eunsol',selectedTrack:'demo-midnight',selectedWeek:0,settings:{rate:1,volume:.8,fade:1,repeat:false},teachers:[
@@ -271,7 +273,7 @@ function renderWarmups(){
  $('warmup-list').innerHTML=library.warmupTracks.length?library.warmupTracks.map((s,i)=>{
   const duration=s.duration?effectivePlaybackRange(s,'warmup',0,s.duration):null;
   const trim=s.trim&&(s.trim.start>0||s.trim.end!==null);
-  return `<div class="warmup-track-row ${isWarmup()&&s.id===track()?.id?'active':next?.id===s.id?'is-next':''}"><span class="warmup-row-index">${String(i+1).padStart(2,'0')}</span><button class="warmup-track-select" data-warmup="${esc(s.id)}"><span class="track-info"><strong>${esc(s.title)}${s.artist?` <span>· ${esc(s.artist)}</span>`:''}</strong><span class="warmup-track-meta"><span class="warmup-duration">${duration?.valid?timeText(duration.end-duration.start):'—'}</span>${trim?'<span class="warmup-trim-label">앞뒤 다듬음</span>':''}<span>${s.hasAudio?isWarmup()&&s.id===track()?.id?'선택됨':next?.id===s.id?'다음 곡':'재생 준비':'연결 필요'}</span></span></span></button><div class="warmup-row-actions"><button class="warmup-reorder-button" data-move-warmup="${esc(s.id)}" data-direction="-1" ${i===0?'disabled':''} aria-label="${esc(s.title)} 순서 위로">위로</button><button class="warmup-reorder-button" data-move-warmup="${esc(s.id)}" data-direction="1" ${i===library.warmupTracks.length-1?'disabled':''} aria-label="${esc(s.title)} 순서 아래로">아래로</button><button class="warmup-edit-button" data-trim-warmup="${esc(s.id)}" aria-label="${esc(s.title)} 앞뒤 자르기">다듬기</button><button class="icon-button" data-manage-warmup="${esc(s.id)}" aria-label="${esc(s.title)} 준비운동곡 관리">${icon('settings')}</button><button type="button" class="icon-button warmup-delete-button" data-delete-warmup="${esc(s.id)}" aria-label="${esc(s.title)} 준비운동곡 삭제" title="목록에서 삭제">${icon('close')}</button></div></div>`;
+  return `<div class="warmup-track-row ${isWarmup()&&s.id===track()?.id?'active':next?.id===s.id?'is-next':''}"><span class="warmup-row-index">${String(i+1).padStart(2,'0')}</span><button class="warmup-track-select" data-warmup="${esc(s.id)}"><span class="track-info"><strong>${esc(s.title)}${s.artist?` <span>· ${esc(s.artist)}</span>`:''}</strong><span class="warmup-track-meta"><span class="warmup-duration">${duration?.valid?timeText(duration.end-duration.start):'—'}</span>${trim?'<span class="warmup-trim-label">앞뒤 다듬음</span>':''}<span>${s.hasAudio?isWarmup()&&s.id===track()?.id?'선택됨':next?.id===s.id?'다음 곡':'재생 준비':'연결 필요'}</span></span></span></button><div class="warmup-row-actions"><button class="warmup-reorder-button" data-move-warmup="${esc(s.id)}" data-direction="-1" ${i===0?'disabled':''} aria-label="${esc(s.title)} 순서 위로">위로</button><button class="warmup-reorder-button" data-move-warmup="${esc(s.id)}" data-direction="1" ${i===library.warmupTracks.length-1?'disabled':''} aria-label="${esc(s.title)} 순서 아래로">아래로</button><button class="warmup-edit-button" data-trim-warmup="${esc(s.id)}" aria-label="${esc(s.title)} 앞뒤 자르기">다듬기</button>${songMenuButton(s,true)}</div></div>`;
  }).join(''):`<button class="warmup-empty" id="warmup-empty-add">${icon('plus')}<span>준비운동곡을 추가하세요<small>여러 곡을 한 번에 넣고 순서대로 재생할 수 있어요</small></span></button>`;
  if($('warmup-empty-add'))$('warmup-empty-add').onclick=()=>chooseAudio('warmup');
 }
@@ -321,7 +323,7 @@ function render(){
   $('connect-label').textContent=song?.hasAudio?'음원 변경':'음원 연결';
   $('connect-audio').setAttribute('aria-label',song?.hasAudio?'음원 변경':'음원 연결');
   $('song-count').textContent=`${t.tracks.length} TRACK${t.tracks.length===1?'':'S'}`;
-  $('track-list').innerHTML=t.tracks.length?t.tracks.map(s=>`<button class="track-row ${!isWarmup()&&s.id===song?.id?'active':''}" data-track="${esc(s.id)}"><span class="track-icon">${icon('music')}</span><span class="track-info"><strong>${esc(s.title)} <span style="color:#8b9c82;font-weight:400">· ${esc(s.artist||'아티스트 미등록')}</span></strong><small>${esc(s.fileName||s.expectedFile||'음원을 연결해 주세요')}</small></span><span class="track-status">${s.hasAudio?icon('check'):icon('upload')}${s.hasAudio?'연결됨':'연결 필요'}</span>${icon('chevron')}</button>`).join(''):'<div class="track-empty">곡 추가를 눌러 첫 음원을 등록해 주세요.</div>';
+  $('track-list').innerHTML=t.tracks.length?t.tracks.map(s=>`<div class="track-row-item"><button class="track-row ${!isWarmup()&&s.id===song?.id?'active':''}" data-track="${esc(s.id)}"><span class="track-icon">${icon('music')}</span><span class="track-info"><strong>${esc(s.title)} <span style="color:#8b9c82;font-weight:400">· ${esc(s.artist||'아티스트 미등록')}</span></strong><small>${esc(s.fileName||s.expectedFile||'음원을 연결해 주세요')}</small></span><span class="track-status">${s.hasAudio?icon('check'):icon('upload')}${s.hasAudio?'연결됨':'연결 필요'}</span>${icon('chevron')}</button>${songMenuButton(s,false)}</div>`).join(''):'<div class="track-empty">곡 추가를 눌러 첫 음원을 등록해 주세요.</div>';
   $('connect-audio').classList.toggle('hidden',Boolean(song?.hasAudio));
   renderWarmups();
   renderWeeks(); renderControls(); drawWaveform();
@@ -968,8 +970,8 @@ async function inspectImportFile(file){
  try{duration=await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{cleanup();reject(new Error(`${file.name}: 음원을 읽는 데 시간이 오래 걸립니다. 지원 형식을 확인해 주세요.`));},20000);const cleanup=()=>{clearTimeout(timeout);probe.onloadedmetadata=null;probe.onerror=null;};probe.onloadedmetadata=()=>{cleanup();Number.isFinite(probe.duration)&&probe.duration>0?resolve(probe.duration):reject(new Error(`${file.name}: 곡 길이를 확인할 수 없습니다.`));};probe.onerror=()=>{cleanup();reject(new Error(`${file.name}: 이 브라우저에서 지원하지 않는 음원입니다.`));};probe.src=url;});}finally{probe.removeAttribute('src');probe.load();URL.revokeObjectURL(url);}
  return {audioInfo:info,duration};
 }
-async function connectFile(file,owner,targetTrack){
- const [metadata,identity]=await Promise.all([inspectImportFile(file),readTrackIdentity(file,owner?.name || '')]);
+async function connectFile(file,owner,targetTrack,inspected){
+ const [metadata,identity]=await Promise.all([inspected||inspectImportFile(file),readTrackIdentity(file,owner?.name || '')]);
  const row={teacherId:owner?.id,warmup:!owner,trackId:targetTrack?.id,createNew:!targetTrack,file,...identity,titleEdited:false,artistEdited:false};
  const {touched}=await storeMaterials([row],new Map([[file,metadata]]),{keepSavedRanges:true});
  const [id]=touched;
@@ -1379,15 +1381,17 @@ function deleteWarmup(song){
    confirm.disabled=true;
    try{
      const active=isWarmup()&&track()?.id===id;
-     if(active){warmupQueue.cancel();await engine.pause();}
+     // Fade a playing song out before it disappears, so the class is never cut off.
+     if(active){await fadeOutIfPlaying();warmupQueue.cancel();await engine.pause();}
      if(active||warmupQueue.cache?.id===id)warmupQueue.invalidate(id);
+     const snapshot={song:structuredClone(song),index,blob:await memoryCopy(await getAudio(id),song.fileName),selected:library.selectedWarmupTrack===id};
      await deleteAudio(id);discardWaveformJob(id);
      library.warmupTracks=library.warmupTracks.filter(s=>s.id!==id);
      if(library.selectedWarmupTrack===id)library.selectedWarmupTrack=(library.warmupTracks[index]||library.warmupTracks[index-1])?.id||null;
      if(active)await loadCurrent({resetRate:false});
      await persist();render();
      if(!warmupQueue.busy && isWarmup())prefetchWarmup();
-     closeModal();toast('준비운동곡을 삭제했습니다.');
+     closeModal();offerUndo(`‘${song.title}’ 준비운동곡을 삭제했습니다.`,()=>restoreDeletedWarmup(snapshot));
    }catch(error){$('warmup-delete-error').textContent=error.message||'삭제하지 못했습니다. 다시 시도해 주세요.';confirm.disabled=false;}
  };
 }
@@ -1494,16 +1498,210 @@ function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focu
  });
 }
 function showDeleteSong(t,song){
- showModal('이 곡을 삭제할까요?',`<p class="modal-note">${esc(song.title)}의 기기 저장본과 4주차 구간이 삭제됩니다. 원래 음원 파일은 그대로 유지됩니다.</p><div class="modal-actions"><button class="secondary-button" id="song-delete-cancel">취소</button><button class="primary-button" id="song-delete-confirm">곡 삭제</button></div>`);
+ showModal('이 곡을 삭제할까요?',`<p class="modal-note">${esc(song.title)}의 기기 저장본과 4주차 구간이 삭제됩니다. 원래 음원 파일은 그대로 유지되고, 10초 안에는 되돌릴 수 있습니다.</p><div class="modal-actions"><button class="secondary-button" id="song-delete-cancel">취소</button><button class="primary-button" id="song-delete-confirm">곡 삭제</button></div>`);
  $('song-delete-cancel').onclick=closeModal;
- $('song-delete-confirm').onclick=async()=>{
-  const active=track()?.id===song.id;
-  if(active)await engine.pause();
-  await deleteAudio(song.id);discardWaveformJob(song.id);t.tracks=t.tracks.filter(s=>s.id!==song.id);
-  if(active){library.selectedTrack=t.tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();}
-  await persist();render();closeModal();toast('곡을 삭제했습니다.');
+ $('song-delete-confirm').onclick=async event=>{
+  const confirm=event.currentTarget;confirm.disabled=true;
+  try{
+   const active=track()?.id===song.id;
+   // Fade a playing song out before it disappears, so the class is never cut off.
+   if(active){await fadeOutIfPlaying();await engine.pause();}
+   const snapshot={song:structuredClone(song),index:t.tracks.findIndex(s=>s.id===song.id),blob:await memoryCopy(await getAudio(song.id),song.fileName),
+     selected:library.selectedTrack===song.id,week:library.selectedWeek};
+   await deleteAudio(song.id);discardWaveformJob(song.id);t.tracks=t.tracks.filter(s=>s.id!==song.id);
+   if(active){library.selectedTrack=t.tracks[0]?.id||null;library.selectedWeek=0;await loadCurrent();}
+   await persist();render();closeModal();
+   offerUndo(`‘${song.title}’ 곡을 삭제했습니다.`,()=>restoreDeletedSong(t.id,snapshot));
+  }catch(error){confirm.disabled=false;fail(error);}
  };
 }
+const playingNow=()=>engine.isPlaying||['starting','stopping','pausing'].includes(engine.state)||engine.rateChanging||Boolean(warmupQueue?.busy);
+async function fadeOutIfPlaying(){if(playingNow())await stopPlayback().catch(()=>{});}
+const durationText=seconds=>Number.isFinite(seconds)&&seconds>0?formatTime(Math.floor(seconds)):'—';
+// Keep deleted audio in memory, so an undo works even after the stored copy is gone.
+async function memoryCopy(blob,name){
+ if(!blob)return null;
+ const bytes=await blob.arrayBuffer();
+ return new File([bytes],blob.name||name||'audio',{type:blob.type||'audio/mpeg',lastModified:blob.lastModified||Date.now()});
+}
+let undoTimer=0;
+function hideUndo(){
+ clearTimeout(undoTimer);
+ const box=$('undo-toast');$('undo-toast-action').onclick=null;
+ if(box.matches?.(':popover-open'))box.hidePopover();
+ box.hidden=true;
+}
+// Content outside an open modal dialog is inert, so the notice lives in the topmost one.
+function undoHost(){
+ try{return [...document.querySelectorAll('dialog[open]')].filter(dialog=>dialog.matches(':modal')).at(-1)||document.body;}
+ catch{return document.body;}
+}
+function showUndoBox(){
+ const box=$('undo-toast'),host=undoHost();
+ if(box.parentElement!==host){if(box.matches?.(':popover-open'))box.hidePopover();host.append(box);}
+ box.hidden=false;
+ // As a popover it is drawn above the dialog that holds it.
+ try{if(!box.matches?.(':popover-open'))box.showPopover?.();}catch{}
+}
+function offerUndo(message,restore){
+ hideUndo();$('toast').classList.remove('show');
+ $('undo-toast-text').textContent=message;
+ $('undo-toast-action').onclick=()=>{hideUndo();restore().catch(fail);};
+ showUndoBox();
+ undoTimer=setTimeout(hideUndo,10000);
+}
+// When the dialog holding the notice closes, move it to the next one (or the page) so it stays usable.
+for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('close',()=>{
+ if(!$('undo-toast').hidden&&dialog.contains($('undo-toast')))showUndoBox();
+});
+async function restoreDeletedSong(teacherId,snapshot){
+ if(isImporting||restoring)throw new Error('진행 중인 작업이 끝나면 다시 시도해 주세요.');
+ const owner=library.teachers.find(t=>t.id===teacherId);
+ if(!owner)throw new Error('수업이 없어 곡을 되돌릴 수 없습니다.');
+ if(owner.tracks.some(s=>s.id===snapshot.song.id))return;
+ isImporting=true;
+ try{
+  if(snapshot.blob)await putAudio(snapshot.song.id,snapshot.blob);
+  owner.tracks.splice(Math.min(Math.max(snapshot.index,0),owner.tracks.length),0,snapshot.song);
+  // Reopen it only while this class is on screen and nothing is playing.
+  if(snapshot.selected&&!homeOpen&&!isWarmup()&&library.selectedTeacher===owner.id&&!playingNow()){
+   library.selectedTrack=snapshot.song.id;library.selectedWeek=snapshot.week;await loadCurrent({resetRate:false});
+  }
+  await persist();render();toast(`‘${snapshot.song.title}’ 곡을 되돌렸습니다.`);
+ }finally{isImporting=false;renderQueueControls();miniPlayer.sync();}
+}
+async function restoreDeletedWarmup(snapshot){
+ if(isImporting||restoring)throw new Error('진행 중인 작업이 끝나면 다시 시도해 주세요.');
+ if(library.warmupTracks.some(s=>s.id===snapshot.song.id))return;
+ isImporting=true;
+ try{
+  if(snapshot.blob)await putAudio(snapshot.song.id,snapshot.blob);
+  library.warmupTracks.splice(Math.min(Math.max(snapshot.index,0),library.warmupTracks.length),0,snapshot.song);
+  warmupQueue.invalidate(snapshot.song.id);
+  if(snapshot.selected&&isWarmup()&&!homeOpen&&!playingNow()){library.selectedWarmupTrack=snapshot.song.id;await loadCurrent({resetRate:false});}
+  else if(!library.selectedWarmupTrack)library.selectedWarmupTrack=snapshot.song.id;
+  await persist();render();
+  if(isWarmup()&&!warmupQueue.busy)prefetchWarmup();
+  toast(`‘${snapshot.song.title}’ 준비운동곡을 되돌렸습니다.`);
+ }finally{isImporting=false;renderQueueControls();miniPlayer.sync();}
+}
+// Replacing keeps the song, its records and (unless cleared) its ranges; only the audio changes.
+let replaceTarget=null;
+function chooseReplacement(song,warmup,ownerId){
+ if(!song)return;
+ if(isImporting||restoring){toast('진행 중인 음원 작업이 끝나면 파일을 선택해 주세요.');return;}
+ replaceTarget={id:song.id,warmup,ownerId};
+ const input=$('replace-audio-file');input.value='';input.click();
+}
+function confirmReplacement(song,owner,file,inspected,identity){
+ const warmup=!owner,late=rangesBeyondDuration(song,inspected.duration,{warmup});
+ const newInfo=[durationText(inspected.duration),[identity.title,identity.artist].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
+ showModal('음원을 바꿀까요?',`<div class="replace-compare">
+   <div><span>지금 음원</span><strong>${esc(song.fileName||song.title)}</strong><small>${durationText(song.duration)}</small></div>
+   <div><span>새 음원</span><strong>${esc(file.name)}</strong><small>${esc(newInfo)}</small></div></div>
+  ${late.length?`<p class="replace-warning">${esc(late.join(', '))} 시간이 새 음원(${durationText(inspected.duration)})보다 길어요. 비우고 새로 정하거나, 바꾼 뒤 수업 관리에서 고쳐 주세요.</p>`:''}
+  <fieldset class="replace-ranges"><legend>${warmup?'앞뒤 자르기':'주차 시간'}</legend>
+   <label><input type="radio" name="replace-ranges" value="keep" ${late.length?'':'checked'}> 그대로 두기</label>
+   <label><input type="radio" name="replace-ranges" value="reset" ${late.length?'checked':''}> ${warmup?'앞뒤 자르기':'주차 시간·마커·앞뒤 자르기'} 비우고 새로 정하기</label></fieldset>
+  <p class="modal-note">${warmup?'':'수업 기록은 그대로 남아요. '}곡명과 가수는 새 파일 기준으로 바뀌어요. 재생 중이면 페이드아웃한 뒤 바꿔요.</p>
+  <div class="modal-actions"><button type="button" class="secondary-button" id="replace-cancel">취소</button><button type="button" class="primary-button" id="replace-confirm">음원 바꾸기</button></div>`);
+ $('replace-cancel').onclick=closeModal;
+ $('replace-confirm').onclick=async event=>{
+  event.currentTarget.disabled=true;
+  const reset=$('modal').querySelector('input[name="replace-ranges"]:checked')?.value==='reset';
+  closeModal();
+  await replaceSongAudio(song,owner,file,inspected,reset);
+ };
+}
+async function replaceSongAudio(song,owner,file,inspected,resetRanges){
+ if(isImporting||restoring){toast('진행 중인 음원 작업이 끝나면 다시 시도해 주세요.',true);return;}
+ const warmup=!owner,active=track()?.id===song.id,hadAudio=song.hasAudio;
+ isImporting=true;$('connect-audio').disabled=true;
+ try{
+  if(active){await fadeOutIfPlaying();warmupQueue.cancel();}
+  if(warmup)warmupQueue.invalidate(song.id);
+  const id=await connectFile(file,owner,song,inspected);
+  // Saving swaps in a new library object, so look the song up again before clearing its ranges.
+  const updated=allLibraryTracks(library).find(s=>s.id===id);
+  if(resetRanges&&updated){
+   updated.trim={start:0,end:null};
+   if(!warmup)updated.weeks=Array.from({length:4},()=>({start:0,end:null}));
+  }
+  if(active)await loadCurrent({resetRate:false});
+  await persist();render();
+  if(warmup&&isWarmup()&&!warmupQueue.busy)prefetchWarmup();
+  toast(!hadAudio?'음원을 연결했습니다.':resetRanges?(warmup?'음원을 바꾸고 앞뒤 자르기를 비웠습니다.':'음원을 바꿨습니다. 주차 시간을 새로 정해 주세요.'):'음원을 바꿨습니다.');
+ }catch(error){fail(error);}
+ finally{isImporting=false;$('connect-audio').disabled=false;renderQueueControls();miniPlayer.sync();}
+}
+$('replace-audio-file').onchange=async event=>{
+ const file=event.target.files?.[0],target=replaceTarget;
+ event.target.value='';replaceTarget=null;
+ if(!file||!target)return;
+ const owner=target.warmup?null:library.teachers.find(t=>t.id===target.ownerId);
+ const song=(target.warmup?library.warmupTracks:owner?.tracks||[]).find(s=>s.id===target.id);
+ if(!song){toast('곡을 찾을 수 없습니다. 목록을 다시 열어 주세요.',true);return;}
+ if(!isAudioFile(file)){toast('음원 파일을 선택해 주세요.',true);return;}
+ try{
+  toast('새 음원을 확인하고 있습니다…');
+  const [inspected,identity]=await Promise.all([inspectImportFile(file),readTrackIdentity(file,owner?.name||'')]);
+  if(!song.hasAudio){await replaceSongAudio(song,owner,file,inspected,false);return;}
+  $('toast').classList.remove('show');
+  confirmReplacement(song,owner,file,inspected,identity);
+ }catch(error){fail(error);}
+};
+let songMenuTarget=null,songMenuClosed=null;
+function closeSongMenu(){
+ const menu=$('song-menu');
+ if(menu.matches?.(':popover-open'))menu.hidePopover();
+ menu.hidden=true;
+ songMenuTarget?.button.setAttribute('aria-expanded','false');
+}
+function openSongMenu(button){
+ // A click on the same button that just closed the menu (light dismiss) only closes it.
+ if(songMenuClosed?.button===button&&performance.now()-songMenuClosed.time<300)return;
+ const warmup=button.dataset.songWarmup==='true',owner=warmup?null:teacher();
+ const song=(warmup?library.warmupTracks:owner?.tracks||[]).find(s=>s.id===button.dataset.songMenu);
+ if(!song)return;
+ closeSongMenu();
+ const menu=$('song-menu');
+ songMenuTarget={id:song.id,warmup,ownerId:owner?.id,button};
+ $('song-menu-replace').textContent=song.hasAudio?'음원 교체':'음원 연결';
+ menu.hidden=false;
+ try{menu.showPopover?.();}catch{}
+ const rect=button.getBoundingClientRect(),width=menu.offsetWidth,height=menu.offsetHeight;
+ menu.style.left=`${Math.max(8,Math.min(rect.right-width,innerWidth-width-8))}px`;
+ menu.style.top=`${rect.bottom+height+8>innerHeight?Math.max(8,rect.top-height-4):rect.bottom+4}px`;
+ button.setAttribute('aria-expanded','true');
+ menu.querySelector('button').focus({preventScroll:true});
+}
+$('song-menu').addEventListener('toggle',event=>{
+ if(event.newState!=='closed')return;
+ $('song-menu').hidden=true;
+ if(songMenuTarget){songMenuTarget.button.setAttribute('aria-expanded','false');songMenuClosed={button:songMenuTarget.button,time:performance.now()};}
+});
+$('song-menu').addEventListener('keydown',event=>{
+ const items=[...$('song-menu').querySelectorAll('button')],at=items.indexOf(document.activeElement);
+ if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+  event.preventDefault();items[(at+(event.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+ }else if(event.key==='Escape'||event.key==='Tab'){
+  if(event.key==='Escape')event.preventDefault();
+  const trigger=songMenuTarget?.button;closeSongMenu();songMenuTarget=null;trigger?.focus({preventScroll:true});
+ }
+});
+$('song-menu').onclick=event=>{
+ const item=event.target.closest('[data-song-action]'),target=songMenuTarget;
+ if(!item||!target)return;
+ closeSongMenu();songMenuTarget=null;
+ const owner=target.warmup?null:library.teachers.find(t=>t.id===target.ownerId);
+ const song=(target.warmup?library.warmupTracks:owner?.tracks||[]).find(s=>s.id===target.id);
+ if(!song)return;
+ playlistEditTrigger=`[data-song-menu="${CSS.escape(song.id)}"]`;
+ const action=item.dataset.songAction;
+ if(action==='edit')manageClass({warmup:target.warmup,tab:'song',songId:song.id,teacherId:owner?.id});
+ else if(action==='replace')chooseReplacement(song,target.warmup,owner?.id);
+ else if(action==='delete'){if(target.warmup)deleteWarmup(song);else showDeleteSong(owner,song);}
+};
 function showDeleteClass(t){
  showModal('이 수업을 삭제할까요?',`<p class="modal-note">${esc(t.name)} 선생님의 수업과 연결된 ${t.tracks.length}곡의 기기 저장본, 주차 설정과 수업 기록이 삭제됩니다. 원래 음원 파일은 그대로 유지됩니다.</p><div class="modal-actions"><button class="secondary-button" id="delete-cancel">취소</button><button class="primary-button" id="confirm-delete">수업 삭제</button></div>`);
  $('delete-cancel').onclick=closeModal;
@@ -1754,7 +1952,8 @@ playlistDialog.addEventListener('click',event=>{
  const rect=playlistDialog.getBoundingClientRect();
  if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)playlistDialog.close();
 });
-playlistDialog.addEventListener('close',()=>{playlistEditTrigger=null;});
+playlistDialog.addEventListener('close',()=>{playlistEditTrigger=null;closeSongMenu();songMenuTarget=null;});
+playlistDialog.addEventListener('scroll',()=>{if(songMenuTarget){closeSongMenu();songMenuTarget=null;}},true);
 $('modal').addEventListener('close',()=>{
  if(!playlistDialog.open||!playlistEditTrigger)return;
  const trigger=playlistDialog.querySelector(playlistEditTrigger)||$('close-playlist');
@@ -1762,6 +1961,8 @@ $('modal').addEventListener('close',()=>{
  trigger.focus({preventScroll:true});
 });
 $('track-list').onclick=e=>{
+ const menu=e.target.closest('[data-song-menu]');
+ if(menu){openSongMenu(menu);return;}
  const button=e.target.closest('[data-track]');
  if(button){playlistDialog.close();selectTrack(button.dataset.track).catch(fail);}
 };
@@ -1887,6 +2088,7 @@ $('refresh-cover').onclick=()=>{if(track()?.manualCover)$('cover-review').showMo
 $('review-cover').onclick=()=>$('cover-review').showModal();
 $('cover-review-close').onclick=()=>$('cover-review').close();
 $('cover-review-edit').onclick=()=>{$('cover-review').close();manageClass({tab:'song',songId:track()?.id});};
+$('cover-review-replace').onclick=()=>{$('cover-review').close();chooseReplacement(track(),isWarmup(),isWarmup()?null:teacher()?.id);};
 $('edit-week-stop').onclick=editWeekStop;
 $('add-stop-marker').onclick=captureMarker;
 bindMarkerGestures($('stop-marker-layer'),{
@@ -2200,15 +2402,11 @@ $('warmup-list').onclick=e=>{
   moveWarmup(data.moveWarmup,Number(data.direction));
   const moved=playlistDialog.querySelector(`[data-move-warmup="${CSS.escape(data.moveWarmup)}"][data-direction="${data.direction}"]`);
   (moved && !moved.disabled ? moved : playlistDialog.querySelector(`[data-warmup="${CSS.escape(data.moveWarmup)}"]`))?.focus({preventScroll:true});
- }else if(data.deleteWarmup){
-  playlistEditTrigger=`[data-delete-warmup="${CSS.escape(data.deleteWarmup)}"]`;
-  deleteWarmup(library.warmupTracks.find(s=>s.id===data.deleteWarmup));
+ }else if(data.songMenu){
+  openSongMenu(button);
  }else if(data.trimWarmup){
   playlistEditTrigger=`[data-trim-warmup="${CSS.escape(data.trimWarmup)}"]`;
   editPlayRange(library.warmupTracks.find(s=>s.id===data.trimWarmup));
- }else if(data.manageWarmup){
-  playlistEditTrigger=`[data-manage-warmup="${CSS.escape(data.manageWarmup)}"]`;
-  manageClass({warmup:true,songId:data.manageWarmup});
  }else if(data.warmup){
   playlistDialog.close();selectWarmup(data.warmup).catch(fail);
  }

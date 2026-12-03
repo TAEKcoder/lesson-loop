@@ -88,3 +88,12 @@ export function nextWarmup(library, currentId, direction = 1, { connectedIds } =
   }
   return null;
 }
+
+// Ranges that a replacement recording of `duration` seconds would not reach: week ranges
+// (class songs only) and the trim. Used to warn before the audio is swapped.
+export function rangesBeyondDuration(song, duration, { warmup = false } = {}) {
+  const outside = (start, end) => start >= duration || (end !== null && end > duration + 0.01);
+  const late = warmup ? [] : (song.weeks || []).flatMap((week, i) => week && outside(week.start, week.end) ? [`${i + 1}주차`] : []);
+  if (song.trim && outside(song.trim.start, song.trim.end)) late.push('앞뒤 자르기');
+  return late;
+}
