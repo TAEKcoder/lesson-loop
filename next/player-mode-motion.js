@@ -14,9 +14,9 @@ const groups = [
   { selector: '.week-range-tools', refresh: true },
   { selector: '.speed-control', anchor: '.segmented' },
   { selector: '.transport-main', anchor: '#play' },
-  { selector: '.volume-control', anchor: 'input' },
+  { selector: '#open-sound-mixer', align: 1 },
   { selector: '.transport-tools' },
-  { selector: '#fade-monitor', align: 0 },
+  { selector: '#sound-mixer', align: 1 },
   { selector: '.player-footer', align: 0 },
 ];
 

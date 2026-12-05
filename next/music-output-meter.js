@@ -2,7 +2,7 @@ export const musicOutputSection = `<section class="settings-section" id="music-o
   <h3 id="music-output-heading">음악 출력 확인</h3>
   <div class="music-meter-display">
     <div id="music-output-level" role="meter" aria-labelledby="music-output-heading" aria-describedby="music-output-note" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" aria-valuetext="무음"><i></i></div>
-    <span id="music-output-db" aria-hidden="true">−∞ dBFS</span>
+    <span class="meter-scale" aria-hidden="true"><span>0</span><span>−30</span><span>−60</span></span><span id="music-output-db" aria-hidden="true">−∞ dBFS</span>
   </div>
   <p class="modal-note" id="music-output-note">곡 음량과 전체 음량, 페이드, 음량 보정을 거친 음악의 피크입니다. 방송에 들어가는 소리는 OBS 음악 미터에서 확인하세요.</p>
 </section>`;
@@ -54,7 +54,7 @@ function paintMeter(level, readout, peak, floor, showBelowFloor) {
   const value = Math.max(floor, Math.min(0, db));
   const text = peak === 0 ? '−∞ dBFS'
     : db < floor && !showBelowFloor ? '< ' + String(floor).replace('-', '−') + ' dBFS' : formatPeak(db);
-  level.firstElementChild.style.transform = `scaleX(${(value - floor) / -floor})`;
+  level.firstElementChild.style.transform = `scaleY(${(value - floor) / -floor})`;
   if (readout.textContent !== text) {
     readout.textContent = text;
     level.setAttribute('aria-valuenow', value.toFixed(1));

@@ -115,7 +115,7 @@ ocr_pack = {name:base64.b64encode((ocr_dir / name).read_bytes()).decode('ascii')
 for name in ('LICENSE.txt','worker.min.js.LICENSE.txt','SOURCES.txt'):
     ocr_pack[name] = (ocr_dir / name).read_text(encoding='utf-8')
 ocr_markup = '<script type="application/json" id="lesson-ocr-assets">' + json.dumps(ocr_pack).replace('</', '<\\/') + '</script>'
-for stylesheet in ('material-import.css', 'player-theme.css', 'wave-trim.css', 'class-home.css', 'fade-monitor.css', 'player-mode-motion.css', 'view-motion.css', 'interaction-motion.css', 'brand-playback.css', 'sidebar-layout.css', 'compact-player.css', 'guided-tour.css'):
+for stylesheet in ('material-import.css', 'player-theme.css', 'wave-trim.css', 'class-home.css', 'fade-monitor.css', 'player-mode-motion.css', 'view-motion.css', 'interaction-motion.css', 'brand-playback.css', 'sidebar-layout.css', 'compact-player.css', 'guided-tour.css', 'vertical-mixer.css'):
     html = html.replace(f'<link rel="stylesheet" href="{stylesheet}">', '<style>' + (source / stylesheet).read_text(encoding='utf-8') + '</style>')
 icon = base64.b64encode((source / 'icon.svg').read_bytes()).decode('ascii')
 html, asset_count = re.subn(

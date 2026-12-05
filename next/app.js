@@ -34,6 +34,54 @@ import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, with
 const $ = (id) => document.getElementById(id);
 const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
+const soundMixer=$('sound-mixer'),mixerButton=$('open-sound-mixer');
+const compactMixer=window.matchMedia('(max-width:1100px), (max-height:500px) and (max-width:1440px)');
+const nativeMixerPopover=typeof soundMixer.showPopover==='function';
+function mixerIsOpen(){return compactMixer.matches&&(nativeMixerPopover?soundMixer.matches(':popover-open'):soundMixer.dataset.mixerFallback==='open');}
+function closeSoundMixer(){
+ if(!mixerIsOpen())return;
+ if(nativeMixerPopover)soundMixer.hidePopover();else soundMixer.dataset.mixerFallback='closed';
+ mixerButton.setAttribute('aria-expanded','false');
+ mixerButton.focus({preventScroll:true});
+}
+function fitSoundMixer(){
+ if(compactMixer.matches){
+   if(nativeMixerPopover)soundMixer.setAttribute('popover','auto');
+   else soundMixer.dataset.mixerFallback='closed';
+ }else{
+   if(nativeMixerPopover&&soundMixer.matches(':popover-open'))soundMixer.hidePopover();
+   soundMixer.removeAttribute('popover');delete soundMixer.dataset.mixerFallback;
+ }
+ mixerButton.setAttribute('aria-expanded','false');
+}
+fitSoundMixer();compactMixer.addEventListener('change',fitSoundMixer);
+if(nativeMixerPopover){
+ soundMixer.addEventListener('toggle',()=>{
+   const open=mixerIsOpen();mixerButton.setAttribute('aria-expanded',String(open));
+   if(open)$('close-sound-mixer').focus({preventScroll:true});
+ });
+ $('close-sound-mixer').addEventListener('click',event=>{event.preventDefault();closeSoundMixer();});
+ document.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&mixerIsOpen()){event.preventDefault();closeSoundMixer();}
+ },true);
+}else{
+ mixerButton.onclick=()=>{
+   const open=!mixerIsOpen();soundMixer.dataset.mixerFallback=open?'open':'closed';
+   mixerButton.setAttribute('aria-expanded',String(open));if(open)$('close-sound-mixer').focus();
+ };
+ $('close-sound-mixer').onclick=closeSoundMixer;
+ document.addEventListener('pointerdown',e=>{if(mixerIsOpen()&&!soundMixer.contains(e.target)&&!mixerButton.contains(e.target))closeSoundMixer();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mixerIsOpen()){e.preventDefault();closeSoundMixer();}});
+}
+// The editor stays closed when its section is replaced by a modal, including on Safari.
+soundMixer.addEventListener('click',event=>{
+ if(mixerIsOpen()&&event.target.closest('button[aria-haspopup="dialog"]'))closeSoundMixer();
+},true);
+function syncMainSlider(input,percent){
+ const text=Math.round(percent)+'%';
+ if(input.style.getPropertyValue('--mixer-position')!==text)input.style.setProperty('--mixer-position',text);
+ if(input.getAttribute('aria-valuetext')!==text)input.setAttribute('aria-valuetext',text);
+}
 let waveVolumeDrag=null, unsavedWaveVolume=null;
 const wallClock=$('current-clock'), compactClock=$('compact-clock');
 function renderWallClock(face,time=new Date().toTimeString().slice(0,8)){
@@ -137,7 +185,7 @@ const waveTrim=createWaveTrim({
   const paused=await engine.pause();
   return paused && request===switching && track()?.id===id;
  },
- onSave:(id,trim)=>saveSongTrim(id,trim,true),onChange:drawWaveform,onError:fail
+ onSave:(id,trim)=>saveSongTrim(id,trim,true),onChange:()=>{syncWaveVolumeAvailability();drawWaveform();},onError:fail
 });
 const waveformJobs=new Map(), audioRevisions=new Map();
 let materialSave=null;
@@ -309,7 +357,7 @@ function renderView(){
  if(homeOpen)$('go-home').setAttribute('aria-current','page');else $('go-home').removeAttribute('aria-current');
 }
 function showHome(){
- closeWeekTimeEditor();
+ closeSoundMixer();closeWeekTimeEditor();
  if(homeOpen){homePlayRequest=null;++navigationId;syncAuxPlayback();return;}
  homePlayRequest=null;
  miniPlayer.close();
@@ -422,6 +470,10 @@ function renderPlaybackRate(){
    button.setAttribute('aria-pressed',String(active));
  }
 }
+function syncWaveVolumeAvailability(){
+ const ready=!!activeBlob&&activeTrackId===track()?.id&&engine.duration>0;
+ waveVolume.disabled=$('open-track-volume').disabled=!ready||sourceSwitching||restoring||waveTrim.active;
+}
 function renderControls(){
  syncAuxPlayback();
  if(homeOpen)return;
@@ -465,7 +517,8 @@ function renderControls(){
  $('fade-shortcut').textContent=`${library.settings.fade.toFixed(1)}초`;
  document.querySelectorAll('[data-rate]').forEach(button=>{button.disabled=stopping||busy;});
  $('volume').value=library.settings.volume*100;$('volume-label').textContent=`${Math.round(library.settings.volume*100)}%`;
- waveVolume.disabled=$('open-track-volume').disabled=!ready||sourceSwitching||restoring;
+ syncMainSlider($('volume'),library.settings.volume*100);
+ syncWaveVolumeAvailability();
  renderTrackVolume();
  const modeBadge=$('output-mode-badge');if(modeBadge)modeBadge.classList.toggle('hidden',engine.outputMode!=='native');
  const boostBadge=$('output-gain-badge');if(boostBadge){boostBadge.textContent=`음량 +${library.settings.outputGainDb} dB`;boostBadge.classList.toggle('hidden',!library.settings.outputGainDb);}
@@ -545,6 +598,7 @@ function renderEmptyPlayer(){
    panel.dataset.dragging='false';
    emptyStageKey=key;
  }
+ if(empty)closeSoundMixer();
  panel.hidden=!empty;
  const card=$('player-card'),deck=$('player-deck');
  card.classList.toggle('is-empty-player',empty);
@@ -1885,7 +1939,8 @@ function showSettings(){
   <div id="aux-output-meter">
    <div class="aux-meter-caption"><span id="aux-output-label">유지 신호 앱 출력</span><small>최근 측정 피크 <span id="aux-output-peak">—</span></small></div>
    <div class="music-meter-display">
-    <div id="aux-output-level" role="meter" aria-labelledby="aux-output-label" aria-valuemin="-96" aria-valuemax="0" aria-valuenow="-96" aria-valuetext="무음"><i></i></div><span id="aux-output-db">−∞ dBFS</span>
+    <div id="aux-output-level" role="meter" aria-labelledby="aux-output-label" aria-valuemin="-96" aria-valuemax="0" aria-valuenow="-96" aria-valuetext="무음"><i></i></div>
+    <span class="meter-scale" aria-hidden="true"><span>0</span><span>−48</span><span>−96</span></span><span id="aux-output-db">−∞ dBFS</span>
    </div>
   </div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
@@ -1947,6 +2002,7 @@ function showGuidedHelp(){
      guideStep('#play','재생하고 멈추기',warm?'누르면 곡을 재생하고, 다시 누르면 페이드아웃하며 곡의 시작점으로 돌아가요.':'누르면 선택한 시작점에서 재생하고, 다시 누르면 페이드아웃하며 주차 시작점으로 돌아가요.'),
      guideStep('.playback-clock','재생 시간 보기','큰 숫자는 현재 재생 위치예요. 곁에 곡 전체 길이가 표시돼요.'),
      guideStep('.speed-control .segmented','연습 속도 바꾸기','1×는 원래 속도, 0.8×는 음정을 유지한 느린 속도예요. Tab 키로도 바꿀 수 있어요.'));
+   if($('empty-upload-panel').hidden)steps.push(guideStep('#sound-mixer, #open-sound-mixer','음향 조절하기','전체 음량은 모든 곡에 적용되고, 곡 음량은 지금 곡에만 저장돼요. 손잡이를 위로 올리면 소리가 커져요. 페이드는 재생과 정지에 맞춰 움직여요.'));
    if(!warm)steps.push(guideStep('#loop','주차 끝에서 멈추기','‘주차만 재생’을 켜면 끝 시간부터 페이드아웃해요. 끄면 주차 끝을 지나서도 재생할 수 있어요.'));
    if($('empty-upload-panel').hidden)steps.push(guideStep('#compact-tools','더 많은 수업 도구 보기','작은 창에서는 이 버튼을 눌러 추가 조작을 펼칠 수 있어요.'));
    if(warm)steps.push(guideStep('#compact-return-lesson, #back-to-class','수업으로 이동하기',returnTeacher()?'준비운동을 마치면 선생님 이름을 눌러 수업으로 돌아가세요.':'수업 선택을 누르고 이어서 수업할 선생님을 고르세요.'));
@@ -2258,7 +2314,7 @@ $('play').onclick=()=>togglePlayback().catch(fail);
 bindPlaybackSpace(window,()=>{
  if(markerMenuTarget)closeMarkerMenu(true);
  void togglePlayback().catch(fail);
-},()=>!helpIsOpen()&&!document.activeElement?.closest('.week-time-inline'));
+},()=>!helpIsOpen()&&!mixerIsOpen()&&!document.activeElement?.closest('.week-time-inline'));
 $('previous-track').onclick=()=>skipTrack(-1).catch(fail);
 $('next-track').onclick=()=>skipTrack(1).catch(fail);
 $('pause-playback').onclick=()=>{warmupQueue.cancel();engine.pause().catch(fail);};
@@ -2338,7 +2394,7 @@ function setPlayerVolume(percent){
  const value=Math.max(0,Math.min(100,Math.round(percent))),previous=library.settings.volume;
  library.settings.volume=value/100;
  if(engine.volume!==library.settings.volume)engine.setVolume(library.settings.volume);
- $('volume').value=String(value);$('volume-label').textContent=value+'%';renderFadeMonitor();
+ $('volume').value=String(value);$('volume-label').textContent=value+'%';syncMainSlider($('volume'),value);renderFadeMonitor();
  miniPlayer.syncVolume();
  showVolumeFeedback(value);
  return previous!==library.settings.volume;
@@ -2357,7 +2413,7 @@ function renderTrackVolume(){
  const song=track(),percent=getTrackVolumePercent(song);
  if(unsavedWaveVolume && unsavedWaveVolume!==song)saveWaveVolume();
  waveVolume.value=String(percent);
- waveVolume.setAttribute('aria-valuetext',percent+'%');
+ syncMainSlider(waveVolume,percent);
  $('track-volume-badge').textContent=percent+'%';
  $('open-track-volume').classList.toggle('adjusted',percent!==100);
 }
@@ -2389,6 +2445,20 @@ function finishWaveVolume(event){
  saveWaveVolume();
  waveVolumeDrag=null;
 }
+// Normalize vertical keyboard controls on Chromium and WebKit, whose RTL range keys differ.
+function bindVerticalVolumeKeys(input,step){
+ input.addEventListener('keydown',event=>{
+   if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||input.disabled)return;
+   const current=input.valueAsNumber;
+   const next={ArrowUp:current+step,ArrowDown:current-step,Home:0,End:100}[event.key];
+   if(next===undefined)return;
+   event.preventDefault();event.stopPropagation();
+   input.value=String(Math.max(0,Math.min(100,next)));
+   input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+}
+bindVerticalVolumeKeys($('volume'),5);
+bindVerticalVolumeKeys(waveVolume,1);
 waveVolume.oninput=adjustWaveVolume;
 waveVolume.onchange=()=>{adjustWaveVolume();saveWaveVolume();};
 waveVolume.onblur=saveWaveVolume;
@@ -2403,12 +2473,14 @@ function showTrackVolume(){
  showModal('곡 음량',`
   <div class="track-volume-editor">
    <p class="track-volume-song" id="track-volume-song">${esc(song.title)}${song.artist?`<small>${esc(song.artist)}</small>`:''}</p>
-   <div class="track-volume-readout"><label for="track-volume-setting">이 곡의 음량</label><strong id="track-volume-value">${percent}%</strong></div>
-   <input type="range" id="track-volume-setting" min="0" max="100" step="1" value="${percent}" aria-valuetext="${percent}%" aria-describedby="track-volume-song" autofocus>
-   <p class="modal-note">조절한 음량은 이 곡에 자동 저장됩니다.</p>
+   <div class="track-volume-setting-row">
+    <input type="range" id="track-volume-setting" min="0" max="100" step="1" value="${percent}" aria-orientation="vertical" aria-valuetext="${percent}%" aria-describedby="track-volume-song" autofocus>
+    <div class="track-volume-readout"><label for="track-volume-setting">이 곡의 음량</label><strong id="track-volume-value">${percent}%</strong><p class="modal-note">조절한 음량은 이 곡에 자동 저장됩니다.</p></div>
+   </div>
    <div class="modal-actions"><button type="button" class="secondary-button" id="track-volume-reset">원래 음량 (100%)</button><button type="button" class="primary-button" id="track-volume-done">닫기</button></div>
   </div>`);
  const slider=$('track-volume-setting'),reset=$('track-volume-reset');
+ bindVerticalVolumeKeys(slider,1);
  let dirty=false;
  function apply(){
    if(restoring||!allLibraryTracks(library).includes(song)){closeModal();return;}
@@ -2564,11 +2636,11 @@ if(window.ResizeObserver){
  new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
 }else window.addEventListener('resize',drawWaveform);
 bindLessonShortcuts(window,{
- available:event=>!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
+ available:event=>!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Master volume works before a track is ready and inside the playlist. Arrow-driven editors keep their own keys.
  volumeAvailable:event=>{
-   if(helpIsOpen())return false;
+   if(helpIsOpen()||mixerIsOpen()||event.target=== $('volume'))return false;
    const editor='.week-time-inline, #modal:has(.track-volume-editor), [role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume), input[type="radio"]';
    return firstSourceResolved&&!restoring&&!event.target?.closest?.(editor)&&!document.activeElement?.closest?.(editor);
  },
@@ -2577,7 +2649,7 @@ bindLessonShortcuts(window,{
  toggleRate:()=>selectRate(library.settings.rate===1?.8:1,document.activeElement).catch(fail)
 });
 window.addEventListener('keydown',e=>{
- if(waveTrim.active||e.target?.closest?.('.week-time-inline'))return;
+ if(waveTrim.active||mixerIsOpen()||e.target?.closest?.('.week-time-inline'))return;
  if(homeOpen||document.querySelector('dialog[open]')||!$('empty-upload-panel').hidden||markerMenuTarget||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||document.activeElement?.isContentEditable)return;
  const focus=document.activeElement;
  if((e.code==='KeyM'||e.key.toLowerCase()==='m') && (!/INPUT|TEXTAREA|SELECT/.test(focus?.tagName)||focus===$('seek'))){

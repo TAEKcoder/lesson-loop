@@ -44,9 +44,29 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
   }
   function syncVolume() {
     if (!view || !liveWindow()) return;
-    const value = owner.getElementById('volume').value;
-    if (view.volume.value !== value) view.volume.value = value;
-    setText(view.volumeLabel, value + '%');
+    for (const [source, slider, output] of view.channels) {
+      const value = source.value;
+      if (slider.value !== value) slider.value = value;
+      if (slider.getAttribute('aria-valuetext') !== value + '%') {
+        slider.setAttribute('aria-valuetext', value + '%');
+        slider.style.setProperty('--position', value + '%');
+      }
+      setText(output, value + '%');
+    }
+  }
+  function syncSound() {
+    if (!view?.sound.open) return;
+    const source = owner.getElementById('fade-monitor');
+    const value = source.getAttribute('aria-valuenow') || '0';
+    if (view.envelope.getAttribute('aria-valuenow') !== value) {
+      view.envelope.style.setProperty('--level', Number(value) / 100);
+      view.envelope.setAttribute('aria-valuenow', value);
+      setText(view.envelopeValue, value + '%');
+    }
+    const phase = owner.getElementById('fade-status').textContent;
+    const text = phase + ' · ' + (source.getAttribute('aria-valuetext') || value + '%');
+    if (view.envelope.getAttribute('aria-valuetext') !== text) view.envelope.setAttribute('aria-valuetext', text);
+    setText(view.soundContext, '페이드 ' + owner.getElementById('fade-shortcut').textContent + ' · ' + phase);
   }
   // A regular popup can navigate to another page. Relinquish it like a closed window.
   function liveWindow() {
@@ -228,8 +248,9 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       const next = owner.getElementById('warmup-next-label');
       setText(view.nextInfo, next.previousElementSibling.textContent + ' · ' + next.textContent);
     }
-    view.volume.disabled = state.blocked;
+    for (const [source, slider] of view.channels) slider.disabled = state.blocked || source.disabled;
     syncVolume();
+    syncSound();
     for (const [target, selector] of view.buttons) {
       const source = owner.querySelector(selector);
       target.disabled = state.blocked || !source || source.disabled;
@@ -256,6 +277,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     if (miniWindow !== win) return;
     view?.themeObserver?.disconnect();
     view?.coverObserver?.disconnect();
+    view?.soundObserver?.disconnect();
     if (view) {
       view.reduce.removeEventListener('change', view.motionPreferenceChanged);
       stopReveals();
@@ -289,6 +311,32 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       panel.main.classList.toggle('tools-open', open);
     }
     tools.addEventListener('click', () => showTools(toolsPanel.hidden));
+    const soundButton = el('mini-sound-button'), sound = panel.sound;
+    soundButton.addEventListener('click', () => {
+      showTools(false);
+      if (sound.open) return;
+      sound.showModal();
+      soundButton.setAttribute('aria-expanded','true');
+      sync();
+      (panel.channels[0][1].disabled ? el('mini-sound-close') : panel.channels[0][1]).focus({preventScroll:true});
+    });
+    el('mini-sound-close').addEventListener('click', () => sound.close());
+    sound.addEventListener('keydown', event => {
+      if (event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const fields = [...sound.querySelectorAll('button:enabled,input:enabled')];
+      const index = fields.indexOf(doc.activeElement);
+      event.preventDefault();
+      fields[(index + (event.shiftKey ? -1 : 1) + fields.length) % fields.length]?.focus();
+    });
+    sound.addEventListener('click', event => {
+      if (event.target !== sound) return;
+      const r = sound.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) sound.close();
+    });
+    sound.addEventListener('close', () => {
+      soundButton.setAttribute('aria-expanded','false');
+      soundButton.focus({preventScroll:true});
+    });
     doc.addEventListener('pointerdown', event => {
       if (!toolsPanel.hidden && !tools.contains(event.target) && !toolsPanel.contains(event.target)) showTools(false);
     });
@@ -432,7 +480,10 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       range:el('mini-range'),state:el('mini-state'),weeks:el('mini-weeks'),duration:el('mini-duration'),
       main:doc.querySelector('main'),lessonActions:el('mini-lesson-actions'),warmupActions:el('mini-warmup-actions'),
       previous:el('mini-previous'),next:el('mini-next'),nextInfo:el('mini-next-info'),
-      volume:el('mini-volume'),volumeLabel:el('mini-volume-label'),cueNote:el('mini-cue-note'),feedbackUntil:0};
+      sound:el('mini-sound-panel'),envelope:el('mini-envelope'),envelopeValue:el('mini-envelope-value'),soundContext:el('mini-sound-context'),
+      channels:[['volume','mini-volume','mini-volume-label'],['wave-track-volume','mini-track-volume','mini-track-volume-label']]
+        .map(([source,slider,output]) => [owner.getElementById(source),el(slider),el(output)]),
+      cueNote:el('mini-cue-note'),feedbackUntil:0};
     view.art = el('mini-art');
     view.trackCopy = view.song.closest('.track-copy');
     view.reveals = new Map();
@@ -460,19 +511,53 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         }
       });
     }
-    // Use the deck's live volume handler while dragging and its save handler on commit.
-    const volume = view.volume, deckVolume = owner.getElementById('volume');
-    for (const type of ['input', 'change']) {
-      volume.addEventListener(type, () => {
-        if (miniWindow !== win || read().blocked) return;
-        deckVolume.value = volume.value;
-        deckVolume.dispatchEvent(new host.Event(type, {bubbles:true}));
+    // The floating controls operate the original deck, including its per-track save.
+    for (const [source, slider] of view.channels) {
+      const perTrack = source.id === 'wave-track-volume';
+      // Some WebKit versions reverse Home/End or arrows on an RTL vertical range.
+      slider.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || slider.disabled) return;
+        const value = slider.valueAsNumber;
+        const values = {ArrowUp:value + 1, ArrowDown:value - 1, Home:0, End:100};
+        if (!Object.hasOwn(values, event.key)) return;
+        event.preventDefault();
+        slider.value = String(Math.min(100, Math.max(0, values[event.key])));
+        if (slider.valueAsNumber !== value) for (const type of ['input','change']) slider.dispatchEvent(new win.Event(type,{bubbles:true}));
       });
+      let drag = null;
+      slider.addEventListener('pointerdown', () => { if (perTrack) drag = {track:read().trackId}; });
+      for (const type of ['input','change']) slider.addEventListener(type, () => {
+        const state = read();
+        if (miniWindow === win && !state.blocked && !source.disabled && (!drag || drag.track === state.trackId)) {
+          source.value = slider.value;
+          source.dispatchEvent(new host.Event(type, {bubbles:true}));
+        }
+        syncVolume();
+      });
+      // Keep the identity through the last change, even on engines that dispatch it after pointerup.
+      if (perTrack) {
+        for (const event of ['pointerup','pointercancel']) win.addEventListener(event, () => {
+          const active = drag;
+          win.setTimeout(() => {
+            if (drag === active) drag = null;
+            if (active && miniWindow === win) source.dispatchEvent(new host.Event('blur'));
+          }, 0);
+        });
+        slider.addEventListener('blur', () => source.dispatchEvent(new host.Event('blur')));
+      }
     }
-    const editingTime = () => view?.editor.contains(doc.activeElement);
+    view.soundObserver = new host.MutationObserver(() => {
+      if (!view?.sound.open) return;
+      syncVolume();
+      syncSound();
+    });
+    view.soundObserver.observe(owner.getElementById('fade-monitor'), {attributes:true,attributeFilter:['aria-valuenow','aria-valuetext','data-phase']});
+    view.soundObserver.observe(owner.getElementById('wave-track-volume'), {attributes:true,attributeFilter:['aria-valuetext']});
+    // Within the dialog Tab moves focus and arrows adjust the focused channel.
+    const editingControls = () => view?.editor.contains(doc.activeElement) || view?.sound.open;
     win.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.repeat || event.metaKey || event.altKey || event.ctrlKey ||
-          event.shiftKey || event.isComposing || miniWindow !== win || editingTime() ||
+          event.shiftKey || event.isComposing || miniWindow !== win || editingControls() ||
           event.target?.matches?.('input:not([type=range]),select,textarea,[contenteditable=true]')) return;
       const key = event.key.toLowerCase();
       if (key !== 'm' && key !== 'l') return;
@@ -484,10 +569,10 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         if (owner.getElementById('toast').classList.contains('show')) notify(owner.getElementById('toast').textContent);
       } else owner.getElementById('loop').click();
     });
-    bindPlaybackSpace(win, () => play.click(), () => miniWindow === win && !editingTime());
+    bindPlaybackSpace(win, () => play.click(), () => miniWindow === win && !editingControls());
     bindLessonShortcuts(win, {
-      available: event => miniWindow === win && !editingTime() && !read().blocked && (event.key === 'Tab' || !read().warmup),
-      volumeAvailable: () => miniWindow === win && !editingTime() && !read().blocked,
+      available: event => miniWindow === win && !editingControls() && !read().blocked && (event.key === 'Tab' || !read().warmup),
+      volumeAvailable: () => miniWindow === win && !editingControls() && !read().blocked,
       selectWeek: index => weeks[index]?.click(),
       toggleRate: () => rates.find(target => target.getAttribute('aria-pressed') !== 'true')?.click(),
       adjustVolume
