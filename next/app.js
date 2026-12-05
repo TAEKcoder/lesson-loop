@@ -309,6 +309,7 @@ function renderView(){
  if(homeOpen)$('go-home').setAttribute('aria-current','page');else $('go-home').removeAttribute('aria-current');
 }
 function showHome(){
+ closeWeekTimeEditor();
  if(homeOpen){homePlayRequest=null;++navigationId;syncAuxPlayback();return;}
  homePlayRequest=null;
  miniPlayer.close();
@@ -384,6 +385,7 @@ function renderLessonRecord(index,record){
  }
  $('lesson-record-edit').textContent=record?'기록 수정':'기록하기';
 }
+function canEditWeekTime(){return !homeOpen&&!isWarmup()&&!sourceSwitching&&Boolean(lessonTrack());}
 function renderWeeks(){
  const song=lessonTrack(), selected=library.selectedWeek, w=week();
  renderWeekStop(song, selected);
@@ -394,11 +396,18 @@ function renderWeeks(){
   return;
  }
  const owner=teacher(),records=displayedWeekRecords(owner),duration=sourceDuration(song);
+ // A save from the mini player can refresh this row while a main-player draft is open.
+ const editor=$('week-time-form');
+ if(editor && editor.getAttribute('aria-busy')!=='true'){
+   const item=song?.weeks?.[editor.dataset.weekIndex];
+   if(!item || editor.dataset.originalStart!==String(item.start) || editor.dataset.originalEnd!==String(item.end))
+     closeWeekTimeEditor(editor.contains(document.activeElement));
+ }
  renderLessonRecord(selected,records[selected]);
  renderWeekGrid($('week-grid'),owner.id,records.map((record,index)=>{
   const range=duration && effectivePlaybackRange(song,'lesson',index,duration);
   return {index,selected:index===selected,item:song?.weeks?.[index]||{start:0,end:null},record,
-   selectable:Boolean(song&&!sourceSwitching&&range?.valid!==false),editableTime:Boolean(song),
+   selectable:Boolean(song&&!sourceSwitching&&range?.valid!==false),editableTime:canEditWeekTime(),
    warning:range?.valid===false?range.warning:'',timeText,icon,esc};
  }));
  $('active-week-tag').innerHTML=`WEEK 0${selected+1} <span>${selected+1}주차 구간</span>`;
@@ -418,6 +427,8 @@ function renderControls(){
  if(homeOpen)return;
  renderEmptyPlayer();
  const ready=!!activeBlob&&activeTrackId===track()?.id&&engine.duration>0;
+ const editableTime=canEditWeekTime();
+ for(const pencil of $('week-grid').querySelectorAll('[data-edit-week]'))pencil.disabled=!editableTime;
  waveTrim.sync(ready&&!sourceSwitching?track():null,ready?engine.duration:0);
  const busy=['loading','positioning'].includes(engine.state)||sourceSwitching,stopping=!previewingSelection&&engine.state==='stopping';
  const openingSong=homePlayRequest?.navigation===navigationId;
@@ -486,7 +497,7 @@ const miniPlayer=createMiniPlayer({
    return {song:song?.title || '음원 연결 대기',artist:song?.artist||'',warmup,
      teacherId:owner.id,returnTeacherId:returnTeacher()?.id,upcomingWarmupId:upcomingWarmup()?.id,trackId:song?.id,teachers:library.teachers,
      warmups:library.warmupTracks,attendance:displayedWeekRecords(owner).map(record=>record?.attendance??null),
-     ranges:lessonTrack()?.weeks||[],navigationBlocked,
+     selectedWeek:library.selectedWeek,ranges:lessonTrack()?.weeks||[],navigationBlocked,
      context:warmup?'준비운동':owner.name+' 선생님 · '+(library.selectedWeek+1)+'주차',
      range:timeText(range.start)+' – '+(range.end===null?'곡 끝':timeText(range.end)),
      blocked:navigationBlocked || !$('empty-upload-panel').hidden};
@@ -601,6 +612,9 @@ function applyLoop(){
  return true;
 }
 async function loadCurrent(options={}){
+ const editor=$('week-time-form');
+ if(editor && (editor.getAttribute('aria-busy')!=='true' || isWarmup() ||
+    editor.dataset.owner!==teacher()?.id || editor.dataset.track!==track()?.id))closeWeekTimeEditor();
  if(homeOpen){homeNeedsLoad=true;return;}
  homeNeedsLoad=false;
  const request=++switching;
@@ -836,6 +850,7 @@ function drawWaveform(){
 async function selectWeek(index){
  const song=lessonTrack();
  if(homeOpen||isWarmup()||!song||sourceSwitching||restoring||isImporting)return;
+ closeWeekTimeEditor();
  waveTrim.cancel();
  const range=effectivePlaybackRange(song,'lesson',index,sourceDuration(song));
  if(activeBlob&&!range.valid){toast(range.warning,true);return;}
@@ -1506,47 +1521,72 @@ async function saveWeekRange(ownerId,trackId,index,startText,endText){
  if(weeks[index].start===song.weeks[index].start&&weeks[index].end===song.weeks[index].end)return;
  await saveClassManagement(null,[{teacherId:ownerId,trackId,weeks}]);
 }
-function editWeekRange(index){
- const song=lessonTrack(),range=song?.weeks?.[index];
- if(!range||isWarmup())return;
- const ownerId=teacher().id,trackId=song.id;
- showModal(`${index+1}주차 시간 수정`,`<form id="week-time-form" novalidate>
-   <div class="week-time-fields">
-     <label class="form-field"><span>시작 시간</span><input type="text" name="start" placeholder="0:00" autocomplete="off" spellcheck="false" aria-describedby="week-time-hint"></label>
-     <label class="form-field"><span>끝 시간</span><input type="text" name="end" placeholder="곡 끝까지" autocomplete="off" spellcheck="false" aria-describedby="week-time-hint"></label>
-   </div>
-   <p class="modal-note" id="week-time-hint">103은 1분 3초예요. 끝을 비우면 곡 끝까지 재생해요.</p>
-   <p class="form-error" id="week-time-error" role="alert" hidden></p>
-   <div class="modal-actions"><button type="button" class="secondary-button" id="week-time-cancel">취소</button><button type="submit" class="primary-button">저장</button></div>
- </form>`,'');
- const form=$('week-time-form'),{start,end}=form.elements,errorText=$('week-time-error');
- start.value=formatWeekField(range.start);
- end.value=formatWeekField(range.end);
+function closeWeekTimeEditor(restoreFocus=false){
+ const form=$('week-time-form');
+ if(!form)return;
+ const entry=form.parentElement;
+ entry.classList.remove('is-editing-time');
+ form.remove();
+ if(restoreFocus)entry.querySelector('[data-edit-week]').focus({preventScroll:true});
+}
+function editWeekRange(pencil){
+ const index=Number(pencil.dataset.editWeek),song=lessonTrack(),range=song?.weeks?.[index];
+ if(!range||!canEditWeekTime())return;
+ closeWeekTimeEditor();
+ const ownerId=teacher().id,trackId=song.id,entry=pencil.closest('.week-entry');
+ const form=document.createElement('form');
+ form.id='week-time-form';form.className='week-time-inline';form.noValidate=true;
+ form.dataset.owner=ownerId;form.dataset.track=trackId;form.dataset.weekIndex=String(index);
+ form.dataset.originalStart=String(range.start);form.dataset.originalEnd=String(range.end);
+ form.setAttribute('aria-label',`${index+1}주차 시간 수정`);
+ form.innerHTML=`<div class="week-time-fields">
+   <label><span>시작</span><input name="start" type="text" inputmode="decimal" placeholder="0:00" autocomplete="off" spellcheck="false" title="시작 시간 · 103은 1분 3초입니다"></label>
+   <i aria-hidden="true">–</i>
+   <label><span>끝</span><input name="end" type="text" inputmode="decimal" placeholder="곡 끝" autocomplete="off" spellcheck="false" title="끝 시간 · 비우면 곡 끝까지 재생합니다"></label>
+  </div><p class="week-time-error" id="week-time-error" role="alert" hidden></p>
+  <div class="week-time-actions"><button type="button" data-week-time-cancel>취소</button><button type="submit">저장</button></div>`;
+ entry.classList.add('is-editing-time');entry.append(form);
+ const {start,end}=form.elements,errorText=form.querySelector('[role=alert]');
+ start.value=formatWeekField(range.start);end.value=formatWeekField(range.end);
  enableWeekTimeShortcuts(form);
  start.focus();start.select();
- $('week-time-cancel').onclick=closeModal;
+ form.querySelector('[data-week-time-cancel]').onclick=()=>closeWeekTimeEditor(true);
+ form.onkeydown=event=>{
+   if(event.key==='Escape'&&!event.isComposing){
+     event.preventDefault();event.stopPropagation();
+     if(form.getAttribute('aria-busy')!=='true')closeWeekTimeEditor(true);
+   }
+ };
  form.oninput=()=>{
    errorText.hidden=true;
-   for(const field of [start,end])field.removeAttribute('aria-invalid');
+   for(const field of [start,end]){field.removeAttribute('aria-invalid');field.removeAttribute('aria-describedby');}
  };
  form.onsubmit=async event=>{
    event.preventDefault();
-   const submit=form.querySelector('[type=submit]');
-   if(submit.disabled)return;
-   submit.disabled=true;
+   if(form.getAttribute('aria-busy')==='true')return;
+   form.setAttribute('aria-busy','true');
+   start.readOnly=end.readOnly=true;
+   const cancel=form.querySelector('[data-week-time-cancel]');
+   cancel.disabled=true;
    try{
      await saveWeekRange(ownerId,trackId,index,start.value,end.value);
-     if(form.isConnected&&$('modal').open)closeModal();
+     if(form.isConnected)closeWeekTimeEditor(form.contains(document.activeElement));
    }catch(error){
-     if(!form.isConnected||!$('modal').open)return;
+     if(!form.isConnected)return;
      errorText.textContent=error.message||'주차 시간을 저장하지 못했어요.';
      errorText.hidden=false;
      const field=form.elements.namedItem(error.weekField);
-     if(field){field.setAttribute('aria-invalid','true');field.focus();field.select();}
-   }finally{submit.disabled=false;}
+     if(field){
+       field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby',errorText.id);
+       field.focus();field.select();
+     }
+   }finally{
+     form.removeAttribute('aria-busy');start.readOnly=end.readOnly=false;cancel.disabled=false;
+   }
  };
 }
 function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focusWeek,focusRecord=false,schedule=''}={}){
+ closeWeekTimeEditor();
  const owner=library.teachers.find(item=>item.id===teacherId)||teacher();
  // A new class may start with a weekday chosen (from that day's add button on the home screen).
  const profile=warmup?null:creating?{id:uid(),name:'',schedule,createNew:true}:
@@ -1900,7 +1940,7 @@ function showGuidedHelp(){
    }else{
      steps.push(
        guideStep('#week-grid .week-card.active','주차 선택하기','1~4주차 버튼이나 숫자 키로 연습할 구간의 시작점을 고르세요. 카드에 시작 시간과 끝 시간이 표시돼요.'),
-       guideStep('#week-grid .week-entry:has(.active) [data-edit-week]','주차 시간 수정하기','연필을 누르면 이 주차의 시작과 끝을 바꿀 수 있어요. 1분 3초는 103으로 입력해도 돼요.'),
+       guideStep('#week-grid .week-entry:has(.active) [data-edit-week]','주차 시간 수정하기','연필을 누르면 카드 안에서 시작과 끝을 바로 고칠 수 있어요. 1분 3초는 103으로 입력하고 Enter로 저장하세요.'),
        guideStep('#teacher-list .teacher-entry.active .teacher-edit','수업 수정하기','선생님 이름 오른쪽 위의 연필을 누르면 수업 관리가 열려요. 음원과 곡 정보, 주차별 시간을 고칠 수 있어요.'));
    }
    steps.push(
@@ -2112,7 +2152,7 @@ $('lesson-record-week').onchange=event=>{
 };
 $('week-grid').onclick=e=>{
  const edit=e.target.closest('[data-edit-week]');
- if(edit){editWeekRange(Number(edit.dataset.editWeek));return;}
+ if(edit){editWeekRange(edit);return;}
  const button=e.target.closest('[data-week]');
  if(button)selectWeek(Number(button.dataset.week)).catch(fail);
 };
@@ -2218,7 +2258,7 @@ $('play').onclick=()=>togglePlayback().catch(fail);
 bindPlaybackSpace(window,()=>{
  if(markerMenuTarget)closeMarkerMenu(true);
  void togglePlayback().catch(fail);
-},()=>!helpIsOpen());
+},()=>!helpIsOpen()&&!document.activeElement?.closest('.week-time-inline'));
 $('previous-track').onclick=()=>skipTrack(-1).catch(fail);
 $('next-track').onclick=()=>skipTrack(1).catch(fail);
 $('pause-playback').onclick=()=>{warmupQueue.cancel();engine.pause().catch(fail);};
@@ -2524,12 +2564,12 @@ if(window.ResizeObserver){
  new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
 }else window.addEventListener('resize',drawWaveform);
 bindLessonShortcuts(window,{
- available:event=>!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!waveTrim.active&&!markerMenuTarget&&
+ available:event=>!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Master volume works before a track is ready and inside the playlist. Arrow-driven editors keep their own keys.
  volumeAvailable:event=>{
    if(helpIsOpen())return false;
-   const editor='#modal:has(.track-volume-editor), [role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume), input[type="radio"]';
+   const editor='.week-time-inline, #modal:has(.track-volume-editor), [role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume), input[type="radio"]';
    return firstSourceResolved&&!restoring&&!event.target?.closest?.(editor)&&!document.activeElement?.closest?.(editor);
  },
  selectWeek:index=>selectWeek(index).catch(fail),
@@ -2537,7 +2577,7 @@ bindLessonShortcuts(window,{
  toggleRate:()=>selectRate(library.settings.rate===1?.8:1,document.activeElement).catch(fail)
 });
 window.addEventListener('keydown',e=>{
- if(waveTrim.active)return;
+ if(waveTrim.active||e.target?.closest?.('.week-time-inline'))return;
  if(homeOpen||document.querySelector('dialog[open]')||!$('empty-upload-panel').hidden||markerMenuTarget||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||document.activeElement?.isContentEditable)return;
  const focus=document.activeElement;
  if((e.code==='KeyM'||e.key.toLowerCase()==='m') && (!/INPUT|TEXTAREA|SELECT/.test(focus?.tagName)||focus===$('seek'))){

@@ -41,6 +41,10 @@
     padding:6px; border:0; border-radius:5px; transform:none;
   }
   #player-card .week-entry:not(:has(.week-card.active)):not(:hover):not(:focus-within) .week-edit-shortcut { opacity:.58; }
+  #player-card .week-entry.is-editing-time { gap:3px; padding:3px var(--week-head-x) 5px; border-radius:9px; }
+  #player-card .week-time-inline { gap:5px; }
+  #player-card .week-time-inline input { height:26px; font-size:13px; }
+  #player-card .week-time-actions button { min-height:25px; }
 
   #player-card:not(.is-empty-player) #player-deck .player-main {
     display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; align-items:center;

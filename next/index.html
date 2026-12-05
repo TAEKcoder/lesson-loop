@@ -356,27 +356,32 @@ main.warmup #mini-context option {color:var(--text)}
 #mini-week-only[aria-pressed=true] {background:color-mix(in srgb,var(--accent) 17%,var(--bg));border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--text)}
 #mini-week-only::after {content:"끔";margin-left:1px;padding-left:3px;border-left:1px solid var(--edge);color:var(--dim)}
 #mini-week-only[aria-pressed=true]::after {content:"켬";color:var(--accent)}
-#mini-tools-panel,#mini-week-editor {border:1px solid var(--edge);border-radius:13px;box-shadow:var(--inset),0 10px 36px #0006;
+#mini-tools-panel {border:1px solid var(--edge);border-radius:13px;box-shadow:var(--inset),0 10px 36px #0006;
   background:linear-gradient(140deg,color-mix(in srgb,var(--text) 6%,var(--surface)),var(--surface) 72%)}
 #mini-tools-panel {position:absolute;z-index:2;top:40px;right:5px;width:min(310px,calc(100% - 10px));max-height:calc(100vh - 43px);overflow:auto;display:grid;gap:10px;padding:12px;transform-origin:top right}
 #mini-tools-panel :is(p,.mini-range-label) {font-size:12px;color:var(--muted)}
 .mini-master {gap:7px;padding-top:7px;border-top:1px solid var(--edge);font-size:12px}
 .mini-master input {flex:1;min-width:45px;accent-color:var(--accent)}.mini-master output {min-width:32px;text-align:right}
-#mini-week-editor {width:min(300px,calc(100% - 18px));padding:14px;color:var(--text)}
-#mini-week-editor::backdrop {background:#0007}
-#mini-week-heading {font-size:17px;margin:0 0 10px}
-.edit-fields {display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.edit-fields label {font-size:12px;color:var(--muted)}
-.edit-fields input {display:block;width:100%;margin-top:4px;padding:6px;background:var(--bg);border:1px solid var(--edge);border-radius:6px;font-size:16px}
-#mini-week-error {color:var(--accent);font-size:12px;margin-top:6px}
-.edit-actions {display:flex;gap:6px;justify-content:end;margin:11px 0 0}
+/* Place the one range editor in the row it edits, leaving the deck usable. */
+.mini-rail:has(#mini-week-editor:not([hidden])) {max-height:max(185px,calc(100vh - 54px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.mini-week-row:has(#mini-week-editor:not([hidden])) {border-color:var(--accent);background:var(--selected)}
+.mini-week-row:has(#mini-week-editor:not([hidden])) [data-mini-week] {height:22px;min-height:22px}
+.mini-week-row:has(#mini-week-editor:not([hidden])) [data-mini-week] small,
+[data-mini-edit-week][aria-expanded=true] {display:none}
+#mini-week-editor {display:grid;gap:4px;padding:0 3px 4px;min-width:0;color:var(--text)}
+.edit-fields,.edit-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.edit-fields label {min-width:0;font-size:10px;color:var(--muted)}
+.edit-fields input {display:block;width:100%;min-width:0;min-height:23px;margin-top:1px;padding:2px 1px;border:1px solid var(--edge);border-radius:4px;background:var(--bg);color:var(--text);font:600 12px/1.2 system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums}
+.edit-fields input[aria-invalid=true] {border-color:#ffb1bc}
+#mini-week-error {margin:0;color:#ffb1bc;font-size:11px;overflow-wrap:anywhere}
+.edit-actions button {min-width:0;min-height:23px;padding:1px;font-size:11px}
 @media (prefers-reduced-motion:no-preference) {
   body,.mini-strip,.mini-stage,.mini-stage::before,.mini-rail {transition:background-color 330ms ease-out,border-color 230ms ease-out}
   button,select,.mini-week-row {transition:background-color 150ms,border-color 150ms,color 150ms,box-shadow 150ms}
   :is(.transport,.mini-strip,.mini-mode-actions,.edit-actions) button {transition:transform 120ms ease-out,background-color 150ms,color 150ms}
   :is(.transport,.mini-strip,.mini-mode-actions,.edit-actions) button:enabled:active {transform:scale(.96)}
   .rates::before {transition:transform 165ms cubic-bezier(.2,.7,.25,1),opacity 120ms}
-  #mini-tools-panel:not([hidden]),#mini-week-editor[open] {animation:mini-surface-in 155ms cubic-bezier(.2,.7,.25,1) both}
+  #mini-tools-panel:not([hidden]) {animation:mini-surface-in 155ms cubic-bezier(.2,.7,.25,1) both}
   @keyframes mini-surface-in {from{opacity:0;transform:translateY(-3px) scale(.985)}to{opacity:1;transform:none}}
 }
 @container mini-deck (min-width:420px) {
@@ -429,22 +434,22 @@ main.warmup #mini-context option {color:var(--text)}
           <div class="mini-week-row">
             <button type="button" data-mini-week="0">1주차<small></small></button>
             <label class="mini-count"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="–" data-mini-attendance="0" aria-label="1주차 참석 인원"><span aria-hidden="true">명</span></label>
-            <button type="button" data-mini-edit-week="0" aria-label="1주차 시간 수정" title="1주차 시간 수정" aria-haspopup="dialog" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
+            <button type="button" data-mini-edit-week="0" aria-label="1주차 시간 수정" title="1주차 시간 수정" aria-expanded="false" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
           </div>
           <div class="mini-week-row">
             <button type="button" data-mini-week="1">2주차<small></small></button>
             <label class="mini-count"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="–" data-mini-attendance="1" aria-label="2주차 참석 인원"><span aria-hidden="true">명</span></label>
-            <button type="button" data-mini-edit-week="1" aria-label="2주차 시간 수정" title="2주차 시간 수정" aria-haspopup="dialog" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
+            <button type="button" data-mini-edit-week="1" aria-label="2주차 시간 수정" title="2주차 시간 수정" aria-expanded="false" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
           </div>
           <div class="mini-week-row">
             <button type="button" data-mini-week="2">3주차<small></small></button>
             <label class="mini-count"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="–" data-mini-attendance="2" aria-label="3주차 참석 인원"><span aria-hidden="true">명</span></label>
-            <button type="button" data-mini-edit-week="2" aria-label="3주차 시간 수정" title="3주차 시간 수정" aria-haspopup="dialog" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
+            <button type="button" data-mini-edit-week="2" aria-label="3주차 시간 수정" title="3주차 시간 수정" aria-expanded="false" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
           </div>
           <div class="mini-week-row">
             <button type="button" data-mini-week="3">4주차<small></small></button>
             <label class="mini-count"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="–" data-mini-attendance="3" aria-label="4주차 참석 인원"><span aria-hidden="true">명</span></label>
-            <button type="button" data-mini-edit-week="3" aria-label="4주차 시간 수정" title="4주차 시간 수정" aria-haspopup="dialog" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
+            <button type="button" data-mini-edit-week="3" aria-label="4주차 시간 수정" title="4주차 시간 수정" aria-expanded="false" aria-controls="mini-week-editor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15.5 4.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z"/></svg></button>
           </div>
         </div>
         <div id="mini-warmup-list" class="mini-rail-list" role="group" aria-label="준비운동 곡 선택" hidden></div>
@@ -483,17 +488,14 @@ main.warmup #mini-context option {color:var(--text)}
       <p id="mini-cue-note" role="status"></p><p id="mini-next-info" hidden></p>
       <div class="mini-master"><label for="mini-volume">전체 음량</label><input type="range" id="mini-volume" min="0" max="100" step="1"><output id="mini-volume-label" for="mini-volume" aria-live="off"></output></div>
     </section>
-    <dialog id="mini-week-editor" aria-labelledby="mini-week-heading">
-      <form>
-        <h2 id="mini-week-heading">주차 시간 수정</h2>
-        <div class="edit-fields">
-          <label>시작 시간<input id="mini-start" autocomplete="off" spellcheck="false"></label>
-          <label>끝 시간<input id="mini-end" autocomplete="off" spellcheck="false"></label>
-        </div>
-        <p id="mini-week-error" role="alert" hidden></p>
-        <div class="edit-actions"><button type="button" id="mini-week-cancel">취소</button><button type="submit">저장</button></div>
-      </form>
-    </dialog>
+    <form id="mini-week-editor" aria-label="주차 시간 수정" hidden novalidate>
+      <div class="edit-fields">
+        <label>시작<input id="mini-start" name="start" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="0:00" aria-describedby="mini-week-error"></label>
+        <label>끝<input id="mini-end" name="end" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="끝까지" aria-describedby="mini-week-error"></label>
+      </div>
+      <p id="mini-week-error" role="alert" hidden></p>
+      <div class="edit-actions"><button type="button" id="mini-week-cancel">취소</button><button type="submit">저장</button></div>
+    </form>
   </main>
 </template>
 <script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.40"></script>

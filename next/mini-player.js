@@ -178,9 +178,24 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       } else onError(error.message || '참석 인원을 저장하지 못했어요.');
     }
   }
+  function closeWeekEditor(panel, restoreFocus = false) {
+    const target = panel.editorTarget;
+    if (!target) return;
+    const form = panel.editor, trigger = panel.edits[target.index];
+    const hadFocus = form.contains(form.ownerDocument.activeElement);
+    panel.editorTarget = null;
+    form.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.parentElement.querySelector('[data-mini-week]').inert = false;
+    if (restoreFocus && hadFocus && !trigger.disabled) trigger.focus({preventScroll:true});
+  }
   function syncWeekFields(state) {
-    const active = view.editorTarget;
-    if (active && (state.warmup || state.teacherId !== active.owner || state.trackId !== active.track)) view.dialog.close();
+    const target = view.editorTarget;
+    if (target && (state.warmup || state.teacherId !== target.owner || state.trackId !== target.track ||
+        state.selectedWeek !== target.selectedWeek || (!target.saving && (state.navigationBlocked ||
+          state.ranges[target.index]?.start !== target.start || state.ranges[target.index]?.end !== target.end)))) {
+      closeWeekEditor(view);
+    }
     for (const field of view.counts) {
       const i = Number(field.dataset.miniAttendance);
       const changed = field.dataset.teacherId !== state.teacherId || state.warmup;
@@ -278,7 +293,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       if (!toolsPanel.hidden && !tools.contains(event.target) && !toolsPanel.contains(event.target)) showTools(false);
     });
     doc.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || toolsPanel.hidden || panel.dialog.open) return;
+      if (event.key !== 'Escape' || toolsPanel.hidden || event.defaultPrevented) return;
       event.preventDefault();
       showTools(false);
       tools.focus();
@@ -309,46 +324,76 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         field.blur();
       });
     }
-    const dialog = panel.dialog, form = dialog.querySelector('form');
-    const start = el('mini-start'), end = el('mini-end'), errorText = el('mini-week-error');
+    const form = panel.editor, start = el('mini-start'), end = el('mini-end'), errorText = el('mini-week-error');
+    const submit = form.querySelector('[type=submit]');
+    function clearError() {
+      errorText.hidden = true;
+      errorText.textContent = '';
+      start.removeAttribute('aria-invalid');
+      end.removeAttribute('aria-invalid');
+    }
     for (const edit of panel.edits) {
       edit.addEventListener('click', () => {
         const index = Number(edit.dataset.miniEditWeek);
         const state = read(), range = state.ranges[index];
-        if (state.navigationBlocked || state.warmup || !range || dialog.open) return;
-        panel.editorTarget = {owner:state.teacherId, track:state.trackId, index};
+        if (state.navigationBlocked || state.warmup || !range || panel.editorTarget?.saving) return;
+        closeWeekEditor(panel);
+        const row = edit.parentElement;
+        panel.editorTarget = {owner:state.teacherId, track:state.trackId, index, selectedWeek:state.selectedWeek,
+          start:range.start, end:range.end, saving:false};
         start.value = formatWeekField(range.start);
         end.value = range.end == null ? '' : formatWeekField(range.end);
-        setText(el('mini-week-heading'), (index + 1) + '주차 시간 수정');
-        errorText.textContent = '';
-        errorText.hidden = true;
-        dialog.showModal();
-        start.focus();
+        clearError();
+        form.setAttribute('aria-label', (index + 1) + '주차 시간 수정');
+        row.append(form);
+        edit.setAttribute('aria-expanded', 'true');
+        row.querySelector('[data-mini-week]').inert = true;
+        start.readOnly = end.readOnly = false;
+        submit.removeAttribute('aria-disabled');
+        form.hidden = false;
+        start.focus({preventScroll:true});
         start.select();
+        form.scrollIntoView({block:'nearest'});
       });
     }
-    el('mini-week-cancel').addEventListener('click', () => dialog.close());
-    dialog.addEventListener('close', () => { panel.editorTarget = null; });
+    form.addEventListener('input', clearError);
+    el('mini-week-cancel').addEventListener('click', () => {
+      if (!panel.editorTarget?.saving) closeWeekEditor(panel, true);
+    });
+    form.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.isComposing && !panel.editorTarget?.saving) {
+        event.preventDefault();
+        closeWeekEditor(panel, true);
+      }
+    });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      const target = panel.editorTarget, state = read(), submit = form.querySelector('[type=submit]');
-      if (!target || submit.disabled || state.navigationBlocked || state.warmup ||
-          state.teacherId !== target.owner || state.trackId !== target.track) return;
-      submit.disabled = true;
-      errorText.hidden = true;
+      const target = panel.editorTarget, state = read();
+      if (!target || target.saving || state.navigationBlocked || state.warmup ||
+          state.teacherId !== target.owner || state.trackId !== target.track || state.selectedWeek !== target.selectedWeek) return;
+      target.saving = true;
+      start.readOnly = end.readOnly = true;
+      submit.setAttribute('aria-disabled','true');
+      clearError();
       try {
         await saveWeekRange(target.owner, target.track, target.index, start.value, end.value);
-        if (miniWindow === win && panel.editorTarget === target && dialog.open) {
-          dialog.close();
+        if (miniWindow === win && panel.editorTarget === target) {
+          closeWeekEditor(panel, true);
           notify((target.index + 1) + '주차 시간을 저장했어요.');
         }
       } catch (error) {
-        if (miniWindow === win && panel.editorTarget === target && dialog.open) {
+        if (miniWindow === win && panel.editorTarget === target) {
           errorText.textContent = error.message || '주차 시간을 저장하지 못했어요.';
           errorText.hidden = false;
+          const field = form.elements.namedItem(error.weekField);
+          if (field) { field.setAttribute('aria-invalid','true'); field.focus(); field.select(); }
         }
       } finally {
-        submit.disabled = false;
+        target.saving = false;
+        if (panel.editorTarget === target) {
+          start.readOnly = end.readOnly = false;
+          submit.removeAttribute('aria-disabled');
+        }
         if (miniWindow === win) sync();
       }
     });
@@ -382,7 +427,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     view = {play,buttons,time:el('mini-time'),context:el('mini-context'),song:el('mini-song'),
       artist:el('mini-artist'),cover:el('mini-cover'),wallClock:el('mini-wall-clock'),
       railHeading:el('mini-rail-heading'),playlist:el('mini-warmup-list'),warmButton:el('mini-warmup'),back:el('mini-return'),
-      dialog:el('mini-week-editor'),weekOnly:el('mini-week-only'),feedback:el('mini-feedback'),
+      editor:el('mini-week-editor'),weekOnly:el('mini-week-only'),feedback:el('mini-feedback'),
       counts:[...doc.querySelectorAll('[data-mini-attendance]')],edits:[...doc.querySelectorAll('[data-mini-edit-week]')],
       range:el('mini-range'),state:el('mini-state'),weeks:el('mini-weeks'),duration:el('mini-duration'),
       main:doc.querySelector('main'),lessonActions:el('mini-lesson-actions'),warmupActions:el('mini-warmup-actions'),
@@ -424,9 +469,10 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         deckVolume.dispatchEvent(new host.Event(type, {bubbles:true}));
       });
     }
+    const editingTime = () => view?.editor.contains(doc.activeElement);
     win.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.repeat || event.metaKey || event.altKey || event.ctrlKey ||
-          event.shiftKey || event.isComposing || miniWindow !== win || view.dialog.open ||
+          event.shiftKey || event.isComposing || miniWindow !== win || editingTime() ||
           event.target?.matches?.('input:not([type=range]),select,textarea,[contenteditable=true]')) return;
       const key = event.key.toLowerCase();
       if (key !== 'm' && key !== 'l') return;
@@ -438,10 +484,10 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         if (owner.getElementById('toast').classList.contains('show')) notify(owner.getElementById('toast').textContent);
       } else owner.getElementById('loop').click();
     });
-    bindPlaybackSpace(win, () => { if (miniWindow === win && !view.dialog.open) play.click(); });
+    bindPlaybackSpace(win, () => play.click(), () => miniWindow === win && !editingTime());
     bindLessonShortcuts(win, {
-      available: event => miniWindow === win && !view.dialog.open && !read().blocked && (event.key === 'Tab' || !read().warmup),
-      volumeAvailable: () => miniWindow === win && !view.dialog.open && !read().blocked,
+      available: event => miniWindow === win && !editingTime() && !read().blocked && (event.key === 'Tab' || !read().warmup),
+      volumeAvailable: () => miniWindow === win && !editingTime() && !read().blocked,
       selectWeek: index => weeks[index]?.click(),
       toggleRate: () => rates.find(target => target.getAttribute('aria-pressed') !== 'true')?.click(),
       adjustVolume
