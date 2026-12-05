@@ -35,44 +35,45 @@ const $ = (id) => document.getElementById(id);
 const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
 const soundMixer=$('sound-mixer'),mixerButton=$('open-sound-mixer');
+const mixerDock=$('compact-mixer-dock'),desktopMixerSlot=soundMixer.parentNode;
 const compactMixer=window.matchMedia('(max-width:1100px), (max-height:500px) and (max-width:1440px)');
 const nativeMixerPopover=typeof soundMixer.showPopover==='function';
-function mixerIsOpen(){return compactMixer.matches&&(nativeMixerPopover?soundMixer.matches(':popover-open'):soundMixer.dataset.mixerFallback==='open');}
+function mixerIsOpen(){return compactMixer.matches&&soundMixer.dataset.expanded==='true';}
+function foldSoundMixer(){
+ soundMixer.removeAttribute('popover');delete soundMixer.dataset.expanded;
+ mixerButton.setAttribute('aria-expanded','false');
+}
 function closeSoundMixer(){
  if(!mixerIsOpen())return;
- if(nativeMixerPopover)soundMixer.hidePopover();else soundMixer.dataset.mixerFallback='closed';
- mixerButton.setAttribute('aria-expanded','false');
- mixerButton.focus({preventScroll:true});
+ if(nativeMixerPopover&&soundMixer.matches(':popover-open'))soundMixer.hidePopover();
+ foldSoundMixer();mixerButton.focus({preventScroll:true});
 }
 function fitSoundMixer(){
- if(compactMixer.matches){
-   if(nativeMixerPopover)soundMixer.setAttribute('popover','auto');
-   else soundMixer.dataset.mixerFallback='closed';
- }else{
-   if(nativeMixerPopover&&soundMixer.matches(':popover-open'))soundMixer.hidePopover();
-   soundMixer.removeAttribute('popover');delete soundMixer.dataset.mixerFallback;
- }
- mixerButton.setAttribute('aria-expanded','false');
+ if(nativeMixerPopover&&soundMixer.matches(':popover-open'))soundMixer.hidePopover();
+ foldSoundMixer();
+ // Move the same live controls; resize and expansion must never create a second gain setting.
+ if(compactMixer.matches)mixerDock.prepend(soundMixer);
+ else desktopMixerSlot.append(soundMixer);
 }
 fitSoundMixer();compactMixer.addEventListener('change',fitSoundMixer);
+mixerButton.onclick=()=>{
+ if(mixerIsOpen()){closeSoundMixer();return;}
+ if(!compactMixer.matches)return;
+ soundMixer.dataset.expanded='true';
+ if(nativeMixerPopover){soundMixer.setAttribute('popover','auto');soundMixer.showPopover();}
+ mixerButton.setAttribute('aria-expanded','true');$('close-sound-mixer').focus({preventScroll:true});
+};
 if(nativeMixerPopover){
  soundMixer.addEventListener('toggle',()=>{
-   const open=mixerIsOpen();mixerButton.setAttribute('aria-expanded',String(open));
-   if(open)$('close-sound-mixer').focus({preventScroll:true});
+   if(!soundMixer.matches(':popover-open')&&mixerIsOpen())foldSoundMixer();
  });
- $('close-sound-mixer').addEventListener('click',event=>{event.preventDefault();closeSoundMixer();});
- document.addEventListener('keydown',event=>{
-   if(event.key==='Escape'&&mixerIsOpen()){event.preventDefault();closeSoundMixer();}
- },true);
 }else{
- mixerButton.onclick=()=>{
-   const open=!mixerIsOpen();soundMixer.dataset.mixerFallback=open?'open':'closed';
-   mixerButton.setAttribute('aria-expanded',String(open));if(open)$('close-sound-mixer').focus();
- };
- $('close-sound-mixer').onclick=closeSoundMixer;
  document.addEventListener('pointerdown',e=>{if(mixerIsOpen()&&!soundMixer.contains(e.target)&&!mixerButton.contains(e.target))closeSoundMixer();});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mixerIsOpen()){e.preventDefault();closeSoundMixer();}});
 }
+$('close-sound-mixer').addEventListener('click',event=>{event.preventDefault();closeSoundMixer();});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&mixerIsOpen()){event.preventDefault();closeSoundMixer();}
+},true);
 // The editor stays closed when its section is replaced by a modal, including on Safari.
 soundMixer.addEventListener('click',event=>{
  if(mixerIsOpen()&&event.target.closest('button[aria-haspopup="dialog"]'))closeSoundMixer();

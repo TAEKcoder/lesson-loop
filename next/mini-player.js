@@ -55,7 +55,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     }
   }
   function syncSound() {
-    if (!view?.sound.open) return;
+    if (!view) return;
     const source = owner.getElementById('fade-monitor');
     const value = source.getAttribute('aria-valuenow') || '0';
     if (view.envelope.getAttribute('aria-valuenow') !== value) {
@@ -311,32 +311,6 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       panel.main.classList.toggle('tools-open', open);
     }
     tools.addEventListener('click', () => showTools(toolsPanel.hidden));
-    const soundButton = el('mini-sound-button'), sound = panel.sound;
-    soundButton.addEventListener('click', () => {
-      showTools(false);
-      if (sound.open) return;
-      sound.showModal();
-      soundButton.setAttribute('aria-expanded','true');
-      sync();
-      (panel.channels[0][1].disabled ? el('mini-sound-close') : panel.channels[0][1]).focus({preventScroll:true});
-    });
-    el('mini-sound-close').addEventListener('click', () => sound.close());
-    sound.addEventListener('keydown', event => {
-      if (event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.altKey) return;
-      const fields = [...sound.querySelectorAll('button:enabled,input:enabled')];
-      const index = fields.indexOf(doc.activeElement);
-      event.preventDefault();
-      fields[(index + (event.shiftKey ? -1 : 1) + fields.length) % fields.length]?.focus();
-    });
-    sound.addEventListener('click', event => {
-      if (event.target !== sound) return;
-      const r = sound.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) sound.close();
-    });
-    sound.addEventListener('close', () => {
-      soundButton.setAttribute('aria-expanded','false');
-      soundButton.focus({preventScroll:true});
-    });
     doc.addEventListener('pointerdown', event => {
       if (!toolsPanel.hidden && !tools.contains(event.target) && !toolsPanel.contains(event.target)) showTools(false);
     });
@@ -480,7 +454,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       range:el('mini-range'),state:el('mini-state'),weeks:el('mini-weeks'),duration:el('mini-duration'),
       main:doc.querySelector('main'),lessonActions:el('mini-lesson-actions'),warmupActions:el('mini-warmup-actions'),
       previous:el('mini-previous'),next:el('mini-next'),nextInfo:el('mini-next-info'),
-      sound:el('mini-sound-panel'),envelope:el('mini-envelope'),envelopeValue:el('mini-envelope-value'),soundContext:el('mini-sound-context'),
+      envelope:el('mini-envelope'),envelopeValue:el('mini-envelope-value'),soundContext:el('mini-sound-context'),
       channels:[['volume','mini-volume','mini-volume-label'],['wave-track-volume','mini-track-volume','mini-track-volume-label']]
         .map(([source,slider,output]) => [owner.getElementById(source),el(slider),el(output)]),
       cueNote:el('mini-cue-note'),feedbackUntil:0};
@@ -516,7 +490,15 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       const perTrack = source.id === 'wave-track-volume';
       // Some WebKit versions reverse Home/End or arrows on an RTL vertical range.
       slider.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || slider.disabled) return;
+        if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || slider.disabled) return;
+        // WebKit can skip range inputs in its native Tab order. Let Tab leave at either end.
+        if (event.key === 'Tab') {
+          const sliders = view.channels.map(channel => channel[1]).filter(input => !input.disabled);
+          const neighbor = sliders[sliders.indexOf(slider) + (event.shiftKey ? -1 : 1)];
+          if (neighbor) {event.preventDefault();neighbor.focus({preventScroll:true});}
+          return;
+        }
+        if (event.shiftKey) return;
         const value = slider.valueAsNumber;
         const values = {ArrowUp:value + 1, ArrowDown:value - 1, Home:0, End:100};
         if (!Object.hasOwn(values, event.key)) return;
@@ -546,15 +528,16 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         slider.addEventListener('blur', () => source.dispatchEvent(new host.Event('blur')));
       }
     }
-    view.soundObserver = new host.MutationObserver(() => {
-      if (!view?.sound.open) return;
-      syncVolume();
-      syncSound();
+    const fadeSource=owner.getElementById('fade-monitor'),trackLevel=owner.getElementById('wave-track-volume');
+    view.soundObserver = new host.MutationObserver(records => {
+      if (!view || miniWindow !== win) return;
+      if (records.some(record => record.target === fadeSource)) syncSound();
+      if (records.some(record => record.target === trackLevel)) syncVolume();
     });
-    view.soundObserver.observe(owner.getElementById('fade-monitor'), {attributes:true,attributeFilter:['aria-valuenow','aria-valuetext','data-phase']});
-    view.soundObserver.observe(owner.getElementById('wave-track-volume'), {attributes:true,attributeFilter:['aria-valuetext']});
-    // Within the dialog Tab moves focus and arrows adjust the focused channel.
-    const editingControls = () => view?.editor.contains(doc.activeElement) || view?.sound.open;
+    view.soundObserver.observe(fadeSource, {attributes:true,attributeFilter:['aria-valuenow','aria-valuetext','data-phase']});
+    view.soundObserver.observe(trackLevel, {attributes:true,attributeFilter:['aria-valuetext']});
+    const editingControls = () => view?.editor.contains(doc.activeElement);
+    const channelFocused = event => view?.channels.some(([,slider]) => event.target === slider || doc.activeElement === slider);
     win.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.repeat || event.metaKey || event.altKey || event.ctrlKey ||
           event.shiftKey || event.isComposing || miniWindow !== win || editingControls() ||
@@ -571,8 +554,8 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     });
     bindPlaybackSpace(win, () => play.click(), () => miniWindow === win && !editingControls());
     bindLessonShortcuts(win, {
-      available: event => miniWindow === win && !editingControls() && !read().blocked && (event.key === 'Tab' || !read().warmup),
-      volumeAvailable: () => miniWindow === win && !editingControls() && !read().blocked,
+      available: event => miniWindow === win && !editingControls() && !read().blocked && (event.key === 'Tab' ? !channelFocused(event) : !read().warmup),
+      volumeAvailable: event => miniWindow === win && !editingControls() && !channelFocused(event) && !read().blocked,
       selectWeek: index => weeks[index]?.click(),
       toggleRate: () => rates.find(target => target.getAttribute('aria-pressed') !== 'true')?.click(),
       adjustVolume

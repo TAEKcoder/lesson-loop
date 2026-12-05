@@ -103,7 +103,7 @@
 </section></div>
 <div class="player-main">
 <div class="player-top"><div class="record-art" id="record-art"><div class="vinyl" aria-hidden="true"><span>ll.</span></div><img class="album-cover" alt="" decoding="async"><button type="button" id="refresh-cover" aria-label="앨범 커버 새로고침" title="앨범 커버 새로고침" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>커버 새로고침</span></button></div><div class="song-heading"><div class="track-toolbar" id="track-toolbar"><div class="mini-label" id="track-label">CLASS TRACK</div><button type="button" class="open-playlist" id="open-playlist" aria-haspopup="dialog" aria-controls="playlist-dialog"><svg aria-hidden="true"><use href="#i-list"/></svg>곡 목록</button><button type="button" class="open-playlist" id="edit-teacher" aria-haspopup="dialog" aria-controls="class-manager"><svg aria-hidden="true"><use href="#i-settings"/></svg> 수업 관리</button><button type="button" class="open-playlist hidden" id="back-to-class">수업 선택</button><button type="button" class="open-playlist" id="open-mini-player" title="항상 위 미니 플레이어 열기" hidden><svg aria-hidden="true"><use href="#i-mini-window"/></svg><span>미니 플레이어</span></button><button type="button" class="open-playlist" id="review-cover" aria-haspopup="dialog" aria-controls="cover-review" disabled>곡 정보 확인</button></div><h2 id="track-title">Midnight Steps</h2><p id="track-artist"><span id="compact-class-owner"></span><span id="track-artist-name">Loop Lab</span></p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions" id="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button></div>
-<button type="button" id="open-sound-mixer" aria-controls="sound-mixer" aria-expanded="false" popovertarget="sound-mixer" title="음향 조절"><svg aria-hidden="true"><use href="#i-settings"/></svg>음향</button></div>
+<div id="compact-mixer-dock"><button type="button" id="open-sound-mixer" aria-controls="sound-mixer" aria-expanded="false" aria-label="음향 상세 보기" title="음향 상세 보기"><span aria-hidden="true">↗</span></button></div></div>
 <div class="player-divider"></div>
 <div class="mixer-layout"><div class="mixer-deck-content">
 <div class="playback-meta">
@@ -136,8 +136,8 @@
 <section id="sound-mixer" aria-labelledby="sound-mixer-title">
 <header class="mixer-header"><h3 id="sound-mixer-title"><svg aria-hidden="true"><use href="#i-settings"/></svg>음향</h3><div class="mixer-header-actions"><button id="volume-guide" type="button" aria-label="음량 조절 안내" title="음량 조절 안내" aria-haspopup="dialog" aria-controls="modal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.25"/></svg></button><button id="close-sound-mixer" type="button" aria-label="음향 닫기" popovertarget="sound-mixer" popovertargetaction="hide"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div></header>
 <div class="mixer-channels">
-<div class="mixer-channel"><label for="volume" class="mixer-name">전체 음량</label><div class="mixer-slot"><input type="range" id="volume" aria-orientation="vertical" aria-keyshortcuts="ArrowUp ArrowDown" min="0" max="100" value="80"></div><output for="volume" class="mixer-reading" id="volume-label" aria-live="off">80%</output></div>
-<div class="mixer-channel"><label id="wave-track-volume-label" for="wave-track-volume" class="mixer-name">곡 음량</label><div class="mixer-slot"><input id="wave-track-volume" type="range" min="0" max="100" step="1" value="100" aria-label="곡 음량" aria-orientation="vertical" disabled></div><button type="button" class="mixer-reading" id="open-track-volume" aria-labelledby="wave-track-volume-label track-volume-badge" title="곡 음량 상세 설정" aria-haspopup="dialog" aria-controls="modal" disabled><b id="track-volume-badge">100%</b></button></div>
+<div class="mixer-channel"><label for="volume" class="mixer-name">전체<span class="mixer-long-label"> 음량</span></label><div class="mixer-slot"><input type="range" id="volume" aria-label="전체 음량" aria-orientation="vertical" aria-keyshortcuts="ArrowUp ArrowDown" min="0" max="100" value="80"></div><output for="volume" class="mixer-reading" id="volume-label" aria-live="off">80%</output></div>
+<div class="mixer-channel"><label id="wave-track-volume-label" for="wave-track-volume" class="mixer-name">곡<span class="mixer-long-label"> 음량</span></label><div class="mixer-slot"><input id="wave-track-volume" type="range" min="0" max="100" step="1" value="100" aria-label="곡 음량" aria-orientation="vertical" disabled></div><button type="button" class="mixer-reading" id="open-track-volume" aria-labelledby="wave-track-volume-label track-volume-badge" title="곡 음량 상세 설정" aria-haspopup="dialog" aria-controls="modal" disabled><b id="track-volume-badge">100%</b></button></div>
 <div class="fade-monitor" id="fade-monitor" data-phase="idle" data-muted="false" style="--fade-level:0" role="meter" aria-label="페이드 진행 레벨" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
 <span class="mixer-name">페이드</span><div class="mixer-slot"><div class="fade-envelope-rail" aria-hidden="true"><span class="fade-rail-bed"></span><span class="fade-envelope-fill" id="fade-fill"></span><span class="fade-fader-carriage"><span class="fade-fader" id="fade-fader"><i></i></span></span><span class="fade-rail-ticks"></span></div></div><output class="mixer-reading" id="fade-value" aria-live="off">0%</output><span class="mixer-fade-status"><span class="mixer-dot" aria-hidden="true"></span><span id="fade-status" aria-live="polite">대기</span><span class="fade-mute-badge">음소거</span></span>
 </div></div>
@@ -357,23 +357,30 @@ main.warmup #mini-context option {color:var(--text)}
   background:linear-gradient(140deg,color-mix(in srgb,var(--text) 6%,var(--surface)),var(--surface) 72%)}
 #mini-tools-panel {position:absolute;z-index:2;top:40px;right:5px;width:min(310px,calc(100% - 10px));max-height:calc(100vh - 43px);overflow:auto;display:grid;gap:10px;padding:12px;transform-origin:top right}
 #mini-tools-panel :is(p,.mini-range-label) {font-size:12px;color:var(--muted)}
-#mini-sound-button {flex:none;gap:4px;padding-inline:6px}
-#mini-sound-button svg {width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-#mini-sound-panel {width:min(250px,calc(100vw - 14px));max-height:calc(100vh - 12px);overflow:auto;margin:auto;padding:10px 12px 12px;color:var(--text);border:1px solid var(--edge);border-radius:14px;background:var(--surface);box-shadow:var(--inset),0 12px 36px #0006}
-#mini-sound-panel::backdrop {background:#08080b57}
-.mini-sound-head {display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.mini-sound-head h2 {font-size:15px}
-#mini-sound-close {min-width:28px;min-height:26px;padding:0;font-size:17px}
-.mini-channels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
-.mini-channel {display:grid;grid-template-rows:auto minmax(42px,min(29vh,84px)) auto;gap:6px;justify-items:center;align-items:center;padding:6px 2px 5px;border-radius:8px;background:var(--control);font-size:11px;line-height:1.2;color:var(--muted)}
+/* Sound stays on the deck while the waveform and transport keep their full width. */
+.mini-deck {grid-template-columns:minmax(0,1fr) clamp(89px,21vw,116px);
+  grid-template-areas:"song audio" "clock audio" "wave wave" "transport transport";column-gap:8px}
+.track-head {grid-area:song}
+.timing {grid-area:clock}
+#mini-waveform {grid-area:wave}
+.transport {grid-area:transport}
+#mini-sound-panel {
+  grid-area:audio;align-self:center;min-width:0;border:1px solid var(--edge);border-radius:9px;
+  background:linear-gradient(152deg,#ffffff07,transparent 60%),color-mix(in srgb,var(--surface) 51%,var(--bg));
+  box-shadow:var(--inset);font-variant-numeric:tabular-nums
+}
+.mini-channels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:5px 1px;gap:0}
+.mini-channel {min-width:0;display:grid;grid-template-rows:auto clamp(36px,14vh,54px) auto;
+  gap:4px;justify-items:center;align-items:center;color:var(--muted);font-size:10px;line-height:1.12;white-space:nowrap}
+.mini-channel+.mini-channel {border-inline-start:1px solid var(--hairline)}
 /* Compact versions of the main mixer's ridged caps. Native ranges retain hit testing. */
 .mini-channels {
-  --cap-w:21px;--cap-h:11px;--cap-border:1px solid #858188;--cap-shadow:0 1px 3px #000b,inset 0 1px #fff4;
+  --cap-w:15px;--cap-h:8px;--cap-border:1px solid #858188;--cap-shadow:0 1px 3px #000b,inset 0 1px #fff4;
   --cap-face:linear-gradient(to bottom,#77757c 0%,#504e55 38%,#e6e3e8 42%,#f6f4f6 52%,#3f3e45 56%,#39383e 91%);
   --mix-rail:color-mix(in srgb,var(--bg) 40%,#111115);--rail-edge:0 0 0 1px var(--edge)
 }
 .mini-channel input {
-  display:block;width:34px;height:100%;margin:0;padding:0;border:0;border-radius:5px;
+  display:block;width:min(100%,30px);height:100%;margin:0;padding:0;border:0;border-radius:5px;
   appearance:none;-webkit-appearance:none;background:transparent;writing-mode:vertical-lr;direction:rtl;cursor:ns-resize;touch-action:none
 }
 .mini-channel input:disabled {cursor:default}
@@ -385,20 +392,43 @@ main.warmup #mini-context option {color:var(--text)}
 .mini-channel input::-moz-range-track {width:5px;height:100%;border-radius:5px;background:var(--mix-rail);box-shadow:var(--rail-edge)}
 .mini-channel input::-moz-range-progress {width:5px;border-radius:5px;background:var(--accent)}
 .mini-channel input::-webkit-slider-thumb {
-  appearance:none;-webkit-appearance:none;box-sizing:border-box;width:var(--cap-w);height:var(--cap-h);margin:0 -8px;
+  appearance:none;-webkit-appearance:none;box-sizing:border-box;width:var(--cap-w);height:var(--cap-h);margin:0 -5px;
   border:var(--cap-border);border-radius:3px;background:var(--cap-face);box-shadow:var(--cap-shadow)
 }
 .mini-channel input::-moz-range-thumb {
   box-sizing:border-box;width:var(--cap-w);height:var(--cap-h);border:var(--cap-border);border-radius:3px;background:var(--cap-face);box-shadow:var(--cap-shadow)
 }
-.mini-channel output,.mini-channel strong {font-size:13px;font-weight:650;color:var(--text)}
+.mini-channel output,.mini-channel strong {font-size:10px;font-weight:650;color:var(--text)}
 .mini-envelope {align-self:stretch;position:relative;width:5px;border-radius:5px;background:var(--mix-rail);box-shadow:var(--rail-edge)}
 .mini-envelope::before {content:"";position:absolute;inset:0;border-radius:inherit;background:var(--accent);transform:scaleY(var(--level,0));transform-origin:bottom}
 .mini-envelope::after {
   content:"";box-sizing:border-box;position:absolute;bottom:calc((100% - var(--cap-h))*var(--level,0));left:50%;transform:translateX(-50%);
   width:var(--cap-w);height:var(--cap-h);border:var(--cap-border);border-radius:3px;background:var(--cap-face);box-shadow:var(--cap-shadow)
 }
-#mini-sound-context {margin-top:8px;color:var(--muted);font-size:11px;text-align:center}
+@media (max-width:480px) {
+  .mini-deck {column-gap:5px}
+  #mini-state {display:none}
+  .track-head {gap:4px}
+  .mini-clock {flex-wrap:wrap;gap:1px 3px}
+  #mini-duration,.mini-clock i {font-size:10px}
+}
+@media (max-width:365px) {
+  .mini-deck {grid-template-areas:"song song" "clock audio" "wave audio" "transport transport"}
+  #mini-time {font-size:clamp(26px,9vw,33px)}
+}
+@media (max-height:260px) {
+  .mini-strip {height:34px}
+  .mini-stage {margin-block:3px;min-height:0}
+  .mini-deck {padding-block:4px;row-gap:4px}
+  .mini-rail {padding-block:4px}
+  [data-mini-week] {height:37px}
+  .mini-channel {grid-template-rows:auto 32px auto;gap:3px}
+  .mini-channels {padding-block:4px}
+}
+@media (max-width:290px) {
+  .mini-deck {grid-template-columns:minmax(0,1fr);grid-template-areas:"song" "clock" "wave" "transport" "audio"}
+  .mini-channels {max-width:140px;margin:auto}
+}
 @media (forced-colors:active) {
   .mini-channels {--cap-face:ButtonFace;--cap-border:2px solid ButtonText;--cap-shadow:none;--mix-rail:GrayText;--accent:Highlight}
   .mini-channel input,.mini-envelope {forced-color-adjust:none}
@@ -497,8 +527,15 @@ main.warmup #mini-context option {color:var(--text)}
         <div id="mini-warmup-list" class="mini-rail-list" role="group" aria-label="준비운동 곡 선택" hidden></div>
       </aside>
       <section class="mini-deck" aria-labelledby="mini-song">
-        <div class="track-head"><span id="mini-art" aria-hidden="true"><span class="mini-disc-sleeve"><span class="mini-vinyl"></span></span><img id="mini-cover" decoding="async" alt="" hidden></span><div class="track-copy"><h1 id="mini-song"></h1><p id="mini-artist"></p></div><button id="mini-sound-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mini-sound-panel"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M4.5 2v3m0 4v5m7-12v6m0 4v2M2 7h5m2 3h5"/></svg>음향</button></div>
+        <div class="track-head"><span id="mini-art" aria-hidden="true"><span class="mini-disc-sleeve"><span class="mini-vinyl"></span></span><img id="mini-cover" decoding="async" alt="" hidden></span><div class="track-copy"><h1 id="mini-song"></h1><p id="mini-artist"></p></div></div>
         <div class="timing"><div class="mini-clock"><span id="mini-time" role="timer" aria-label="현재 재생 시간" aria-live="off">00:00</span><i aria-hidden="true">/</i><span id="mini-duration" aria-label="곡 전체 길이">--:--</span></div><span id="mini-state"></span></div>
+        <section id="mini-sound-panel" aria-label="음향">
+          <div class="mini-channels">
+            <div class="mini-channel"><label for="mini-volume">전체</label><input type="range" id="mini-volume" aria-label="전체 음량" title="모든 곡에 적용되는 음량" min="0" max="100" step="1" aria-orientation="vertical"><output id="mini-volume-label" for="mini-volume" aria-live="off"></output></div>
+            <div class="mini-channel"><label for="mini-track-volume">곡</label><input type="range" id="mini-track-volume" aria-label="곡 음량" title="이 곡에 저장되는 음량" min="0" max="100" step="1" aria-orientation="vertical"><output id="mini-track-volume-label" for="mini-track-volume" aria-live="off"></output></div>
+            <div class="mini-channel"><span id="mini-envelope-name">페이드</span><span class="mini-envelope" id="mini-envelope" role="meter" aria-labelledby="mini-envelope-name" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span><strong id="mini-envelope-value" aria-hidden="true">0%</strong></div>
+          </div>
+        </section>
         <div id="mini-waveform">
           <canvas id="mini-wave-canvas" aria-hidden="true"></canvas><span id="mini-wave-playhead" aria-hidden="true" hidden></span>
           <input type="range" id="mini-wave-seek" min="0" max="1" step="0.1" value="0" aria-label="파형에서 재생 위치 이동" title="파형을 눌러 재생 위치 이동" disabled>
@@ -520,6 +557,7 @@ main.warmup #mini-context option {color:var(--text)}
     <p id="mini-feedback" role="status" aria-live="polite"></p>
     <section id="mini-tools-panel" aria-label="수업 도구" hidden>
       <span class="mini-range-label" id="mini-range"></span>
+      <p id="mini-sound-context"></p>
       <div id="mini-lesson-actions" class="mini-mode-actions" role="group" aria-label="수업 구간 조작">
         <button id="mini-cue-start" type="button">시작점</button><button id="mini-marker" type="button" aria-keyshortcuts="M">마커 추가</button>
       </div>
@@ -529,15 +567,7 @@ main.warmup #mini-context option {color:var(--text)}
       </div>
       <p id="mini-cue-note" role="status"></p><p id="mini-next-info" hidden></p>
     </section>
-    <dialog id="mini-sound-panel" aria-labelledby="mini-sound-title">
-      <div class="mini-sound-head"><h2 id="mini-sound-title">음향</h2><button type="button" id="mini-sound-close" aria-label="음향 닫기">×</button></div>
-      <div class="mini-channels">
-        <div class="mini-channel"><label for="mini-volume">전체 음량</label><input type="range" id="mini-volume" min="0" max="100" step="1" aria-orientation="vertical"><output id="mini-volume-label" for="mini-volume" aria-live="off"></output></div>
-        <div class="mini-channel"><label for="mini-track-volume">곡 음량</label><input type="range" id="mini-track-volume" min="0" max="100" step="1" aria-orientation="vertical"><output id="mini-track-volume-label" for="mini-track-volume" aria-live="off"></output></div>
-        <div class="mini-channel"><span id="mini-envelope-name">페이드</span><span class="mini-envelope" id="mini-envelope" role="meter" aria-labelledby="mini-envelope-name" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span><strong id="mini-envelope-value" aria-hidden="true">0%</strong></div>
-      </div>
-      <p id="mini-sound-context"></p>
-    </dialog>
+
     <form id="mini-week-editor" aria-label="주차 시간 수정" hidden novalidate>
       <div class="edit-fields">
         <label>시작<input id="mini-start" name="start" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="0:00" aria-describedby="mini-week-error"></label>

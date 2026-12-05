@@ -1,5 +1,5 @@
 /* The two controls set gain. The third fader follows the existing audio envelope. */
-#open-sound-mixer,#close-sound-mixer { display:none; }
+#compact-mixer-dock,#open-sound-mixer,#close-sound-mixer { display:none; }
 #player-card .mixer-layout {
   display:grid; grid-template-columns:minmax(0,1fr) clamp(188px,15vw,236px);
   column-gap:0; align-items:start; padding-right:var(--edge,24px);
@@ -111,11 +111,36 @@
   #player-card:not(.is-empty-player) .player-main .player-top {
     grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"sleeve title mix" "sleeve artist mix";
   }
+  #player-card:not(.is-empty-player) #compact-mixer-dock {
+    grid-area:mix; display:grid; align-self:center; justify-self:end; position:relative;
+    width:clamp(89px,18vw,108px); min-height:76px; align-content:center;
+  }
   #player-card:not(.is-empty-player) #open-sound-mixer {
-    grid-area:mix; justify-self:end;align-self:center; display:inline-flex;align-items:center;justify-content:center;gap:3px;
-    min-height:31px;min-width:0; padding:4px 7px;margin:0;border-radius:8px;
-    border:1px solid var(--album-line,var(--hairline)); background:var(--album-selected,var(--theme-button));
-    color:var(--album-text,var(--text)); font-weight:600;font-size:12px;white-space:nowrap;
+    position:absolute; z-index:1; top:0; right:0; width:34%; height:100%; display:flex;
+    align-items:center; justify-content:flex-end; min-height:0; min-width:0; padding:0 1px;
+    border:0; border-radius:6px; background:transparent; color:var(--album-muted,var(--muted)); font-size:10px;
+  }
+  #open-sound-mixer span {line-height:1;}
+  #open-sound-mixer:focus-visible {outline-offset:-2px;}
+  #player-card #compact-mixer-dock #sound-mixer:not([data-expanded=true]) {
+    --mixer-travel:43px; position:relative; z-index:0; inset:auto; margin:0; padding:0; width:100%; max-height:none; overflow:visible;
+    border:1px solid var(--mix-line); border-radius:8px; background:color-mix(in srgb,var(--album-surface,var(--surface)) 50%,transparent); box-shadow:none;
+  }
+  #compact-mixer-dock #sound-mixer:not([data-expanded=true]) :is(.mixer-header,.mixer-footer,.mixer-fade-status,.mixer-long-label) {display:none;}
+  #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .mixer-channels {grid-template-columns:1fr 1fr 1.14fr; padding:4px 2px; gap:0;}
+  #player-card #compact-mixer-dock #sound-mixer:not([data-expanded=true]) :is(.mixer-channel,#fade-monitor) {
+    grid-template-rows:12px var(--mixer-travel) 12px; row-gap:2px;
+  }
+  #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .mixer-name {font-size:10px; font-weight:600; line-height:12px;}
+  #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .mixer-slot::before {display:none;}
+  #player-card #compact-mixer-dock #sound-mixer:not([data-expanded=true]) :is(#volume,#wave-track-volume) {width:100%;max-width:34px;}
+  #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .mixer-slot input::-webkit-slider-runnable-track {width:4px;}
+  #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .mixer-slot input::-webkit-slider-thumb {width:15px;height:8px;margin:0 -5.5px;}
+  #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .mixer-slot input::-moz-range-thumb {width:15px;height:8px;}
+  #player-card #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .fade-envelope-rail {width:calc(var(--mixer-travel) - 8px);height:4px;}
+  #player-card #compact-mixer-dock #sound-mixer:not([data-expanded=true]) .fade-fader {width:8px;height:15px;}
+  #player-card #compact-mixer-dock #sound-mixer:not([data-expanded=true]) :is(.mixer-reading,#volume-label,#fade-value,#open-track-volume) {
+    padding:0; min-height:0; height:12px; border:0; font-size:10px; font-weight:600; letter-spacing:0; color:var(--mix-muted); box-shadow:none;
   }
   #player-card #sound-mixer { --mixer-travel:clamp(68px,27dvh,126px);
     position:fixed;inset:0; margin:auto; width:min(256px,calc(100vw - 18px));height:fit-content;
@@ -123,12 +148,17 @@
     background:linear-gradient(145deg,color-mix(in srgb,var(--mix-accent) 9%,transparent),transparent 64%),#242428;
     box-shadow:0 10px 45px rgba(0,0,0,.5); color-scheme:dark;
   }
-  #player-card #sound-mixer[popover]:not(:popover-open) {display:none;}
-  #player-card #sound-mixer:not([popover]):not([data-mixer-fallback=open]) {display:none;}
   #player-card #sound-mixer::backdrop {background:rgba(0,0,0,.4);}
   #sound-mixer .mixer-header-actions #close-sound-mixer {display:inline-grid;}
 }
-@media (max-width:420px) {
-  #player-card:not(.is-empty-player) #open-sound-mixer {padding:4px 6px;}
-  #open-sound-mixer svg {display:none;}
+@media (max-width:440px) {
+  #player-card:not(.is-empty-player) .player-main .player-top {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;grid-template-areas:"sleeve mix" "title mix" "artist mix"; column-gap:4px;}
+  #player-card:not(.is-empty-player) .player-top .record-art {--sleeve:27px; justify-self:start; margin-bottom:2px;}
+  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .track-toolbar {grid-row:4;}
+  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .quality-row {grid-row:5;}
+  #player-card[data-tools-open=true]:not(.is-empty-player) .player-top .song-actions {grid-row:6;}
+}
+
+@media (max-width:360px) {
+  #player-card:not([data-tools-open=true]) #player-deck .speed-control {width:62px;}
 }
