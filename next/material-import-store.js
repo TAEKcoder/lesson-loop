@@ -87,6 +87,8 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
       if (originalName && originalName.normalize('NFC')!==row.file.name.normalize('NFC')) delete song.volumePercent;
       if (song.manualCover && (song.hasAudio || originalName?.normalize('NFC')!==row.file.name.normalize('NFC'))) delete song.manualCover;
       song.fileName=row.file.name; song.expectedFile=row.file.name; song.hasAudio=true;
+      if (row.builtInPractice===true) song.builtInPractice=true;
+      else delete song.builtInPractice;
       if (fileTags) song.fileTags=fileTags;
       else delete song.fileTags;
       delete song.fileTeacher;

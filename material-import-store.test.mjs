@@ -22,6 +22,16 @@ function existingLibrary() {
 
 const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
 
+test('a user file with the same name replaces the built-in practice designation', () => {
+  const library=existingLibrary(), song=library.teachers[0].tracks[0];
+  const practice=new File(['demo'],'테스트 음원.wav'), userFile=new File(['class'],'테스트 음원.wav');
+  const info={duration:95,audioInfo:{}};
+  mergeMaterialRows(library,[{...chosen,file:practice,builtInPractice:true}],new Map([[practice,info]]));
+  assert.equal(song.builtInPractice,true);
+  mergeMaterialRows(library,[{...chosen,file:userFile}],new Map([[userFile,info]]));
+  assert.equal(song.builtInPractice,undefined);
+});
+
 test('relinking the same recording retains its level and replacing it resets only that recording', () => {
   const library = existingLibrary(), song = library.teachers[0].tracks[0];
   song.volumePercent = 60;

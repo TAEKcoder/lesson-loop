@@ -893,6 +893,17 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #player-card #volume-label { grid-column:2; grid-row:2; }
 }
 #modal:has(.volume-guide-list) { max-width:min(380px,calc(100% - 20px)); }
+#modal:has(#week-time-form) { width:min(390px,calc(100% - 20px)); padding:18px; }
+#modal:has(#week-time-form) .modal-header { margin:0 0 12px; padding:0 0 12px; }
+#modal:has(#week-time-form) .eyebrow { display:none; }
+#week-time-form { display:grid; gap:10px; }
+.week-time-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+#week-time-form :is(.form-field,.modal-note,.form-error,.modal-actions) { margin:0; }
+#week-time-form :is(.modal-note,.form-error) { font-size:13px; line-height:1.5; }
+#week-time-form:has(.form-error:not([hidden])) .modal-note { display:none; }
+#week-time-form input { width:100%; font-variant-numeric:tabular-nums; }
+#week-time-form [aria-invalid="true"] { border-color:#ffb1bc; }
+#week-time-form .modal-actions { padding-top:10px; }
 .volume-guide-list { margin:0; }
 .volume-guide-list div { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:11px 0; }
 .volume-guide-list div+div { border-top:1px solid var(--hairline); }
@@ -952,6 +963,12 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
     width:100%; min-width:0; min-height:41px; padding:4px 6px; text-align:left;
     border:1px solid transparent; border-radius:7px; background:transparent; color:var(--text);
   }
+  #compact-warmup-list .rail-next {
+    grid-column:2; grid-row:1; align-self:center; font-size:10px; font-weight:650;
+    color:var(--album-accent,var(--accent));
+  }
+  #compact-warmup-list button:has(.rail-next) { grid-template-columns:minmax(0,1fr) auto; }
+  #compact-warmup-list button:has(.rail-next) small { grid-column:1 / -1; }
   #compact-warmup-list button:hover { background:var(--album-hover,rgba(255,255,255,.06)); }
   #compact-warmup-list button[aria-pressed=true] {
     border-color:var(--album-border,var(--accent)); background:var(--album-selected,rgba(255,255,255,.1));
@@ -962,6 +979,11 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #compact-warmup-list strong { font-size:clamp(12px,1.6vw,15px); }
   #compact-warmup-list small { font-size:clamp(11px,1.4vw,13px); color:var(--album-muted,var(--muted)); }
 }
+
+#return-lesson-list section + section { margin-top:12px; }
+#return-lesson-list .teacher-button { width:100%; display:flex; justify-content:space-between; text-align:left; }
+#return-lesson-list .teacher-button .teacher-info { display:grid; }
+#return-lesson-list .teacher-button small { color:var(--album-muted,var(--muted)); }
 
 /* Song menu (⋯) in the song lists, the undo notice and the replace confirmation. */
 .track-row-item { display:flex; align-items:center; gap:6px; margin-bottom:8px; }

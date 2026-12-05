@@ -20,8 +20,11 @@ test('saving another field preserves untouched source times including sub-millis
 });
 
 test('a partially entered or invalid interval identifies the week that needs attention', () => {
-  for (const range of [{start:'',end:'0:20'},{start:'0:61',end:''},{start:'0:10',end:'0:09'},{start:'0:10',end:'later'}]) {
-    assert.throws(() => readManualWeeks([{start:'0',end:''},range]), /2주차/);
+  for (const [range, field] of [
+    [{start:'',end:'0:20'},'start'], [{start:'0:61',end:''},'start'],
+    [{start:'0:10',end:'0:09'},'end'], [{start:'0:10',end:'later'},'end']
+  ]) {
+    assert.throws(() => readManualWeeks([{start:'0',end:''},range]), {message:/2주차/,weekField:field});
   }
 });
 

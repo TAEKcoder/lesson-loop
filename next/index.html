@@ -65,8 +65,8 @@
 <div id="save-state" class="save-warning" role="status" hidden></div>
 <div class="retained-context" aria-hidden="true"><span id="breadcrumb-teacher">은솔 선생님</span><h1 id="class-heading">은솔 선생님 수업</h1><p id="class-schedule">화요일 오후 7:00</p></div>
 <section class="class-home" id="class-home" aria-labelledby="home-heading">
-<header class="home-heading"><div class="home-intro"><h1 id="home-heading" tabindex="-1">수업 일정</h1><p>선생님을 선택하거나 수업 카드에 음원을 놓으세요.</p></div>
-<button type="button" class="secondary-button" id="home-add-teacher"><svg aria-hidden="true"><use href="#i-plus"/></svg> 선생님 추가</button>
+<header class="home-heading"><div class="home-intro"><h1 id="home-heading" tabindex="-1">수업 일정</h1><p id="home-instruction">선생님을 선택하거나 수업 카드에 음원을 놓으세요.</p></div>
+<button type="button" class="secondary-button" id="home-add-teacher"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>선생님 추가</span></button>
 <div id="home-actions" class="home-actions">
 <div id="speaker-status">
   <div class="speaker-clock">
@@ -102,7 +102,7 @@
   <div id="compact-warmup-list" role="group" aria-label="준비운동곡 선택"></div>
 </section></div>
 <div class="player-main">
-<div class="player-top"><div class="record-art" id="record-art"><div class="vinyl" aria-hidden="true"><span>ll.</span></div><img class="album-cover" alt="" decoding="async"><button type="button" id="refresh-cover" aria-label="앨범 커버 새로고침" title="앨범 커버 새로고침" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>커버 새로고침</span></button></div><div class="song-heading"><div class="track-toolbar" id="track-toolbar"><div class="mini-label" id="track-label">CLASS TRACK</div><button type="button" class="open-playlist" id="open-playlist" aria-haspopup="dialog" aria-controls="playlist-dialog"><svg aria-hidden="true"><use href="#i-list"/></svg>곡 목록</button><button type="button" class="open-playlist" id="edit-teacher" aria-haspopup="dialog" aria-controls="class-manager"><svg aria-hidden="true"><use href="#i-settings"/></svg> 수업 관리</button><button type="button" class="open-playlist hidden" id="back-to-class"><span class="wide-class-return">수업곡으로 돌아가기</span><span id="compact-class-return"></span></button><button type="button" class="open-playlist" id="open-mini-player" title="항상 위 미니 플레이어 열기" hidden><svg aria-hidden="true"><use href="#i-mini-window"/></svg><span>미니 플레이어</span></button><button type="button" class="open-playlist" id="review-cover" aria-haspopup="dialog" aria-controls="cover-review" disabled>곡 정보 확인</button></div><h2 id="track-title">Midnight Steps</h2><p id="track-artist"><span id="compact-class-owner"></span><span id="track-artist-name">Loop Lab</span></p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions" id="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button></div></div>
+<div class="player-top"><div class="record-art" id="record-art"><div class="vinyl" aria-hidden="true"><span>ll.</span></div><img class="album-cover" alt="" decoding="async"><button type="button" id="refresh-cover" aria-label="앨범 커버 새로고침" title="앨범 커버 새로고침" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>커버 새로고침</span></button></div><div class="song-heading"><div class="track-toolbar" id="track-toolbar"><div class="mini-label" id="track-label">CLASS TRACK</div><button type="button" class="open-playlist" id="open-playlist" aria-haspopup="dialog" aria-controls="playlist-dialog"><svg aria-hidden="true"><use href="#i-list"/></svg>곡 목록</button><button type="button" class="open-playlist" id="edit-teacher" aria-haspopup="dialog" aria-controls="class-manager"><svg aria-hidden="true"><use href="#i-settings"/></svg> 수업 관리</button><button type="button" class="open-playlist hidden" id="back-to-class">수업 선택</button><button type="button" class="open-playlist" id="open-mini-player" title="항상 위 미니 플레이어 열기" hidden><svg aria-hidden="true"><use href="#i-mini-window"/></svg><span>미니 플레이어</span></button><button type="button" class="open-playlist" id="review-cover" aria-haspopup="dialog" aria-controls="cover-review" disabled>곡 정보 확인</button></div><h2 id="track-title">Midnight Steps</h2><p id="track-artist"><span id="compact-class-owner"></span><span id="track-artist-name">Loop Lab</span></p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions" id="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button></div></div>
 <div class="player-divider"></div>
 <div class="playback-meta">
   <span class="section-tag" id="active-week-tag">WEEK 01 <span>1주차 구간</span></span>
@@ -244,7 +244,7 @@ svg {fill:currentColor;width:15px;height:15px;flex:none}
 #mini-context {display:block;max-width:min(30vw,185px);text-overflow:ellipsis;background-color:var(--control);color:var(--text)}
 #mini-context option {color:var(--text);background:var(--surface)}
 #mini-return {overflow:hidden;text-overflow:ellipsis;display:block;max-width:25vw}
-main.warmup #mini-context {width:25px;padding-inline:0;color:var(--muted);text-indent:-9999px}
+main.warmup #mini-context:not(.choose-lesson) {width:25px;padding-inline:0;color:var(--muted);text-indent:-9999px}
 main.warmup #mini-context option {color:var(--text)}
 #mini-warmup {border-color:transparent;background:transparent;flex:none}
 #mini-warmup[aria-pressed=true] {background:var(--selected);color:var(--accent);border-color:var(--edge)}
@@ -286,6 +286,9 @@ main.warmup #mini-context option {color:var(--text)}
 [data-mini-track] {display:grid;align-content:center;justify-content:stretch;gap:2px;text-align:left;border-color:transparent;background:transparent;color:var(--text);min-height:39px}
 [data-mini-track] strong,[data-mini-track] small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 [data-mini-track] small {font-size:11px;color:var(--muted);font-weight:450}
+[data-mini-track]:has(.mini-upcoming:not([hidden])) {grid-template-columns:minmax(0,1fr) auto}
+[data-mini-track] small {grid-column:1 / -1}
+.mini-upcoming {grid-row:1;grid-column:2;align-self:center;font-size:10px;font-weight:650;color:var(--accent)}
 .mini-deck {container:mini-deck / inline-size;min-width:0;display:grid;align-content:center;gap:6px;padding:9px clamp(7px,2.5vw,20px)}
 #mini-feedback {position:fixed;z-index:4;box-sizing:border-box;inset:auto 6px 5px auto;max-width:calc(100% - 12px);margin:0;padding:5px 9px;border:1px solid var(--edge);border-radius:7px;background:var(--surface);color:var(--text);font-size:12px;pointer-events:none}
 #mini-feedback:empty {display:none}
@@ -413,7 +416,7 @@ main.warmup #mini-context option {color:var(--text)}
   <main>
     <header class="mini-strip">
       <button type="button" id="mini-main-window" class="mini-brand" aria-label="Lesson Loop 본창 보기" title="본창 보기"><span class="mini-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mini-word" aria-hidden="true">lesson<span>loop</span></span></button>
-      <button type="button" id="mini-return" aria-label="선생님 수업곡으로 돌아가기" hidden>수업으로</button>
+      <button type="button" id="mini-return" hidden>수업 선택</button>
       <select id="mini-context" aria-label="선생님 수업 선택"></select>
       <button type="button" id="mini-warmup" aria-pressed="false">준비운동곡</button>
       <time id="mini-wall-clock" role="timer" aria-label="현재 시각" aria-live="off"><span>--:--</span><span class="clock-seconds">:--</span></time>

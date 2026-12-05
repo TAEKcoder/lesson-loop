@@ -4,7 +4,7 @@ import { readManualWeeks, enableWeekTimeShortcuts, formatWeekField } from './mat
 import { readWeekRecords, parseWeekRecord, changedWeekRecordFields } from './library-model.js';
 
 /** The three panels share one form. Tab and track switches preserve every unsaved draft. */
-export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, focusRecord=false, initSchedulePicker, save, openTool}) {
+export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, focusRecord=false, initSchedulePicker, save, openTool, onFirstClassSaved}) {
   const get=id=>document.getElementById(id);
   const dialog=get('class-manager'), body=get('manager-body');
   const creating=classProfile?.createNew===true;
@@ -23,7 +23,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   }
   const markup=(label,i)=>`<div class="week-edit-row"><label for="week-start-${i}">${label}</label><input type="text" id="week-start-${i}" aria-label="${label} 시작 시간" placeholder="0:00" autocomplete="off"><input type="text" id="week-end-${i}" aria-label="${label} 끝 시간" placeholder="곡 끝까지" autocomplete="off"></div>`;
   body.innerHTML=`<form id="manage-form" novalidate>
-    <div class="manage-tabs" role="tablist" aria-label="편집 항목">${pages.map(([key,label])=>`<button type="button" role="tab" id="manage-${key}-tab" aria-controls="manage-${key}-panel">${label}</button>`).join('')}</div>
+    <div class="manage-tabs" ${onFirstClassSaved?'hidden':''} role="tablist" aria-label="편집 항목">${pages.map(([key,label])=>`<button type="button" role="tab" id="manage-${key}-tab" aria-controls="manage-${key}-panel">${label}</button>`).join('')}</div>
     ${warmup?'':`<section id="manage-teacher-panel" role="tabpanel" aria-labelledby="manage-teacher-tab">
       <label class="form-field"><span>선생님 이름</span><input type="text" id="manage-teacher-name" name="name" maxlength="30" autocomplete="off" placeholder="예: 은솔"></label>
       <div id="schedule-picker"></div>
@@ -56,11 +56,11 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
       </section>
     </section>`}
     <p id="manage-error" class="form-error" role="alert"></p>
-    <div class="manage-actions"><button type="button" class="text-button" id="import-materials">캡처·음원 자료 가져오기</button>
-      <button type="button" class="secondary-button" id="manage-cancel">취소</button><button type="submit" class="primary-button" id="manage-save">저장</button></div>
+    <div class="manage-actions"><button type="button" class="text-button" id="import-materials" ${onFirstClassSaved?'hidden':''}>캡처·음원 자료 가져오기</button>
+      <button type="button" class="secondary-button" id="manage-cancel">취소</button><button type="submit" class="primary-button" id="manage-save">${onFirstClassSaved?'저장하고 음원 연결':'저장'}</button></div>
     <div class="manage-leave" id="manage-leave" hidden><p>편집한 내용을 저장하고 이동할까요?</p><button type="button" class="secondary-button" id="manage-stay">계속 편집</button><button type="button" class="primary-button" id="manage-save-next">저장 후 이동</button></div>
   </form>`;
-  get('manager-title').textContent=creating?'선생님 추가':warmup?'준비운동 관리':'수업 관리';
+  get('manager-title').textContent=onFirstClassSaved?'내 첫 수업 만들기':creating?'선생님 추가':warmup?'준비운동 관리':'수업 관리';
   const form=get('manage-form'),select=get('manage-track'),title=get('manage-title'),artist=get('manage-artist');
   function showRecordWeek(index) {
     get('record-week').value=String(index);
@@ -189,6 +189,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     dialog.close();
     const editId=key==='@new' ? saved?.createdId : key;
     if(action)openTool(action,editId,tab,classProfile?.id);
+    else if(onFirstClassSaved)await onFirstClassSaved();
   }
   function go(action){
     if(busy)return;
@@ -230,7 +231,8 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   get('manager-close').onclick=get('manage-cancel').onclick=()=>dialog.close();
   dialog.oncancel=e=>{if(busy)e.preventDefault();};
   form.onsubmit=e=>{e.preventDefault();void saveAll();};
-  showDraft();showPage(tab,true);
+  showDraft();showPage(tab,!onFirstClassSaved);
+  if(onFirstClassSaved)nameField.focus();
   if (tab==='weeks' && Number.isInteger(focusWeek) && focusWeek>=0 && focusWeek<4) {
     if(focusRecord)get('record-date-'+focusWeek).focus();
     else {

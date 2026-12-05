@@ -37,10 +37,10 @@ export function readManualWeeks(fields, original = []) {
     if (!startText && !endText) return {start:0, end:null};
     const start = parseWeekTime(startText), end = endText ? parseWeekTime(endText) : null;
     if (start === null || (endText && end === null)) {
-      throw new Error(`${index+1}주차 시간을 확인해 주세요. 1분 3초는 103 또는 1:03으로 입력합니다. 분 뒤의 초는 00~59 사이여야 합니다.`);
+      throw Object.assign(new Error(`${index+1}주차 시간을 확인해 주세요. 1분 3초는 103 또는 1:03으로 입력합니다. 분 뒤의 초는 00~59 사이여야 합니다.`), {weekField:start === null ? 'start' : 'end'});
     }
     if (end !== null && end - start < 0.1 - 1e-9) {
-      throw new Error(`${index+1}주차 끝 시간은 시작보다 0.1초 이상 뒤여야 합니다.`);
+      throw Object.assign(new Error(`${index+1}주차 끝 시간은 시작보다 0.1초 이상 뒤여야 합니다.`), {weekField:'end'});
     }
     return {start, end};
   });

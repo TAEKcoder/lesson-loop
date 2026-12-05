@@ -106,7 +106,9 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     const roster = JSON.stringify(state.teachers.map(t => [t.id,t.name,t.schedule]));
     if (view.roster !== roster) {
       view.roster = roster;
-      view.context.replaceChildren(...state.teachers.map(teacher => {
+      const choose=doc.createElement('option');
+      choose.value=''; choose.textContent='수업 선택'; choose.disabled=true; choose.hidden=true;
+      view.context.replaceChildren(choose,...state.teachers.map(teacher => {
         const option = doc.createElement('option');
         option.value = teacher.id;
         option.textContent = teacher.name + ' 수업';
@@ -114,11 +116,13 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         return option;
       }));
     }
-    view.context.value = state.teacherId;
+    const target = state.teachers.find(t => t.id === state.returnTeacherId);
+    view.context.value = state.warmup ? target?.id || '' : state.teacherId;
+    view.context.classList.toggle('choose-lesson', state.warmup && !target);
     view.context.disabled = view.warmButton.disabled = view.back.disabled = state.navigationBlocked;
     view.warmButton.setAttribute('aria-pressed', String(state.warmup));
-    view.back.hidden = !state.warmup;
-    setText(view.back, (state.teachers.find(t => t.id === state.teacherId)?.name || '') + ' 수업');
+    view.back.hidden = !state.warmup || !target;
+    setText(view.back, target ? target.name + ' 수업으로' : '수업 선택');
     setText(view.railHeading, state.warmup ? '재생목록' : '주차별 구간');
     view.playlist.hidden = !state.warmup;
     if (!state.warmup) return;
@@ -134,12 +138,15 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         title.textContent = track.title;
         artist.textContent = track.artist || '';
         row.title = [track.title, track.artist].filter(Boolean).join(' · ');
-        row.append(title,artist);
+        const badge=doc.createElement('span');
+        badge.className='mini-upcoming'; badge.textContent='다음'; badge.hidden=true;
+        row.append(title,artist,badge);
         return row;
       }));
       if (focusId) Array.from(view.playlist.children).find(row => row.dataset.miniTrack === focusId)?.focus({preventScroll:true});
     }
     for (const row of view.playlist.children) {
+      row.querySelector('.mini-upcoming').hidden = row.dataset.miniTrack !== state.upcomingWarmupId;
       const selected = row.dataset.miniTrack === state.trackId;
       const changed = row.getAttribute('aria-pressed') !== String(selected);
       row.disabled = state.navigationBlocked;
@@ -283,7 +290,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       });
     }
     panel.context.addEventListener('change', () => navigate(() => selectTeacher(panel.context.value)));
-    panel.back.addEventListener('click', () => navigate(() => selectTeacher(read().teacherId)));
+    panel.back.addEventListener('click', () => navigate(() => selectTeacher(read().returnTeacherId)));
     panel.warmButton.addEventListener('click', () => {
       if (!read().warmup) navigate(() => selectWarmup(null));
     });

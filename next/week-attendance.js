@@ -13,7 +13,7 @@ function weekEntryMarkup({index, icon}) {
         <span aria-hidden="true">명</span>
       </label>
     </div>
-    <button type="button" class="week-edit-shortcut" data-edit-week="${index}" aria-label="${week} 시간·기록 수정" title="${week} 시간·기록 수정">${icon('pencil')}</button>
+    <button type="button" class="week-edit-shortcut" data-edit-week="${index}" aria-label="${week} 시간 수정" title="${week} 시간 수정">${icon('pencil')}</button>
   </div>`;
 }
 

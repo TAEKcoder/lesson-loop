@@ -111,3 +111,12 @@ button.brand:focus-visible { border-radius:8px; }
 .home-add svg { width:15px; height:15px; flex:none; }
 .home-add-class { flex-wrap:wrap; width:100%; margin-top:28px; }
 .home-add-class small { color:#bdb2bf; font-size:12px; }
+
+#home-add-teacher.first-class-action {
+ background:var(--accent); color:var(--accent-ink,#21161b); border-color:transparent; font-weight:650;
+}
+.sample-class-label {
+ display:inline-block; vertical-align:middle; margin-left:.55em; padding:1px 5px;
+ border:1px solid currentColor; border-radius:5px; color:var(--muted,#b8acb8);
+ font-size:10px; font-weight:500; line-height:1.4; letter-spacing:0;
+}

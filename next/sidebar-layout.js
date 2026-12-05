@@ -86,8 +86,9 @@ export function bindSidebarLayout(doc) {
       if(session===mode && teacherName===name)return;
       menuOpen=false;session=mode;teacherName=name;
       stripTeacher.textContent=name ? name+' 수업' : '수업 메뉴';
-      returnButton.textContent=stripTeacher.textContent;
-      returnButton.setAttribute('aria-label',name+' 선생님 수업곡으로 돌아가기');
+      returnButton.textContent=name?name+' 수업으로':'수업 선택';
+      returnButton.title=name?name+' 선생님 수업으로 돌아가기':'수업할 선생님 선택';
+      returnButton.setAttribute('aria-label',returnButton.textContent);
       render();
     }
   };
