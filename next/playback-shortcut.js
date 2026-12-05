@@ -14,7 +14,7 @@ function modifiedOrComposing(event, identifiedArrow = false) {
     event.isComposing || (event.keyCode === 229 && !identifiedArrow);
 }
 
-function volumeStep(event) {
+export function volumeStep(event) {
   let key = event.key;
   // Some input methods report Process/229 even on non-editable player controls.
   // A reported character still wins over its physical key (including Num Lock).
@@ -61,10 +61,10 @@ export function bindPlaybackSpace(win, toggle, available = () => true) {
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) held = false; });
 }
 
-// In the player, digits select a week, arrows adjust volume, and Tab toggles speed.
-export function bindLessonShortcuts(win, { available, volumeAvailable = available, selectWeek, adjustVolume, toggleRate }) {
+// In the player, digits select a week, arrows adjust the current track volume, and Tab toggles speed.
+export function bindLessonShortcuts(win, { available, volumeAvailable = available, selectWeek, adjustVolume, volumeTarget, finishVolume, toggleRate }) {
   const doc = win.document;
-  const held = new Set();
+  const held = new Set(), arrowTargets = new Map();
   const physicalKey = (event, step) => event.code && event.code !== 'Unidentified' ? event.code : step || event.key;
 
   win.addEventListener('keydown', event => {
@@ -83,15 +83,23 @@ export function bindLessonShortcuts(win, { available, volumeAvailable = availabl
     consume(event);
     held.add(id);
     // Volume follows every repeat. Week and speed changes fire once per press.
-    if (step) adjustVolume(step);
+    if (step) {
+      // A held key belongs to the track on which it was pressed. Selection may change while it repeats.
+      const target = volumeTarget?.();
+      if (!event.repeat && volumeTarget) arrowTargets.set(id, target);
+      if (!volumeTarget || (arrowTargets.has(id) && arrowTargets.get(id) === target)) adjustVolume(step, event);
+    }
     else if (!event.repeat) {
       if (week) selectWeek(Number(event.key) - 1);
       else toggleRate();
     }
   }, true);
   win.addEventListener('keyup', event => {
-    if (held.delete(physicalKey(event, volumeStep(event)))) consume(event);
+    const step = volumeStep(event), id = physicalKey(event, step);
+    if (step && arrowTargets.delete(id)) finishVolume?.();
+    if (held.delete(id)) consume(event);
   }, true);
-  win.addEventListener('blur', () => held.clear());
-  doc.addEventListener('visibilitychange', () => { if (doc.hidden) held.clear(); });
+  const reset = () => { if (arrowTargets.size) finishVolume?.(); arrowTargets.clear(); held.clear(); };
+  win.addEventListener('blur', reset);
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) reset(); });
 }

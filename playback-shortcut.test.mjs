@@ -171,7 +171,7 @@ test('a held key stays consumed across focus changes and blur releases a lost ke
   assert.deepEqual(weeks, [1,1,1]);
 });
 
-test('volume follows repeated arrows and fresh presses after a missed keyup, without a ready source', () => {
+test('volume has a separate availability guard and accepts a fresh press after a missed keyup', () => {
   const s = setup(), changes = [];
   let volumeEnabled = true;
   bindLessonShortcuts(s.win, {
@@ -195,6 +195,52 @@ test('volume follows repeated arrows and fresh presses after a missed keyup, wit
   volumeEnabled = false;
   assert.equal(s.key('keydown', down), false);
   assert.deepEqual(changes, [-5,-5,-5,5,5]);
+});
+
+test('a held track-volume key never spills into the next song, even from a focused master fader', () => {
+  const s = setup(), edits = [], finished = [];
+  const down = {code:'ArrowDown',key:'ArrowDown'};
+  let selected = 'lesson';
+  bindLessonShortcuts(s.win, {
+    available: () => false, volumeAvailable: () => selected !== null, volumeTarget: () => selected,
+    adjustVolume: (step, event) => edits.push([selected, step, event.repeat]),
+    finishVolume: () => finished.push('saved'),
+  });
+  s.focus(control('INPUT', {type:'range',id:'volume'}));
+  assert.equal(s.key('keydown', down), true);
+  assert.equal(s.key('keydown', {...down,repeat:true}), true);
+  selected = null;
+  assert.equal(s.key('keydown', {...down,repeat:true}), false);
+  selected = 'warmup';
+  assert.equal(s.key('keydown', {...down,repeat:true}), true);
+  assert.equal(s.key('keyup', down), true);
+  assert.deepEqual(edits, [['lesson',-5,false],['lesson',-5,true]]);
+  assert.deepEqual(finished, ['saved']);
+  assert.equal(s.key('keydown', down), true);
+  assert.equal(s.key('keyup', down), true);
+  assert.deepEqual(edits.at(-1), ['warmup',-5,false]);
+  assert.equal(finished.length, 2);
+});
+
+test('changing windows finishes track-volume edits and ignores orphaned repeats until a fresh press', () => {
+  for (const reset of ['blur', 'visibilitychange']) {
+    const s = setup(), up = {code:'ArrowUp',key:'ArrowUp'};
+    let changes = 0, saves = 0;
+    bindLessonShortcuts(s.win, {
+      available: () => true, volumeTarget: () => 'same song',
+      adjustVolume: () => changes++, finishVolume: () => saves++,
+    });
+    s.key('keydown', up);
+    if (reset === 'blur') s.win.dispatchEvent(new Event('blur'));
+    else {s.win.document.hidden = true; s.win.document.dispatchEvent(new Event('visibilitychange')); s.win.document.hidden = false;}
+    assert.equal(saves, 1, reset);
+    s.key('keydown', {...up,repeat:true}); s.key('keyup', up);
+    assert.equal(changes, 1, reset);
+    assert.equal(saves, 1, reset);
+    s.key('keydown', up); s.key('keyup', up);
+    assert.equal(changes, 2, reset);
+    assert.equal(saves, 2, reset);
+  }
 });
 
 test('logical keypad arrows, legacy names, and identifiable IME arrow events control volume', () => {

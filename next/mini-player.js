@@ -1,8 +1,8 @@
 import { createMiniWaveform } from './mini-waveform.js';
-import { bindPlaybackSpace, bindLessonShortcuts } from './playback-shortcut.js';
+import { bindPlaybackSpace, bindLessonShortcuts, volumeStep } from './playback-shortcut.js';
 
 // Both window types control the original deck and share its audio transport.
-export function createMiniPlayer({button, template, read, clock, renderWallClock, sampleNativeFade, readWave, seekWave, formatWaveTime, formatWeekField, adjustVolume,
+export function createMiniPlayer({button, template, read, clock, renderWallClock, sampleNativeFade, readWave, seekWave, formatWaveTime, formatWeekField, adjustTrackVolume, finishTrackVolume,
   selectTeacher, selectWarmup, setAttendance, saveWeekRange, onError}) {
   const owner = button.ownerDocument;
   const host = owner.defaultView;
@@ -490,6 +490,8 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       const perTrack = source.id === 'wave-track-volume';
       // Some WebKit versions reverse Home/End or arrows on an RTL vertical range.
       slider.addEventListener('keydown', event => {
+        // Vertical arrows are reserved for the current track, even on the master fader.
+        if (volumeStep(event)) {event.preventDefault(); return;}
         if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || slider.disabled) return;
         // WebKit can skip range inputs in its native Tab order. Let Tab leave at either end.
         if (event.key === 'Tab') {
@@ -500,7 +502,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         }
         if (event.shiftKey) return;
         const value = slider.valueAsNumber;
-        const values = {ArrowUp:value + 1, ArrowDown:value - 1, Home:0, End:100};
+        const values = {Home:0, End:100};
         if (!Object.hasOwn(values, event.key)) return;
         event.preventDefault();
         slider.value = String(Math.min(100, Math.max(0, values[event.key])));
@@ -555,10 +557,14 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     bindPlaybackSpace(win, () => play.click(), () => miniWindow === win && !editingControls());
     bindLessonShortcuts(win, {
       available: event => miniWindow === win && !editingControls() && !read().blocked && (event.key === 'Tab' ? !channelFocused(event) : !read().warmup),
-      volumeAvailable: event => miniWindow === win && !editingControls() && !channelFocused(event) && !read().blocked,
+      volumeAvailable: () => miniWindow === win && !editingControls() && !read().blocked,
+      volumeTarget: () => read().trackId, finishVolume: finishTrackVolume,
       selectWeek: index => weeks[index]?.click(),
       toggleRate: () => rates.find(target => target.getAttribute('aria-pressed') !== 'true')?.click(),
-      adjustVolume
+      adjustVolume: (step,event) => {
+        const value = adjustTrackVolume(step,event);
+        if (value !== null) {syncVolume(); notify('곡 음량 ' + value + '%');}
+      }
     });
     refreshTheme();
     sync();

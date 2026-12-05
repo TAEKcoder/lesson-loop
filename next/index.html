@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.41">
+<html lang="ko" data-release="1.7.42">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -57,7 +57,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.41</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.42</span></div>
 </div>
 </div></div>
 </aside>
@@ -139,8 +139,8 @@
 <section id="sound-mixer" aria-labelledby="sound-mixer-title">
 <header class="mixer-header"><h3 id="sound-mixer-title"><svg aria-hidden="true"><use href="#i-settings"/></svg>음향</h3><div class="mixer-header-actions"><button id="volume-guide" type="button" aria-label="음량 조절 안내" title="음량 조절 안내" aria-haspopup="dialog" aria-controls="modal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.25"/></svg></button><button id="close-sound-mixer" type="button" aria-label="음향 닫기" popovertarget="sound-mixer" popovertargetaction="hide"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div></header>
 <div class="mixer-channels">
-<div class="mixer-channel"><label for="volume" class="mixer-name">전체<span class="mixer-long-label"> 음량</span></label><div class="mixer-slot"><input type="range" id="volume" aria-label="전체 음량" aria-orientation="vertical" aria-keyshortcuts="ArrowUp ArrowDown" min="0" max="100" value="80"></div><output for="volume" class="mixer-reading" id="volume-label" aria-live="off">80%</output></div>
-<div class="mixer-channel"><label id="wave-track-volume-label" for="wave-track-volume" class="mixer-name">곡<span class="mixer-long-label"> 음량</span></label><div class="mixer-slot"><input id="wave-track-volume" type="range" min="0" max="100" step="1" value="100" aria-label="곡 음량" aria-orientation="vertical" disabled></div><button type="button" class="mixer-reading" id="open-track-volume" aria-labelledby="wave-track-volume-label track-volume-badge" title="곡 음량 상세 설정" aria-haspopup="dialog" aria-controls="modal" disabled><b id="track-volume-badge">100%</b></button></div>
+<div class="mixer-channel"><label for="volume" class="mixer-name">전체<span class="mixer-long-label"> 음량</span></label><div class="mixer-slot"><input type="range" id="volume" aria-label="전체 음량" title="전체 음량은 이 바에서 직접 조절합니다" aria-orientation="vertical" min="0" max="100" value="80"></div><output for="volume" class="mixer-reading" id="volume-label" aria-live="off">80%</output></div>
+<div class="mixer-channel"><label id="wave-track-volume-label" for="wave-track-volume" class="mixer-name">곡<span class="mixer-long-label"> 음량</span></label><div class="mixer-slot"><input id="wave-track-volume" type="range" min="0" max="100" step="1" value="100" aria-label="곡 음량" title="곡 음량 · ↑ / ↓로 5%p씩 조절" aria-orientation="vertical" aria-keyshortcuts="ArrowUp ArrowDown" disabled></div><button type="button" class="mixer-reading" id="open-track-volume" aria-labelledby="wave-track-volume-label track-volume-badge" title="곡 음량 상세 설정" aria-haspopup="dialog" aria-controls="modal" disabled><b id="track-volume-badge">100%</b></button></div>
 <div class="fade-monitor" id="fade-monitor" data-phase="idle" data-muted="false" style="--fade-level:0" role="meter" aria-label="페이드 진행 레벨" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
 <span class="mixer-name">페이드</span><div class="mixer-slot"><div class="fade-envelope-rail" aria-hidden="true"><span class="fade-rail-bed"></span><span class="fade-envelope-fill" id="fade-fill"></span><span class="fade-fader-carriage"><span class="fade-fader" id="fade-fader"><i></i></span></span><span class="fade-rail-ticks"></span></div></div><output class="mixer-reading" id="fade-value" aria-live="off">0%</output><span class="mixer-fade-status"><span class="mixer-dot" aria-hidden="true"></span><span id="fade-status" aria-live="polite">대기</span><span class="fade-mute-badge">음소거</span></span>
 </div></div>
@@ -166,7 +166,7 @@
   <p id="lesson-record-memo" hidden></p>
 </section>
 
-<footer class="main-footer"><span>음악에 집중하고, 수업의 흐름을 이어가세요.</span><span><span class="key-pair"><kbd>1</kbd>–<kbd>4</kbd></span> 주차 선택 <span class="footer-sep">·</span> <kbd>↑</kbd><kbd>↓</kbd> 볼륨 <span class="footer-sep">·</span> <kbd>Tab</kbd> 배속</span></footer>
+<footer class="main-footer"><span>음악에 집중하고, 수업의 흐름을 이어가세요.</span><span><span class="key-pair"><kbd>1</kbd>–<kbd>4</kbd></span> 주차 선택 <span class="footer-sep">·</span> <kbd>↑</kbd><kbd>↓</kbd> 곡 음량 <span class="footer-sep">·</span> <kbd>Tab</kbd> 배속</span></footer>
 </div>
 </main></div>
 <input type="file" id="audio-input" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.aiff,.aif,.webm" multiple hidden><input type="file" id="replace-audio-file" accept="audio/*,.mp3,.wav,.wave,.flac,.m4a,.aac,.ogg,.opus,.aiff,.aif,.webm" hidden>
@@ -535,7 +535,7 @@ main.warmup #mini-context option {color:var(--text)}
         <section id="mini-sound-panel" aria-label="음향">
           <div class="mini-channels">
             <div class="mini-channel"><label for="mini-volume">전체</label><input type="range" id="mini-volume" aria-label="전체 음량" title="모든 곡에 적용되는 음량" min="0" max="100" step="1" aria-orientation="vertical"><output id="mini-volume-label" for="mini-volume" aria-live="off"></output></div>
-            <div class="mini-channel"><label for="mini-track-volume">곡</label><input type="range" id="mini-track-volume" aria-label="곡 음량" title="이 곡에 저장되는 음량" min="0" max="100" step="1" aria-orientation="vertical"><output id="mini-track-volume-label" for="mini-track-volume" aria-live="off"></output></div>
+            <div class="mini-channel"><label for="mini-track-volume">곡</label><input type="range" id="mini-track-volume" aria-label="곡 음량" title="곡 음량 · ↑ / ↓로 5%p씩 조절" aria-keyshortcuts="ArrowUp ArrowDown" min="0" max="100" step="1" aria-orientation="vertical"><output id="mini-track-volume-label" for="mini-track-volume" aria-live="off"></output></div>
             <div class="mini-channel"><span id="mini-envelope-name">페이드</span><span class="mini-envelope" id="mini-envelope" role="meter" aria-labelledby="mini-envelope-name" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span><strong id="mini-envelope-value" aria-hidden="true">0%</strong></div>
           </div>
         </section>
@@ -581,5 +581,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.41"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.42"></script>
 </body></html>
