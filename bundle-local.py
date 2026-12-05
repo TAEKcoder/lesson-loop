@@ -51,6 +51,16 @@ def scoped_module(filename, exports):
     names = ', '.join(exports)
     return f'const {{ {names} }} = (() => {{\n' + inline_module(filename) + f'\nreturn {{ {names} }}; }})();'
 
+# Include the same official, redistributable practice track in the offline edition.
+# A relative fetch cannot find the shared Pages asset next to a standalone file.
+practice_module = scoped_module('test-track.js', ['loadTestTrack','TEST_TRACK_FILE_NAMES'])
+practice_url = "new URL('../../assets/test-track-v1/test-track.mp3', import.meta.url).href"
+if practice_module.count(practice_url) != 1:
+    raise ValueError('Expected exactly one shared practice track URL')
+practice_recording = root / 'dist/assets/test-track-v1/test-track.mp3'
+practice_data = base64.b64encode(practice_recording.read_bytes()).decode('ascii')
+practice_module = practice_module.replace(practice_url, "'data:audio/mpeg;base64," + practice_data + "'")
+
 modules = [
     worklet_bootstrap,
     inline_module('audio-source.js'),
@@ -67,7 +77,7 @@ modules = [
     scoped_module('desktop-tools.js', ['bindDesktopTools']),
     scoped_module('guided-tour.js', ['startGuidedTour']),
     scoped_module('boop-sample.js', ['createBoopBuffer','BOOP_DURATION_SECONDS']),
-    scoped_module('test-track.js', ['loadTestTrack','TEST_TRACK_FILE_NAMES']),
+    practice_module,
     scoped_module('aux-standby.js', ['createAuxStandby','AUX_INTERVAL_MS']),
     scoped_module('view-motion.js', ['createViewMotion']),
     scoped_module('interaction-motion.js', ['bindInteractionMotion','revealWeekSelection','changeDialogPanel']),
