@@ -36,8 +36,9 @@ export function renderWeekGrid(grid, teacherId, entries) {
       '종료 시간 미설정' : `${Math.round((item.end - item.start) * 100) / 100}초 구간`;
     footer.querySelector('use').setAttribute('href', selected ? '#i-volume' : '#i-play');
     button.classList.toggle('active', selected);
+    button.toggleAttribute('data-range-warning', Boolean(warning));
     button.setAttribute('aria-pressed', String(selected));
-    button.setAttribute('aria-label', `${index + 1}주차 ${start} – ${end}`);
+    button.setAttribute('aria-label', `${index + 1}주차 ${start} – ${end}${warning ? ' · 다듬기 범위 밖' : ''}`);
     button.disabled = !selectable;
     button.title = warning || '주차 선택';
     entry.querySelector('[data-edit-week]').disabled = !editableTime;

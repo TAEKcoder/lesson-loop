@@ -1,3 +1,4 @@
+import { bindDesktopTools } from './desktop-tools.js';
 import { bindSidebarLayout } from './sidebar-layout.js';
 import { startGuidedTour } from './guided-tour.js';
 import { AUX_INTERVAL_MS, createAuxStandby } from './aux-standby.js';
@@ -32,6 +33,26 @@ import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, putAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
+// Share the four original week cards (including a partially edited time) across window sizes.
+const wideWeeks=window.matchMedia('(min-width:1101px) and (min-height:501px), (min-width:1441px)');
+function placeWeekStrip(){
+ const deck=$('player-deck'),rail=$('weeks-section').parentElement;
+ const main=deck.querySelector('.player-main'),divider=main.querySelector('.player-divider');
+ const wide=wideWeeks.matches&&!$('player-card').classList.contains('is-empty-player')&&!$('weeks-section').classList.contains('hidden');
+ const host=wide?main:deck, before=wide?divider.nextElementSibling:main;
+ if(rail.parentElement===host)return;
+ const field=rail.contains(document.activeElement)?document.activeElement:null;
+ const cursor=typeof field?.selectionStart==='number' ? [field.selectionStart,field.selectionEnd,field.selectionDirection] : null;
+ const draft=field?.matches('.week-time-inline input') ? field.value : null;
+ host.insertBefore(rail,before);
+ if(field?.isConnected){
+   if(draft!==null)field.value=draft;
+   field.focus({preventScroll:true});
+   if(cursor)field.setSelectionRange(...cursor);
+ }
+}
+wideWeeks.addEventListener('change',placeWeekStrip);
+const desktopTools=bindDesktopTools(document,()=>isWarmup());
 const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
 const soundMixer=$('sound-mixer'),mixerButton=$('open-sound-mixer');
@@ -351,6 +372,7 @@ function renderWarmups(){
 }
 
 function renderView(){
+ if(homeOpen)desktopTools.close();
  document.querySelector('.app-shell').classList.toggle('is-home',homeOpen);
  viewMotion.show(homeOpen);
  $('lesson-week-record').hidden=homeOpen||isWarmup();
@@ -603,6 +625,8 @@ function renderEmptyPlayer(){
  panel.hidden=!empty;
  const card=$('player-card'),deck=$('player-deck');
  card.classList.toggle('is-empty-player',empty);
+ if(empty)desktopTools.close();
+ placeWeekStrip();
  $('lesson-record-week').hidden=!empty||isWarmup();
  $('empty-record-count-field').hidden=!empty||isWarmup();
  $('lesson-record-heading').textContent=empty?'수업 기록':`${library.selectedWeek+1}주차 수업 기록`;
@@ -617,6 +641,7 @@ function renderEmptyPlayer(){
  if(!homeOpen)placeControl('speaker-status',empty?$('empty-speaker-slot'):$('song-actions'));
 }
 function renderQueueControls(){
+ desktopTools.update(isWarmup(),Boolean(isWarmup()||adjacentTrack(-1)||adjacentTrack(1)));
  const navBlocked=sourceSwitching || restoring || isImporting || !!warmupQueue?.busy || engine.rateChanging ||
    ['stopping','pausing','positioning','loading'].includes(engine.state);
  for(const [id,direction,label] of [['previous-track',-1,'이전 곡'],['next-track',1,'다음 곡']]){
@@ -2005,7 +2030,7 @@ function showGuidedHelp(){
      guideStep('.speed-control .segmented','연습 속도 바꾸기','1×는 원래 속도, 0.8×는 음정을 유지한 느린 속도예요. Tab 키로도 바꿀 수 있어요.'));
    if($('empty-upload-panel').hidden)steps.push(guideStep('#sound-mixer, #open-sound-mixer','음향 조절하기','전체 음량은 모든 곡에 적용되고, 곡 음량은 지금 곡에만 저장돼요. 손잡이를 위로 올리면 소리가 커져요. 페이드는 재생과 정지에 맞춰 움직여요.'));
    if(!warm)steps.push(guideStep('#loop','주차 끝에서 멈추기','‘주차만 재생’을 켜면 끝 시간부터 페이드아웃해요. 끄면 주차 끝을 지나서도 재생할 수 있어요.'));
-   if($('empty-upload-panel').hidden)steps.push(guideStep('#compact-tools','더 많은 수업 도구 보기','작은 창에서는 이 버튼을 눌러 추가 조작을 펼칠 수 있어요.'));
+   if($('empty-upload-panel').hidden)steps.push(guideStep('#desktop-tools-toggle, #compact-tools','수업 도구 열기','도구를 열어 자주 쓰지 않는 조작을 확인하세요. 큰 화면에서는 구간 이동, 마커, 음원 관리를 한곳에서 할 수 있어요.'));
    if(warm)steps.push(guideStep('#compact-return-lesson, #back-to-class','수업으로 이동하기',returnTeacher()?'준비운동을 마치면 선생님 이름을 눌러 수업으로 돌아가세요.':'수업 선택을 누르고 이어서 수업할 선생님을 고르세요.'));
  }
  startGuidedTour({steps,trigger,onReference:showHelp});
@@ -2637,7 +2662,7 @@ if(window.ResizeObserver){
  new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
 }else window.addEventListener('resize',drawWaveform);
 bindLessonShortcuts(window,{
- available:event=>!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
+ available:event=>!(event.key==='Tab'&&desktopTools.isOpen())&&!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Master volume works before a track is ready and inside the playlist. Arrow-driven editors keep their own keys.
  volumeAvailable:event=>{
