@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.49">
+<html lang="ko" data-release="1.7.50">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -57,7 +57,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.49</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.50</span></div>
 </div>
 </div></div>
 </aside>
@@ -200,12 +200,11 @@
 <div class="modal-header"><div><div class="eyebrow">LESSON LOOP</div><h2 id="youtube-heading">링크로 MP3 다운로드</h2></div><button type="button" class="icon-button" id="youtube-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
 <form id="youtube-import-form" novalidate>
 <label class="form-field" for="youtube-url"><span>YouTube 영상 또는 MP3 파일 주소</span><input type="url" id="youtube-url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="youtube-status"></label>
-<label class="form-field" id="youtube-direct-row" for="youtube-direct-url" hidden><span>제공받은 MP3 파일 주소 (선택)</span><input type="url" id="youtube-direct-url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-<label class="form-field" for="youtube-source-credit"><span>제작자 · 이용 조건 (선택)</span><input type="text" id="youtube-source-credit" maxlength="1024" placeholder="예: 김민수 · CC BY 4.0"></label>
+<label class="form-field" id="youtube-direct-row" for="youtube-direct-url" hidden><span>이 창에서 받을 MP3 파일 주소</span><input type="url" id="youtube-direct-url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="youtube-status"></label>
 <button type="submit" class="primary-button" id="youtube-convert">MP3 다운로드</button>
-<a id="youtube-provider-link" target="_blank" rel="noopener noreferrer" hidden>YTMP3 열기</a>
-<p class="modal-note" id="youtube-provider-note" hidden>YTMP3는 개인·비상업적 용도로만 이용할 수 있어요. 다운로드 권한이 있는 영상을 사용하세요. <a href="https://ytmp3.gl/terms-of-use/" target="_blank" rel="noopener noreferrer">이용 약관</a></p>
 <p id="youtube-status" class="modal-note" role="status" aria-live="polite"></p>
+<div id="youtube-provider-note" hidden><a id="youtube-provider-link" target="_blank" rel="noopener noreferrer" hidden>YTMP3에서 변환하기 (새 탭)</a>
+<p class="modal-note">YTMP3는 다운로드 권한이 있는 영상에 개인·비상업 용도로 이용할 수 있어요. <a href="https://ytmp3.gl/terms-of-use/" target="_blank" rel="noopener noreferrer">이용 약관</a></p></div>
 <a id="youtube-original-file" class="text-button" target="_blank" rel="noopener noreferrer" hidden>원본 파일 주소 열기 (새 탭)</a>
 <div id="youtube-result" class="button-row" hidden><a id="youtube-save" class="secondary-button" download>MP3 파일 저장</a> <button type="button" class="secondary-button" id="youtube-add">곡 목록에 추가</button></div>
 <details id="youtube-source-details"><summary>원본 출처 주소 · 메모 저장</summary>
@@ -602,5 +601,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.49"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.50"></script>
 </body></html>

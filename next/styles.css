@@ -599,6 +599,7 @@ button{touch-action:manipulation}
 #youtube-import-form details[open] > :not(summary){margin-block-start:10px}
 #youtube-import-form :is(a,button,input,textarea,summary):focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 #youtube-import-form .modal-note a{color:var(--text);text-underline-offset:3px}
+#youtube-provider-link{display:inline-block;margin-block-end:4px;color:var(--text);text-underline-offset:3px}
 #youtube-local-import{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:14px}
 #youtube-status:empty,#youtube-import-form [hidden]{display:none}
 #youtube-status[data-kind=error]{color:#ffc3ab}

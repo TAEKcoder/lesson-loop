@@ -79,7 +79,7 @@ export function createYouTubeImport({doc, capture, current, add}) {
   const provider = get('youtube-provider-link'), original = get('youtube-original-file');
   const feedback = get('youtube-status'), picker = get('youtube-choose-file'), file = get('youtube-file');
   const addButton = get('youtube-add'), result = get('youtube-result'), save = get('youtube-save');
-  const sourceUrl = get('youtube-source-url'), credit = get('youtube-source-credit'), memo = get('youtube-credit-save');
+  const sourceUrl = get('youtube-source-url'), memo = get('youtube-credit-save');
   let session = null, adding = null, request = null, recording = null, blobUrl = '', memoUrl = '', lastVideo = null;
 
   function note(text,kind='') {feedback.textContent=text; feedback.dataset.kind=kind;}
@@ -88,7 +88,7 @@ export function createYouTubeImport({doc, capture, current, add}) {
     const locked = !!request || !!adding, home = session?.target.kind === 'download';
     convert.disabled = locked || !!recording;
     picker.disabled = file.disabled = addButton.disabled = locked || home;
-    input.disabled = direct.disabled = sourceUrl.disabled = credit.disabled = !!adding;
+    input.disabled = direct.disabled = sourceUrl.disabled = !!adding;
   }
   function clearDownload() {
     request?.abort(); request = null; recording = null;
@@ -106,29 +106,26 @@ export function createYouTubeImport({doc, capture, current, add}) {
     const address = directAddress(input.value);
     return address ? address.origin + address.pathname : '';
   }
-  function attribution() {
+  function checkedSourceUrl() {
     const value = sourceUrl.value.trim(), video = youtubeVideoId(value);
-    return readTrackSource({sourceUrl:video ? 'https://www.youtube.com/watch?v=' + video : value || inferredSource(),
-      sourceCredit:credit.value});
-  }
-  function checkedAttribution() {
-    try {return attribution();}
-    catch(error) {
+    try {
+      return readTrackSource({sourceUrl:video ? 'https://www.youtube.com/watch?v=' + video : value || inferredSource()}).sourceUrl;
+    } catch(error) {
       get('youtube-source-details').open = true;
-      (credit.value.trim().length > 1024 ? credit : sourceUrl).focus();
+      sourceUrl.focus();
       note(error.message,'error'); return null;
     }
   }
   function onAddressChange() {
     clearDownload(); clearMemo(); input.removeAttribute('aria-invalid'); direct.removeAttribute('aria-invalid');
-    provider.removeAttribute('href');
     const video = youtubeVideoId(input.value);
     get('youtube-direct-row').hidden = !video;
     if (!video || video !== lastVideo) direct.value = '';
     lastVideo = video;
     const external = !!video && !direct.value.trim();
-    get('youtube-provider-note').hidden = !external;
-    convert.textContent = external ? 'YTMP3로 다운로드 (새 탭)' : 'MP3 다운로드';
+    get('youtube-provider-note').hidden = provider.hidden = !external;
+    if (external) provider.href = 'https://ytmp3.gl/#' + video + '/mp3';
+    else provider.removeAttribute('href');
     sourceUrl.placeholder = inferredSource() || 'https://…'; note('');
   }
   function open() {
@@ -148,11 +145,12 @@ export function createYouTubeImport({doc, capture, current, add}) {
     const active = session;
     if (!isCurrent(active)) {note('수업이 바뀌었어요. 현재 수업에서 다시 열어 주세요.', 'error');return;}
     if (adding || request || recording) return;
-    if (!checkedAttribution()) return;
+    if (checkedSourceUrl() === null) return;
     const video = youtubeVideoId(input.value);
     if (video && !direct.value.trim()) {
-      provider.href = 'https://ytmp3.gl/#' + video + '/mp3'; provider.click();
-      note('새 탭에서 MP3를 저장하세요. 탭이 열리지 않으면 팝업을 허용하고 다시 눌러 주세요.'); return;
+      direct.setAttribute('aria-invalid','true');
+      note('이 창에서 다운로드하려면 MP3 파일 주소를 입력해 주세요. 곡을 목록에 추가하면 영상 링크가 출처로 저장됩니다.');
+      direct.focus(); return;
     }
     const field = video ? direct : input, address = directAddress(field.value);
     if (!address) {
@@ -192,14 +190,17 @@ export function createYouTubeImport({doc, capture, current, add}) {
     }
   };
   input.oninput = direct.oninput = onAddressChange;
-  sourceUrl.oninput = credit.oninput = clearMemo;
+  sourceUrl.oninput = clearMemo;
+  provider.onclick = event => {
+    if (!isCurrent(session) || adding || request || checkedSourceUrl() === null) event.preventDefault();
+  };
   memo.onclick = event => {
+    const url = checkedSourceUrl();
+    if (url === null) {event.preventDefault();return;}
     try {
-      const info = attribution();
-      if (!info.sourceUrl && !info.sourceCredit) throw new Error('출처 주소나 제작자·이용 조건을 먼저 입력해 주세요.');
+      if (!url) throw new Error('출처로 저장할 주소를 먼저 입력해 주세요.');
       clearMemo();
-      const text = [info.sourceCredit, info.sourceUrl].filter(Boolean).join('\n') + '\n';
-      memoUrl = win.URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+      memoUrl = win.URL.createObjectURL(new Blob([url,'\n'],{type:'text/plain;charset=utf-8'}));
       memo.href = memoUrl; memo.download = (recording ? recording.name.replace(/\.mp3$/iu,'') + ' - ' : '') + '음원 출처.txt';
     } catch(error) {event.preventDefault();note(error.message,'error');}
   };
@@ -209,15 +210,15 @@ export function createYouTubeImport({doc, capture, current, add}) {
   async function attach(track) {
     const active = session;
     if (!track || !canAdd(active)) return;
-    const info = checkedAttribution();
-    if (!info) return;
+    const url = checkedSourceUrl();
+    if (url === null) return;
     adding = active; controls();
     try {
       note('선택한 MP3를 확인하고 있어요.');
       if (!track.size || !/\.mp3$/iu.test(track.name) || !hasMp3Header(new Uint8Array(await track.slice(0,10).arrayBuffer())))
         throw new Error('재생할 수 있는 MP3 파일을 선택해 주세요.');
       if (!isCurrent(active)) return;
-      await add(track,{...active.target,...info},() => isCurrent(active));
+      await add(track,url ? {...active.target,sourceUrl:url} : active.target,() => isCurrent(active));
       if (session === active && dialog.open) dialog.close();
     } catch(error) {
       if (session === active && dialog.open) note(error.message || 'MP3를 추가하지 못했어요.', 'error');

@@ -22,7 +22,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.49';
+import AudioEngine from './audio-engine.js?v=1.7.50';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -1983,7 +1983,7 @@ function showSettings(){
  </section>`;
  const downloadSection=`<section class="settings-section" aria-labelledby="settings-mp3-title">
   <h3 id="settings-mp3-title">링크로 음원 받기</h3>
-  <p class="modal-note">MP3 파일 링크로 바로 저장하거나 YouTube 링크를 YTMP3에서 열 수 있습니다. 곡을 추가할 때 출처도 함께 기록하세요.</p>
+  <p class="modal-note">MP3 파일 주소를 넣으면 이 창에서 다운로드할 수 있어요. 수업곡이나 준비운동 목록에 추가하면 원본 링크도 함께 저장됩니다.</p>
   <div class="button-row">
    <button type="button" class="secondary-button" id="settings-mp3-download" aria-haspopup="dialog" aria-controls="youtube-import-dialog">링크로 MP3 다운로드</button>
   </div>
