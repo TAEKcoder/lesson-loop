@@ -22,6 +22,30 @@ function existingLibrary() {
 
 const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
 
+test('the file and its credit commit together, survive a relink and clear on ordinary replacement', () => {
+  const library = existingLibrary(), song=library.teachers[0].tracks[0];
+  const file = new File(['audio'],'리듬.wav');
+  const media = new Map([[file,{duration:95,audioInfo:{}}]]);
+  const source = {sourceUrl:'https://example.org/artist',sourceCredit:'  작곡가 · CC BY  '};
+  mergeMaterialRows(library,[{...chosen,file,...source}],media);
+  assert.equal(song.sourceCredit,'작곡가 · CC BY');assert.equal(song.sourceUrl,source.sourceUrl);
+  const originalRecording=song.recordingId;
+  mergeMaterialRows(library,[{...chosen,expectedRecordingId:originalRecording,sourceCredit:'새 표기'}],new Map());
+  assert.equal(song.sourceUrl,source.sourceUrl);
+  song.hasAudio=false;
+  mergeMaterialRows(library,[{...chosen,file}],media);
+  assert.equal(song.sourceCredit,'새 표기');assert.equal(song.recordingId,originalRecording);
+  const replacement=new File(['different'],file.name);
+  mergeMaterialRows(library,[{...chosen,file:replacement}],new Map([[replacement,{duration:95,audioInfo:{}}]]));
+  assert.notEqual(song.recordingId,originalRecording);
+  assert.equal(song.sourceUrl,undefined);assert.equal(song.sourceCredit,undefined);
+  assert.throws(()=>mergeMaterialRows(library,[{...chosen,expectedRecordingId:originalRecording,...source}],new Map()),/바뀌었습니다/);
+  const added=mergeMaterialRows(library,[{warmup:true,createNew:true,title:'준비운동',file,...source}],media);
+  assert.equal(added.audio[0].blob,file);
+  assert.equal(library.warmupTracks[1].sourceUrl,source.sourceUrl);
+  assert.equal(library.warmupTracks[0].sourceUrl,undefined);
+});
+
 test('a user file with the same name replaces the built-in practice designation', () => {
   const library=existingLibrary(), song=library.teachers[0].tracks[0];
   const practice=new File(['demo'],'테스트 음원.wav'), userFile=new File(['class'],'테스트 음원.wav');
@@ -176,7 +200,8 @@ test('reconnecting by stable track ID applies the new original file, title and e
   const media=new Map([[file,info]]);
   const result=mergeMaterialRows(library,[row],media);
   const expected={...before.teachers[0].tracks[0],title:'다른 곡',artist:'',fileName:file.name,
-    expectedFile:file.name,duration:info.duration,audioInfo:info.audioInfo};
+    expectedFile:file.name,duration:info.duration,audioInfo:info.audioInfo,recordingId:result.library.teachers[0].tracks[0].recordingId};
+  assert.equal(typeof expected.recordingId,'string');
   delete expected.peaks;
   delete expected.waveform;
   before.teachers[0].tracks[0]=expected;

@@ -1,6 +1,7 @@
 import { trackFileTitle, coverFileIdentity, matchedFilenameTags } from './track-identity.js';
-import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher, readWeekRecords, validWeekRecord, mergeWeekRecordFields } from './library-model.js';
+import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher, readWeekRecords, validWeekRecord, mergeWeekRecordFields, sameSourceRecording, setTrackSource } from './library-model.js';
 import { openDB, writeOriginalAudio } from './storage.js';
+const recordingIds = new WeakMap();
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
 export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false, classProfile} = {}) {
   if (!rows.length && !classProfile) throw new Error('적용할 수업이나 준비운동 곡을 선택해 주세요.');
@@ -56,6 +57,8 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
       if (!song) throw new Error('선택한 곡을 찾을 수 없습니다. 곡을 다시 선택해 주세요.');
     }
     if (touched.has(song.id)) throw new Error(`‘${title}’ 곡이 두 번 선택됐습니다. 같은 곡의 자료를 한 항목에 모아 주세요.`);
+    if ('expectedRecordingId' in row && row.expectedRecordingId !== song.recordingId)
+      throw new Error('편집 중에 음원이 바뀌었습니다. 곡 정보를 다시 열어 주세요.');
     touched.add(song.id);
     const filename=row.file?.name || song.fileName;
     const fileTeacher=row.file ? teacher?.name : song.fileTeacher || teacher?.name;
@@ -84,6 +87,12 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
       // Relinking a matching file to a settings-only backup keeps its chosen cover.
       // Explicitly replacing a connected recording starts with that recording's artwork.
       const originalName=song.fileName || song.expectedFile;
+      const relinking = !song.hasAudio && sameSourceRecording(song, {fileName:row.file.name,duration:info.duration});
+      if (!relinking) setTrackSource(song, {});
+      if (!relinking || !song.recordingId) {
+        if (!recordingIds.has(row.file)) recordingIds.set(row.file, crypto.randomUUID());
+        song.recordingId = recordingIds.get(row.file);
+      }
       if (originalName && originalName.normalize('NFC')!==row.file.name.normalize('NFC')) delete song.volumePercent;
       if (song.manualCover && (song.hasAudio || originalName?.normalize('NFC')!==row.file.name.normalize('NFC'))) delete song.manualCover;
       song.fileName=row.file.name; song.expectedFile=row.file.name; song.hasAudio=true;
@@ -97,6 +106,9 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
       delete song.peaks;
       delete song.waveform;
       audio.push({id:song.id,blob:row.file});
+    }
+    if (row.sourceUrl !== undefined || row.sourceCredit !== undefined) {
+      setTrackSource(song, {sourceUrl:row.sourceUrl ?? song.sourceUrl, sourceCredit:row.sourceCredit ?? song.sourceCredit});
     }
     if (!row.warmup) {
       for (const [i,w] of (row.weeks || []).entries()) {

@@ -22,7 +22,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.48';
+import AudioEngine from './audio-engine.js?v=1.7.49';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -31,8 +31,8 @@ import { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDu
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
 import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
-import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles } from './library-model.js';
-import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackVolumes, getAudio, putAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
+import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles, sameSourceRecording, setTrackSource } from './library-model.js';
+import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackSettings, getAudio, putAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
 // Share the four original week cards (including a partially edited time) across window sizes.
 const wideWeeks=window.matchMedia('(min-width:1101px) and (min-height:501px), (min-width:1441px)');
@@ -396,6 +396,12 @@ function render(){
   if(homeOpen){renderedSelection=null;renderSidebar();classHome.render(library.teachers,audioRevisions,isExampleClass);return;}
   const t=teacher(), song=track();
   renderedSelection={mode:library.playbackMode,trackId:song?.id};
+  $('cover-review-attribution').hidden=!(song?.sourceCredit||song?.sourceUrl);
+  $('cover-review-credit').textContent=song?.sourceCredit||'';
+  const sourceLink=$('cover-review-source');
+  sourceLink.hidden=!song?.sourceUrl;
+  if(song?.sourceUrl)sourceLink.href=song.sourceUrl;
+  else sourceLink.removeAttribute('href');
   albumCover.update(song,coverSource?.id===song?.id ? coverSource?.blob : null,isWarmup()?'':t?.name);
   renderSidebar();
   $('breadcrumb-teacher').textContent=isWarmup()?'준비운동곡':`${t.name} 선생님`;
@@ -1039,7 +1045,7 @@ function directAudioTarget(){
    wasPlaying:engine.isPlaying||engine.state==='starting'||engine.state==='stopping'||engine.rateChanging||warmupQueue.busy};
 }
 let directQueue=Promise.resolve(),directPending=0;
-function addPlayerAudio(files,target=directAudioTarget(),{weeks,builtInPractice=false,canCommit,throwOnError=false}={}){
+function addPlayerAudio(files,target=directAudioTarget(),{weeks,builtInPractice=false,canCommit,throwOnError=false,sourceUrl,sourceCredit}={}){
  const list=Array.from(files),panel=$('empty-upload-panel'),status=$('player-file-status');
  function report(message,error=false){
    if(!homeOpen && !panel.hidden && target.warmup===isWarmup() && (target.warmup||target.teacherId===teacher()?.id))status.textContent=message;
@@ -1064,7 +1070,7 @@ function addPlayerAudio(files,target=directAudioTarget(),{weeks,builtInPractice=
          const trackId=rows.length===0?slot?.id:undefined;
          // Preset week ranges (the test track) apply only to the first class song.
          const preset=weeks&&!target.warmup&&rows.length===0?{weeks}:{};
-         rows.push({teacherId:owner?.id,warmup:target.warmup,trackId,fillIfEmpty:Boolean(trackId),createNew:!trackId,file,builtInPractice,...identity,titleEdited:false,artistEdited:false,...preset});
+         rows.push({teacherId:owner?.id,warmup:target.warmup,trackId,fillIfEmpty:Boolean(trackId),createNew:!trackId,file,builtInPractice,...identity,titleEdited:false,artistEdited:false,...preset,sourceUrl,sourceCredit});
          media.set(file,metadata);
        }catch(error){errors.push(error.message);}
      }
@@ -1976,8 +1982,8 @@ function showSettings(){
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
  const downloadSection=`<section class="settings-section" aria-labelledby="settings-mp3-title">
-  <h3 id="settings-mp3-title">YouTube MP3 다운로드</h3>
-  <p class="modal-note">YouTube 링크를 입력하면 YTMP3가 새 탭에서 열립니다.</p>
+  <h3 id="settings-mp3-title">링크로 음원 받기</h3>
+  <p class="modal-note">MP3 파일 링크로 바로 저장하거나 YouTube 링크를 YTMP3에서 열 수 있습니다. 곡을 추가할 때 출처도 함께 기록하세요.</p>
   <div class="button-row">
    <button type="button" class="secondary-button" id="settings-mp3-download" aria-haspopup="dialog" aria-controls="youtube-import-dialog">링크로 MP3 다운로드</button>
   </div>
@@ -2068,7 +2074,7 @@ async function exportBackup(includeAudio){
   await saveChain.catch(()=>{});
   const stored=await readLibrary().catch(()=>null);
   const records=withStoredWeekRecords(snapshot,stored);
-  const result={type:'lessonloop-backup',version:1,createdAt:new Date().toISOString(),library:persistenceOK?withStoredTrackVolumes(records,stored):records,audio:[]};
+  const result={type:'lessonloop-backup',version:1,createdAt:new Date().toISOString(),library:persistenceOK?withStoredTrackSettings(records,stored):records,audio:[]};
   const missing=[];
   if(includeAudio){
     for(const song of allLibraryTracks(result.library)){
@@ -2120,6 +2126,11 @@ async function importBackup(file){
       if(song.hasAudio){
         // A settings-only restore keeps this device's file, even if the backup used another song under the same ID.
         const previous=previousTracks.get(song.id);
+        if(!sameSourceRecording(song,previous)){
+          setTrackSource(song,previous);
+          if(previous?.recordingId)song.recordingId=previous.recordingId;
+          else delete song.recordingId;
+        }
         if(hasDetailedWaveform(previous?.waveform))song.waveform=previous.waveform;
         else delete song.waveform;
         if(previous?.peaks?.length)song.peaks=previous.peaks;
@@ -2168,7 +2179,7 @@ const openYouTubeImport=createYouTubeImport({
    return !homeOpen&&isWarmup()===destination.warmup&&
      (destination.warmup||teacher()?.id===destination.teacherId)&&destination.source===switching;
  },
- add:(file,{destination},canCommit)=>addPlayerAudio([file],destination,{canCommit,throwOnError:true})
+ add:(file,{destination,sourceUrl,sourceCredit},canCommit)=>addPlayerAudio([file],destination,{sourceUrl,sourceCredit,canCommit,throwOnError:true})
 });
 $('empty-youtube-import').onclick=openYouTubeImport;
 $('playlist-youtube-import').onclick=openYouTubeImport;

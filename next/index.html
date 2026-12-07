@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.48">
+<html lang="ko" data-release="1.7.49">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -57,7 +57,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.48</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.49</span></div>
 </div>
 </div></div>
 </aside>
@@ -94,7 +94,7 @@
   </button>
   <button id="empty-test-track" class="empty-test-track" type="button" aria-describedby="empty-test-track-hint"><svg aria-hidden="true"><use href="#i-play"/></svg>테스트 음원 추가하기</button>
   <span id="empty-test-track-hint" class="empty-upload-hint">가사 없는 2분 19초짜리 연습용 댄스곡을 곡 목록에 추가하고 1~4주차 시간을 채워, 바로 재생해 볼 수 있습니다.</span>
-  <div id="empty-player-actions" class="empty-player-actions"><button type="button" class="open-playlist" id="empty-youtube-import" aria-haspopup="dialog" aria-controls="youtube-import-dialog"><svg aria-hidden="true"><use href="#i-plus"/></svg>YouTube에서 MP3 가져오기</button></div>
+  <div id="empty-player-actions" class="empty-player-actions"><button type="button" class="open-playlist" id="empty-youtube-import" aria-haspopup="dialog" aria-controls="youtube-import-dialog"><svg aria-hidden="true"><use href="#i-plus"/></svg>링크로 MP3 다운로드</button></div>
   <span id="player-file-status" class="empty-upload-status" role="status" aria-live="polite"></span>
   <input id="player-audio-file" type="file" multiple accept="audio/*,.mp3,.wav,.wave,.flac,.m4a,.aac,.ogg,.opus,.aiff,.aif,.webm" hidden>
 </div>
@@ -180,7 +180,8 @@
 <tbody><tr><th scope="row">가수</th><td id="cover-query-artist"></td><td id="cover-credit-artist"></td></tr>
 <tr><th scope="row">곡명</th><td id="cover-query-title"></td><td id="cover-credit-title"></td></tr></tbody></table>
 <p class="cover-review-filename">연결한 파일 <span id="cover-review-filename"></span></p>
-<div class="modal-actions"><button type="button" class="secondary-button" id="cover-review-replace">음원 교체</button><button type="button" class="secondary-button" id="cover-review-edit">곡명·가수 수정</button><button type="button" class="primary-button" id="cover-review-search">다시 검색</button></div>
+<p class="cover-review-filename" id="cover-review-attribution" hidden>음원 출처 <span id="cover-review-credit"></span> <a id="cover-review-source" target="_blank" rel="noopener noreferrer">원본 링크</a></p>
+<div class="modal-actions"><button type="button" class="secondary-button" id="cover-review-replace">음원 교체</button><button type="button" class="secondary-button" id="cover-review-edit">곡 정보 수정</button><button type="button" class="primary-button" id="cover-review-search">다시 검색</button></div>
 <form id="cover-link-form" novalidate>
 <label for="cover-link-url">커버 이미지 링크</label>
 <div class="cover-link-entry"><input id="cover-link-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="https://…" aria-describedby="cover-link-status"><button type="submit" class="secondary-button" id="cover-link-preview" disabled>미리보기</button></div>
@@ -192,21 +193,28 @@
 <dialog id="playlist-dialog" aria-labelledby="lesson-list-heading">
 <section class="warmup-library hidden" id="warmup-library" aria-labelledby="warmup-heading"><div class="section-heading"><div><h2 id="warmup-heading">준비운동 재생목록 <span id="warmup-count">0 TRACKS</span></h2></div><button class="text-button" id="add-warmup"><svg aria-hidden="true"><use href="#i-plus"/></svg> 준비운동곡 추가</button></div><div class="playlist-table-header" aria-hidden="true"><span>순서</span><span>준비운동곡</span><span>재생 시간</span><span>관리</span></div><div id="warmup-list" class="warmup-playlist"></div></section>
 <section class="track-library" id="lesson-library" aria-labelledby="lesson-list-heading"><div class="section-heading compact"><h2 id="lesson-list-heading">수업 곡 목록 <span id="song-count">1 TRACK</span></h2><button class="text-button" id="add-track"><svg><use href="#i-plus"/></svg> 곡 추가</button></div><div id="track-list"></div></section>
-<div class="playlist-dialog-footer"><button type="button" class="secondary-button" id="playlist-youtube-import" aria-haspopup="dialog" aria-controls="youtube-import-dialog"><svg aria-hidden="true"><use href="#i-plus"/></svg> YouTube에서 MP3 가져오기</button><button type="button" class="secondary-button" id="close-playlist">닫기</button></div>
+<div class="playlist-dialog-footer"><button type="button" class="secondary-button" id="playlist-youtube-import" aria-haspopup="dialog" aria-controls="youtube-import-dialog"><svg aria-hidden="true"><use href="#i-plus"/></svg> 링크로 MP3 다운로드</button><button type="button" class="secondary-button" id="close-playlist">닫기</button></div>
 <div class="song-menu" id="song-menu" popover role="menu" aria-label="곡 메뉴" hidden><button type="button" role="menuitem" data-song-action="edit">곡 정보 수정</button><button type="button" role="menuitem" data-song-action="replace" id="song-menu-replace">음원 교체</button><button type="button" role="menuitem" data-song-action="delete" class="song-menu-danger">곡 삭제</button></div>
 </dialog>
 <dialog id="youtube-import-dialog" aria-labelledby="youtube-heading">
-<div class="modal-header"><div><div class="eyebrow">LESSON LOOP</div><h2 id="youtube-heading">YouTube에서 MP3 가져오기</h2></div><button type="button" class="icon-button" id="youtube-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<div class="modal-header"><div><div class="eyebrow">LESSON LOOP</div><h2 id="youtube-heading">링크로 MP3 다운로드</h2></div><button type="button" class="icon-button" id="youtube-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
 <form id="youtube-import-form" novalidate>
-<label class="form-field" for="youtube-url"><span>YouTube 영상 링크</span><input type="url" id="youtube-url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="youtube-status" required></label>
-<button type="submit" class="primary-button" id="youtube-convert">YTMP3로 다운로드 (새 탭)</button>
+<label class="form-field" for="youtube-url"><span>YouTube 영상 또는 MP3 파일 주소</span><input type="url" id="youtube-url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="youtube-status"></label>
+<label class="form-field" id="youtube-direct-row" for="youtube-direct-url" hidden><span>제공받은 MP3 파일 주소 (선택)</span><input type="url" id="youtube-direct-url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label class="form-field" for="youtube-source-credit"><span>제작자 · 이용 조건 (선택)</span><input type="text" id="youtube-source-credit" maxlength="1024" placeholder="예: 김민수 · CC BY 4.0"></label>
+<button type="submit" class="primary-button" id="youtube-convert">MP3 다운로드</button>
 <a id="youtube-provider-link" target="_blank" rel="noopener noreferrer" hidden>YTMP3 열기</a>
-<p class="modal-note">새 탭에서 MP3를 다운로드하세요. YTMP3는 개인·비상업적 용도로만 이용할 수 있어요. 다운로드 권한이 있는 영상 링크를 사용하세요. <a href="https://ytmp3.gl/terms-of-use/" target="_blank" rel="noopener noreferrer">이용 약관</a></p>
+<p class="modal-note" id="youtube-provider-note" hidden>YTMP3는 개인·비상업적 용도로만 이용할 수 있어요. 다운로드 권한이 있는 영상을 사용하세요. <a href="https://ytmp3.gl/terms-of-use/" target="_blank" rel="noopener noreferrer">이용 약관</a></p>
+<p id="youtube-status" class="modal-note" role="status" aria-live="polite"></p>
+<a id="youtube-original-file" class="text-button" target="_blank" rel="noopener noreferrer" hidden>원본 파일 주소 열기 (새 탭)</a>
+<div id="youtube-result" class="button-row" hidden><a id="youtube-save" class="secondary-button" download>MP3 파일 저장</a> <button type="button" class="secondary-button" id="youtube-add">곡 목록에 추가</button></div>
+<details id="youtube-source-details"><summary>원본 출처 주소 · 메모 저장</summary>
+<label class="form-field" for="youtube-source-url"><span>원본 출처 주소</span><input type="url" id="youtube-source-url" maxlength="4096" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<a class="text-button" id="youtube-credit-save" href="#" download="음원 출처.txt">출처 메모 저장 (.txt)</a></details>
 <div id="youtube-local-import" hidden>
 <p class="modal-note">다운로드한 MP3를 <strong id="youtube-destination"></strong>에 추가할 수 있어요.</p>
 <button type="button" class="secondary-button" id="youtube-choose-file">저장한 MP3 선택</button><input id="youtube-file" type="file" accept="audio/mpeg,.mp3" hidden>
 </div>
-<p id="youtube-status" class="modal-note" role="status" aria-live="polite"></p>
 </form></dialog>
 <dialog id="class-manager" aria-labelledby="manager-title"><div class="modal-header"><h2 id="manager-title">수업 관리</h2><button type="button" class="icon-button" id="manager-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="manager-body"></div></dialog>
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
@@ -594,5 +602,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.48"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.49"></script>
 </body></html>

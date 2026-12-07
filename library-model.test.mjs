@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, repairFilenameTitles, readWeekRecords, parseWeekRecord } from './next/library-model.js';
+import { normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, repairFilenameTitles, readWeekRecords, parseWeekRecord, readTrackSource, sameSourceRecording } from './next/library-model.js';
 import { artworkIdentity } from './next/track-identity.js';
 
 const lesson = () => ({id:'song',title:'수업곡',weeks:Array.from({length:4},(_,i)=>({start:i*10,end:(i+1)*10}))});
@@ -8,6 +8,37 @@ const legacy = () => ({version:1,selectedTeacher:'teacher',selectedTrack:'song',
  settings:{rate:.8,volume:0,fade:2,repeat:true},teachers:[{id:'teacher',name:'쏠라',schedule:'화요일',tracks:[lesson()]}]});
 const backup = library => ({type:'lessonloop-backup',version:1,library,audio:[]});
 const audio = id => ({id,data:'data:audio/mpeg;base64,YXVkaW8=',type:'audio/mpeg',name:'음원.mp3'});
+
+test('source credits follow each recording through settings and full backups', () => {
+  const original = legacy();
+  Object.assign(original.teachers[0].tracks[0], {sourceCredit:'작곡가 · CC BY', sourceUrl:'https://artist.example/work', recordingId:'studio'});
+  original.warmupTracks = [{id:'warm',title:'준비',sourceCredit:'연주자'}];
+  const snapshot = backup(original);
+  for (const audioEntries of [[], [audio('song'), audio('warm')]]) {
+    snapshot.audio = audioEntries;
+    const restored = normalizeLibrary(validateBackup(JSON.parse(JSON.stringify(snapshot))).library);
+    assert.deepEqual(allLibraryTracks(restored).map(readTrackSource), [
+      {sourceUrl:'https://artist.example/work',sourceCredit:'작곡가 · CC BY'},
+      {sourceUrl:'',sourceCredit:'연주자'}
+    ]);
+  }
+  assert.deepEqual(readTrackSource(lesson()),{sourceUrl:'',sourceCredit:''});
+  for(const invalid of ['javascript:alert(1)','//artist.example/x','https://pw@example.com/x','https://example.org\\@example.com/x',42]){
+    original.warmupTracks[0].sourceUrl=invalid;
+    assert.throws(()=>validateBackup(snapshot), /원본 링크/);
+  }
+  original.warmupTracks[0].sourceUrl='';
+  original.warmupTracks[0].sourceCredit={};
+  assert.throws(()=>validateBackup(snapshot),/출처/);
+});
+
+test('settings-only restore identifies the actual recording under a reused track ID', () => {
+  const saved={id:'track',recordingId:'first',fileName:'연습곡.mp3',duration:32};
+  assert.equal(sameSourceRecording(saved,{...saved,recordingId:'replacement'}),false);
+  assert.equal(sameSourceRecording(saved,{...saved,fileName:'이름수정.mp3'}),true);
+  assert.equal(sameSourceRecording(saved,{fileName:saved.fileName.normalize('NFD'),duration:32.002}),true);
+  assert.equal(sameSourceRecording(saved,{fileName:saved.fileName,duration:27}),false);
+});
 
 test('track levels round-trip per recording, including zero, independently of the master', () => {
   const library = legacy();

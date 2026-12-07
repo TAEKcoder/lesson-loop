@@ -92,28 +92,36 @@ export function withStoredWeekRecords(library, stored) {
   });
   return {...library, teachers};
 }
-// An ordinary save must not roll back a level adjusted on another track or in another tab.
-export function withStoredTrackVolumes(library, stored, editedTrackId) {
+// File imports and source edits commit atomically in the material transaction.
+// A later playback-settings save from an older window must keep those values.
+export function withStoredTrackSettings(library, stored, editedTrackId) {
   if (!stored) return library;
-  const levels = new Map(allLibraryTracks(stored).map(song => [song.id, song.volumePercent]));
+  const tracks = new Map(allLibraryTracks(stored).map(song => [song.id, song]));
   function merge(song) {
-    if (song.id === editedTrackId || !levels.has(song.id) || levels.get(song.id) === song.volumePercent) return song;
-    const copy = {...song};
-    const level = levels.get(song.id);
-    if (level === undefined) delete copy.volumePercent;
-    else copy.volumePercent = level;
+    const latest = tracks.get(song.id);
+    if (!latest) return song;
+    const keys = ['sourceUrl', 'sourceCredit', 'recordingId'];
+    if (song.id !== editedTrackId) keys.push('volumePercent');
+    let copy = song;
+    for (const key of keys) {
+      if (latest[key] === song[key]) continue;
+      if (copy === song) copy = {...song};
+      if (latest[key] === undefined) delete copy[key];
+      else copy[key] = latest[key];
+    }
     return copy;
   }
   const result = {...library, teachers:library.teachers.map(t => t.tracks ? {...t, tracks:t.tracks.map(merge)} : t)};
   if (library.warmupTracks) result.warmupTracks = library.warmupTracks.map(merge);
   return result;
 }
+export const withStoredTrackVolumes = withStoredTrackSettings;
 export async function saveLibrary(library, editedTrackId) {
   await transaction('library', 'readwrite', store => {
     const request = store.get('main');
     request.onsuccess = () => {
       const merged = withStoredWeekRecords(library, request.result);
-      store.put(withStoredTrackVolumes(merged, request.result, editedTrackId), 'main');
+      store.put(withStoredTrackSettings(merged, request.result, editedTrackId), 'main');
     };
     return request;
   });

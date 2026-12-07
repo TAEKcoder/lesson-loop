@@ -64,6 +64,16 @@ test('saving one song level preserves other tabs’ song levels and master edits
   assert.equal(withStoredTrackVolumes(draft,saved).teachers[0].tracks[0].volumePercent,undefined);
 });
 
+test('a volume or ordinary save keeps the latest local attribution and cannot revive a removed credit', async () => {
+  const {withStoredTrackSettings} = await import('./next/storage.js');
+  const draft = {teachers:[{id:'a',tracks:[{id:'s',sourceUrl:'https://old.example/m',sourceCredit:'old',volumePercent:60}]}],warmupTracks:[{id:'w',sourceCredit:'removed'}]};
+  const stored = {teachers:[{id:'a',tracks:[{id:'s',sourceCredit:'latest',recordingId:'new'}]}],warmupTracks:[{id:'w'}]};
+  const merged=withStoredTrackSettings(draft,stored,'s');
+  assert.deepEqual(merged.teachers[0].tracks[0],{id:'s',sourceCredit:'latest',recordingId:'new',volumePercent:60});
+  assert.deepEqual(merged.warmupTracks,[{id:'w'}]);
+  assert.equal(draft.teachers[0].tracks[0].sourceCredit,'old');
+});
+
 test('quota errors leave the existing library intact without retrying the audio write', async () => {
   const {writeOriginalAudio}=await import('./next/storage.js?original-quota');
   const failure=new DOMException('Quota exceeded','QuotaExceededError');

@@ -1,7 +1,7 @@
 import { changeDialogPanel } from './interaction-motion.js';
 import { trackFileTitle, readTrackIdentity } from './track-identity.js';
 import { readManualWeeks, enableWeekTimeShortcuts, formatWeekField } from './material-import-dialog.js';
-import { readWeekRecords, parseWeekRecord, changedWeekRecordFields } from './library-model.js';
+import { readWeekRecords, parseWeekRecord, changedWeekRecordFields, readTrackSource, sameSourceRecording } from './library-model.js';
 
 /** The three panels share one form. Tab and track switches preserve every unsaved draft. */
 export function openClassManager({classProfile, warmup, tracks, songId, initialTab, focusWeek, focusRecord=false, initSchedulePicker, save, openTool, onFirstClassSaved}) {
@@ -17,6 +17,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     if (!drafts.has(id)) {
       const song=tracks.find(item=>item.id===id);
       drafts.set(id,{song,title:song?.title||'',artist:song?.artist||'',file:null,fileIdentity:null,
+        ...readTrackSource(song),
         fields:Array.from({length:4},(_,i)=>({start:formatWeekField(song?.weeks?.[i]?.start),end:formatWeekField(song?.weeks?.[i]?.end)}))});
     }
     return drafts.get(id);
@@ -36,6 +37,10 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
         <input hidden type="file" id="manage-audio-file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff,.webm"></div>
       <label class="form-field"><span>곡명</span><input type="text" id="manage-title" name="title" maxlength="260" autocomplete="off"></label>
       <label class="form-field"><span>가수</span><input type="text" id="manage-artist" name="artist" maxlength="150" autocomplete="off"></label>
+      <details id="manage-source"><summary>음원 출처</summary>
+        <label class="form-field"><span>제작자 · 이용 조건</span><textarea id="manage-credit" rows="2" maxlength="1024"></textarea></label>
+        <label class="form-field"><span>원본 링크</span><input type="url" id="manage-source-url" maxlength="4096" placeholder="https://" autocomplete="off"></label>
+      </details>
       <div class="manage-tools"><button class="secondary-button" id="manage-trim" type="button">앞뒤 자르기</button>
         <button class="danger-button" id="delete-song" type="button">곡 삭제</button></div>
     </section>
@@ -87,11 +92,14 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   function readFields(){
     const d=draftFor(key);
     d.title=title.value.trim();d.artist=artist.value.trim();
+    d.sourceUrl=get('manage-source-url').value.trim();d.sourceCredit=get('manage-credit').value.trim();
     if(!warmup)d.fields=d.fields.map((_,i)=>({start:get('week-start-'+i).value.trim(),end:get('week-end-'+i).value.trim()}));
   }
   function showDraft(){
     const d=draftFor(key);
     select.value=key;title.value=d.title;artist.value=d.artist;
+    get('manage-source-url').value=d.sourceUrl;get('manage-credit').value=d.sourceCredit;
+    get('manage-source').open=Boolean(d.sourceUrl||d.sourceCredit);
     get('manage-filename').textContent=d.file?.name||d.song?.fileName||'연결한 음원 없음';
     get('manage-connect').textContent=d.file||d.song?.hasAudio?'음원 교체':'음원 연결';
     get('manage-trim').disabled=!(d.song?.hasAudio||d.file);
@@ -118,6 +126,7 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
   }
   function changed(d){
     return Boolean(d.file||d.title!==(d.song?.title||'')||d.artist!==(d.song?.artist||'')||
+      d.sourceUrl!==(d.song?.sourceUrl||'')||d.sourceCredit!==(d.song?.sourceCredit||'')||
       (!warmup&&d.fields.some((field,i)=>field.start!==formatWeekField(d.song?.weeks?.[i]?.start)||field.end!==formatWeekField(d.song?.weeks?.[i]?.end))));
   }
   function recordChanges(focusInvalid=false) {
@@ -164,6 +173,8 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
       for(const [id,d] of drafts){
         if(!changed(d))continue;
         if(!d.title){key=id;showDraft();showPage('song');title.focus();throw new Error('곡명을 입력해 주세요.');}
+        try { readTrackSource(d); }
+        catch(e){key=id;showDraft();showPage('song');get('manage-source').open=true;get('manage-source-url').focus();throw e;}
         let weeks;
         if(!warmup){
           try{weeks=readManualWeeks(d.fields,d.song?.weeks);}
@@ -171,6 +182,9 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
         }
         const row={teacherId:classProfile?.id,trackId:d.song?.id,createNew:!d.song,warmup,
           title:d.title,artist:d.artist,file:d.file,weeks};
+        if(d.sourceUrl!==(d.song?.sourceUrl||'')||(d.freshFile&&d.sourceUrl))row.sourceUrl=d.sourceUrl;
+        if(d.sourceCredit!==(d.song?.sourceCredit||'')||(d.freshFile&&d.sourceCredit))row.sourceCredit=d.sourceCredit;
+        if(d.song&&(row.sourceUrl!==undefined||row.sourceCredit!==undefined))row.expectedRecordingId=d.song.recordingId;
         if (d.file) {
           if (d.fileIdentity.fileTags) row.fileTags=d.fileIdentity.fileTags;
           row.titleEdited=d.title!==d.fileIdentity.title.trim();
@@ -216,6 +230,10 @@ export function openClassManager({classProfile, warmup, tracks, songId, initialT
     const d=draftFor(key);readFields();busyUI(true);
     try{
       const identity=await readTrackIdentity(file,nameField?.value||'');
+      d.freshFile=Boolean(d.file||d.song?.hasAudio||(d.song?.fileName&&!sameSourceRecording(d.song,{fileName:file.name})));
+      if(d.freshFile){
+        d.sourceUrl='';d.sourceCredit='';
+      }
       d.file=file;d.fileIdentity=identity;d.title=identity.title;d.artist=identity.artist;
       showDraft();
     }

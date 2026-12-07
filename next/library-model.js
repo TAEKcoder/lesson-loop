@@ -80,6 +80,38 @@ export function getTrackVolumePercent(song) {
   return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 100;
 }
 
+export function readTrackSource({sourceUrl = '', sourceCredit = ''} = {}) {
+  if (typeof sourceCredit !== 'string' || sourceCredit.trim().length > 1024)
+    throw new Error('음원 출처 표기를 1024자 이내로 입력해 주세요.');
+  if (typeof sourceUrl !== 'string') throw new Error('원본 링크를 확인해 주세요.');
+  const address = sourceUrl.trim();
+  if (address) {
+    let url;
+    try { url = new URL(address); } catch { /* Report the same error for every invalid link. */ }
+    if (!url || !/^https?:\/\//iu.test(address) || !['https:', 'http:'].includes(url.protocol) ||
+        url.username || url.password || address.length > 4096 || /[\s\\\u0000-\u001f\u007f]/u.test(address))
+      throw new Error('원본 링크에 http 또는 https로 시작하는 주소를 입력해 주세요.');
+  }
+  return {sourceUrl:address, sourceCredit:sourceCredit.trim()};
+}
+
+export function setTrackSource(song, source) {
+  const {sourceUrl, sourceCredit} = readTrackSource(source);
+  if (sourceUrl) song.sourceUrl = sourceUrl;
+  else delete song.sourceUrl;
+  if (sourceCredit) song.sourceCredit = sourceCredit;
+  else delete song.sourceCredit;
+}
+
+// Settings-only backups can keep a local recording under the same track ID.
+export function sameSourceRecording(a, b) {
+  if (!a || !b) return false;
+  if (a.recordingId && b.recordingId) return a.recordingId === b.recordingId;
+  const filename = song => (song.fileName || song.expectedFile || '').normalize('NFC');
+  return Boolean(filename(a)) && filename(a) === filename(b) &&
+    (!a.duration || !b.duration || Math.abs(a.duration - b.duration) < 0.05);
+}
+
 /** Library migrations are additive. Existing lesson tracks, ranges and audio IDs stay intact. */
 export function normalizeLibrary(library) {
   if (!isRecord(library)) throw new Error('수업 정보를 읽을 수 없습니다.');
@@ -102,6 +134,10 @@ export function normalizeLibrary(library) {
     if (!isRecord(track)) continue;
     if (track.volumePercent !== undefined) track.volumePercent = getTrackVolumePercent(track);
     if (track.manualCover!=null && !validManualCover(track.manualCover)) delete track.manualCover;
+    if (track.sourceUrl !== undefined || track.sourceCredit !== undefined) {
+      try { setTrackSource(track, track); }
+      catch { setTrackSource(track, {}); }
+    }
     if (track.trim === undefined) track.trim = { start: 0, end: null };
     else if (isRecord(track.trim)) {
       if (track.trim.start === undefined) track.trim.start = 0;
@@ -205,6 +241,9 @@ export function validateBackup(value) {
     if (!isRecord(song) || typeof song.title !== 'string' || !optionalText(song.artist) ||
         !optionalText(song.fileName) || !optionalText(song.expectedFile)) throw new Error(message);
     if (song.manualCover!=null && !validManualCover(song.manualCover)) throw new Error('백업의 앨범 커버를 확인해 주세요.');
+    readTrackSource(song);
+    if (song.recordingId !== undefined && (typeof song.recordingId !== 'string' || !song.recordingId || song.recordingId.length > 80))
+      throw new Error('백업의 음원 정보를 확인해 주세요.');
     if (song.volumePercent !== undefined && song.volumePercent !== getTrackVolumePercent(song)) {
       throw new Error('백업의 곡 음량을 확인해 주세요.');
     }

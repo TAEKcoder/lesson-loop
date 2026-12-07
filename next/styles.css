@@ -592,8 +592,12 @@ button{touch-action:manipulation}
 #youtube-import-dialog{width:min(490px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:clamp(18px,4vw,28px)}
 #youtube-import-form{display:grid;gap:14px}
 #youtube-import-form .form-field,#youtube-import-form p{margin:0}
-#youtube-import-form :is(input[type=url],button){min-height:42px}
-#youtube-url{width:100%;font:inherit;color:var(--text);background:var(--bg);padding:9px 12px;border:1px solid var(--border);border-radius:9px}
+#youtube-import-form :is(input[type=url],input[type=text],button){min-height:42px}
+#youtube-import-form :is(input[type=url],input[type=text],textarea){width:100%;min-width:0;font:inherit;color:var(--text);background:var(--bg);padding:9px 12px;border:1px solid var(--border);border-radius:9px}
+#youtube-import-form details{min-width:0;border-block-start:1px solid var(--border);padding-block-start:8px}
+#youtube-import-form summary{padding-block:5px;color:var(--text);font-weight:600;cursor:pointer}
+#youtube-import-form details[open] > :not(summary){margin-block-start:10px}
+#youtube-import-form :is(a,button,input,textarea,summary):focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 #youtube-import-form .modal-note a{color:var(--text);text-underline-offset:3px}
 #youtube-local-import{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:14px}
 #youtube-status:empty,#youtube-import-form [hidden]{display:none}
