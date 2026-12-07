@@ -59,7 +59,7 @@ def check_windows():
         assert module.startup_value() is None
         def run(name, success=True):
             with (Path(temp)/'setup.log').open('wb') as log:
-                proc = subprocess.run([shell, '/d', '/c', name], cwd=extracted, env=env,
+                proc = subprocess.run([shell, '/d', '/c', '.\\'+name], cwd=extracted, env=env,
                                       stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=80)
             if (proc.returncode == 0) != success:
                 raise AssertionError((Path(temp)/'setup.log').read_text(encoding='utf-8', errors='replace'))
