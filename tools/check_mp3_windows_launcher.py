@@ -117,4 +117,7 @@ def check_windows():
 if __name__ == '__main__':
     if os.name != 'nt':
         sys.exit('This check uses a Windows sign-in and command processor.')
+    # Match the shipped .cmd's -X utf8 even on English-language CI hosts.
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
     check_windows()

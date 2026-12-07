@@ -134,16 +134,16 @@ def ready():
     listener = command(['/usr/sbin/lsof', '-nP', '-a', '-p', str(pid), f'-iTCP:{PORT}', '-sTCP:LISTEN', '-Fn'])
     if f'n127.0.0.1:{PORT}' not in listener.stdout.splitlines():
         return False
-    http = http.client.HTTPConnection('127.0.0.1', PORT, timeout=1)
+    connection = http.client.HTTPConnection('127.0.0.1', PORT, timeout=1)
     try:
-        http.request('GET', '/')
-        response = http.getresponse()
+        connection.request('GET', '/')
+        response = connection.getresponse()
         return (response.status == 200 and response.getheader('Server', '').startswith('LessonLoop/')
                 and b'name="lesson-loop-session"' in response.read(16384))
     except (OSError, http.client.HTTPException):
         return False
     finally:
-        http.close()
+        connection.close()
 
 
 def verify_directory():
