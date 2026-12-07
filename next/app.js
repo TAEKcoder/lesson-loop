@@ -8,6 +8,7 @@ import { createPlayerModeMotion } from './player-mode-motion.js';
 import { createShortcutFeedback } from './shortcut-feedback.js';
 import { bindPlaybackSpace, bindLessonShortcuts, volumeStep } from './playback-shortcut.js';
 import { createMiniPlayer } from './mini-player.js';
+import { createYouTubeImport } from './youtube-import.js';
 import { createFadeMonitor } from './fade-monitor.js';
 import { musicOutputSection, monitorMusicOutput, monitorAuxOutput } from './music-output-meter.js';
 import { createClassHome } from './class-home.js';
@@ -21,7 +22,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.42';
+import AudioEngine from './audio-engine.js?v=1.7.43';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -612,6 +613,7 @@ function renderEmptyPlayer(){
  const panel=$('empty-upload-panel'),button=$('player-empty-drop');
  button.disabled=sourceSwitching||emptyUploadPending||!firstSourceResolved;
  $('empty-test-track').disabled=button.disabled||testTrackPending;
+ $('empty-youtube-import').disabled=button.disabled;
  if((sourceSwitching||!firstSourceResolved)&&!previewingSelection)return;
  const song=track();
  const connected=song && (song.hasAudio || (coverSource?.id===song.id && coverSource.blob));
@@ -1037,15 +1039,16 @@ function directAudioTarget(){
    wasPlaying:engine.isPlaying||engine.state==='starting'||engine.state==='stopping'||engine.rateChanging||warmupQueue.busy};
 }
 let directQueue=Promise.resolve(),directPending=0;
-function addPlayerAudio(files,target=directAudioTarget(),{weeks,builtInPractice=false}={}){
+function addPlayerAudio(files,target=directAudioTarget(),{weeks,builtInPractice=false,canCommit,throwOnError=false}={}){
  const list=Array.from(files),panel=$('empty-upload-panel'),status=$('player-file-status');
  function report(message,error=false){
    if(!homeOpen && !panel.hidden && target.warmup===isWarmup() && (target.warmup||target.teacherId===teacher()?.id))status.textContent=message;
    else toast(message,error);
  }
+ function reject(message){if(throwOnError)throw new Error(message);report(message,true);}
  if(!list.length)return;
- if(!list.every(isAudioFile)){report('음원 파일을 선택해 주세요. 캡처는 자료 가져오기에서 추가할 수 있어요.',true);return;}
- if(!firstSourceResolved || ((isImporting||restoring)&&!directPending)){report('진행 중인 작업이 끝나면 음원을 추가해 주세요.');return;}
+ if(!list.every(isAudioFile))return reject('음원 파일을 선택해 주세요. 캡처는 자료 가져오기에서 추가할 수 있어요.');
+ if(!firstSourceResolved || ((isImporting||restoring)&&!directPending))return reject('진행 중인 작업이 끝나면 음원을 추가해 주세요.');
  directPending++;
  async function save(){
    isImporting=true;emptyUploadPending=true;panel.setAttribute('aria-busy','true');renderEmptyPlayer();
@@ -1066,6 +1069,7 @@ function addPlayerAudio(files,target=directAudioTarget(),{weeks,builtInPractice=
        }catch(error){errors.push(error.message);}
      }
      if(!rows.length)throw new Error(errors.join(' '));
+     if(canCommit&&!canCommit())throw new Error('추가할 곡 목록이 바뀌었어요. 저장한 MP3를 원하는 목록에서 다시 선택해 주세요.');
      const {audio}=await storeMaterials(rows,media,{keepSavedRanges:true});
      const first=audio[0].id,current=track();
      const sameView=!homeOpen && !target.home && target.source===switching && target.warmup===isWarmup() && (target.warmup||target.teacherId===teacher()?.id);
@@ -1080,7 +1084,7 @@ function addPlayerAudio(files,target=directAudioTarget(),{weeks,builtInPractice=
      const text=rows.length===1?'‘'+rows[0].file.name+'’ 음원을 추가했습니다.':rows.length+'곡을 목록에 추가했습니다.';
      toast(errors.length?text+' '+errors.join(' '):text,errors.length>0);
      navigator.storage?.persist?.().catch(()=>{});
-   }catch(error){report(error.message||'음원을 추가하지 못했습니다.',true);}
+   }catch(error){if(throwOnError)throw error;report(error.message||'음원을 추가하지 못했습니다.',true);}
    finally{
      directPending--;isImporting=directPending>0;emptyUploadPending=isImporting;if(!isImporting)panel.removeAttribute('aria-busy');renderEmptyPlayer();renderQueueControls();miniPlayer.sync();
    }
@@ -2139,6 +2143,18 @@ function openPlaylist(){
  playlistDialog.showModal();
  $('close-playlist').focus({preventScroll:true});
 }
+const openYouTubeImport=createYouTubeImport({
+ doc:document,
+ capture:()=>{
+   if(homeOpen||!firstSourceResolved||restoring||isImporting||sourceSwitching){toast('수업이나 준비운동을 선택하고 음원 준비가 끝나면 열어 주세요.');return null;}
+   return {destination:directAudioTarget(),nav:navigationId,label:isWarmup()?'준비운동 재생목록':teacher().name+' 선생님 곡 목록'};
+ },
+ current:({destination,nav})=>!homeOpen&&navigationId===nav&&isWarmup()===destination.warmup&&
+   (destination.warmup||teacher()?.id===destination.teacherId)&&destination.source===switching,
+ add:(file,{destination},canCommit)=>addPlayerAudio([file],destination,{canCommit,throwOnError:true})
+});
+$('empty-youtube-import').onclick=openYouTubeImport;
+$('playlist-youtube-import').onclick=openYouTubeImport;
 $('open-playlist').onclick=openPlaylist;
 $('compact-warmup-manage').onclick=openPlaylist;
 $('compact-warmup-list').onclick=event=>{

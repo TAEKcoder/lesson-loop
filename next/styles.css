@@ -586,3 +586,19 @@ button{touch-action:manipulation}
   #class-manager :is(.form-field,.week-edit-row) :is(input[type=text],select),
   #class-manager .schedule-time select { min-height:44px; padding:8px; font-size:16px; }
 }
+
+#playlist-youtube-import{margin-inline-end:auto}
+#playlist-dialog .playlist-dialog-footer{gap:10px;flex-wrap:wrap}
+#youtube-import-dialog{width:min(490px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:clamp(18px,4vw,28px)}
+#youtube-import-form{display:grid;gap:14px}
+#youtube-import-form .form-field,#youtube-import-form p{margin:0}
+#youtube-import-form :is(input[type=url],button){min-height:42px}
+#youtube-import-form input[type=url]{width:100%;font:inherit;color:var(--text);background:var(--bg);padding:9px 12px;border:1px solid var(--border);border-radius:9px}
+#youtube-import-form :is(a,summary){color:var(--text);text-underline-offset:3px}
+#youtube-import-form summary{cursor:pointer;font-weight:600}
+#youtube-setup,#youtube-import-dialog .youtube-manual{border-top:1px solid var(--border);padding-top:14px;font-size:14px;line-height:1.65}
+#youtube-setup ol{margin:10px 0 0;padding-inline-start:23px}
+#youtube-status:empty{display:none}
+#youtube-status[data-kind=error]{color:#ffc3ab}
+#youtube-destination{color:var(--text)}
+#youtube-choose-file{margin-top:6px}

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="lesson-loop-session" content="__TOKEN__">
+<title>MP3 변환 · Lesson Loop</title><link rel="stylesheet" href="/helper.css"><script src="/helper.js" defer></script></head>
+<body><main><header><span class="brand">Lesson Loop</span><span class="local">내 컴퓨터</span></header>
+<h1>유튜브 음원을 MP3로</h1><p class="intro">변환한 곡을 컴퓨터에 보관하고 수업용 플레이어에 추가할 수 있어요.</p>
+<form id="form"><label for="url">YouTube 영상 링크</label><input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" required>
+<p class="hint">다운로드와 수업 사용이 허용된 공개 영상만 이용하세요. 라이브 방송을 제외한 30분 이내 영상 한 편을 지원합니다.</p>
+<button id="convert" class="primary" type="submit">MP3로 변환</button></form>
+<p role="status" id="status" aria-live="polite"></p>
+<section id="result" hidden><p class="overline">변환한 음원</p><h2 id="name"></h2><p class="hint" id="size"></p>
+<div class="actions"><a id="save" class="button primary" download>컴퓨터에 MP3 저장</a><button type="button" id="send" hidden>플레이어에 추가</button></div>
+<p id="destination" class="hint"></p><p class="hint">임시 MP3는 20분 동안 보관합니다. 나중에도 파일을 사용하려면 지금 저장하세요.</p></section>
+</main></body></html>

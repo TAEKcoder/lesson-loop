@@ -97,6 +97,7 @@ modules = [
     scoped_module('art-palette.js', ['applyAlbumPalette','resetAlbumPalette']),
     scoped_module('album-cover-display.js', ['createAlbumCoverDisplay']),
     scoped_module('image-ocr.js', ['recognizeLessonImages']),
+    scoped_module('youtube-import.js', ['createYouTubeImport']),
     scoped_module('material-import-store.js', ['commitMaterialImport']),
     scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks','enableWeekTimeShortcuts','formatWeekField']),
     scoped_module('class-home.js', ['createClassHome']),

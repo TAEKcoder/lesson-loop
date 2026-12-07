@@ -5,6 +5,8 @@ import hashlib
 import re
 import shutil
 
+from tools.package_youtube_mp3 import ASSET as helper_asset, check_archive
+
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / 'dist'
 OUTPUT = ROOT / '_site'
@@ -76,6 +78,10 @@ for name in ('test-track.mp3', 'SOURCES.txt'):
         raise ValueError(f'Missing or invalid test track asset: {name}')
     (OUTPUT / asset).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, OUTPUT / asset)
+
+# Publish only the verified source-only desktop helper, outside immutable player releases.
+(OUTPUT / helper_asset).parent.mkdir(parents=True, exist_ok=True)
+shutil.copy2(check_archive(), OUTPUT / helper_asset)
 
 shutil.copy2(ROOT / 'github-pages' / 'release-manager.js', OUTPUT / 'release-manager.js')
 shutil.copy2(SOURCE / 'update.html', OUTPUT / 'update.html')
