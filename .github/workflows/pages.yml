@@ -41,11 +41,20 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Start the extracted Windows helper without audio
+      - name: Verify the Windows installer, sign-in command and removal
         run: python tools/check_mp3_windows_launcher.py
 
+  macos-helper:
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install, restart and remove the extracted helper in a disposable login session
+        run: python3 tools/check_mp3_mac_installer.py
+
   deploy:
-    needs: build
+    needs: [build, windows-helper, macos-helper]
     runs-on: ubuntu-latest
     permissions:
       pages: write

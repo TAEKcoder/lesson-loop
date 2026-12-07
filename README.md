@@ -41,7 +41,7 @@
 ### 유튜브 영상에서 MP3 가져오기
 
 1. 선생님이나 **준비운동곡**을 선택합니다. 음원이 없는 화면이나 **곡 목록**에서 **YouTube에서 MP3 가져오기**를 누릅니다.
-2. 처음 쓰는 컴퓨터에서는 [MP3 도우미 ZIP](https://taekcoder.github.io/lesson-loop/assets/youtube-mp3-v1/lesson-loop-mp3-helper.zip)을 풀고, 동봉된 안내에 따라 필요한 프로그램을 설치합니다. 이후에는 MP3를 가져올 때만 **Start-Windows.cmd** 또는 **Start-macOS.command**를 실행해 두면 됩니다.
+2. 처음 쓰는 컴퓨터에서는 [MP3 도우미 설치 파일](https://taekcoder.github.io/lesson-loop/assets/youtube-mp3-v2/lesson-loop-mp3-helper.zip)을 내려받아 압축을 모두 풀고, Windows는 **Install-Windows.cmd**, Mac은 **Install-macOS.command**를 실행하세요. 설치 과정에서 필요한 도구를 확인하고 도우미를 시작합니다. 이후 로그인할 때 자동으로 실행됩니다. 같은 폴더의 **Remove-Windows.cmd** 또는 **Remove-macOS.command**로 자동 실행과 도우미를 제거할 수 있습니다.
 3. 플레이어에 영상 한 개의 공유 링크를 붙여 넣고 도우미 창에서 변환을 시작합니다. 완료되면 **컴퓨터에 MP3 저장**으로 파일을 받고, **플레이어에 추가**로 현재 수업 또는 준비운동 목록에 연결합니다. 자동으로 재생하지 않으므로 준비가 되면 재생을 누르세요.
 
 브라우저 안에 저장한 수업곡과 다운로드 폴더의 MP3는 별도 사본입니다. 도우미 창과 플레이어가 직접 연결되지 않는 환경이나 로컬 HTML에서는 다운로드한 MP3를 플레이어에서 파일로 선택할 수 있습니다. 변환에는 인터넷이 필요하며, 저장한 음원은 일반 로컬 음원처럼 재생됩니다. 플레이어 밖의 변환 사이트에 링크나 음원을 맡기지 않습니다.

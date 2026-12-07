@@ -79,6 +79,14 @@ for name in ('test-track.mp3', 'SOURCES.txt'):
     (OUTPUT / asset).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, OUTPUT / asset)
 
+# Older player versions link to the original manual-launch download.
+previous_helper = Path('assets/youtube-mp3-v1/lesson-loop-mp3-helper.zip')
+previous_zip = SOURCE / previous_helper
+if previous_zip.is_symlink() or hashlib.sha256(previous_zip.read_bytes()).hexdigest() != '4aac25e929f3c2bd0ab51668877881b7ee2f5c0577cf687f9873f8cb9fd6e6c4':
+    raise ValueError('The original MP3 helper archive changed')
+(OUTPUT / previous_helper).parent.mkdir(parents=True, exist_ok=True)
+shutil.copy2(previous_zip, OUTPUT / previous_helper)
+
 # Publish only the verified source-only desktop helper, outside immutable player releases.
 (OUTPUT / helper_asset).parent.mkdir(parents=True, exist_ok=True)
 shutil.copy2(check_archive(), OUTPUT / helper_asset)

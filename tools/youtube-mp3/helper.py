@@ -70,7 +70,9 @@ def download_args(video, tools):
             '--match-filters', '!is_live & duration>0 & duration<=1800', '--max-filesize', '120M',
             '--no-simulate', '--format', 'bestaudio/best', '--output', 'source.%(ext)s',
             '--print-to-file', 'after_move:%(.{id,title,track,artist,creator,uploader})j', 'info.json']
-    if not tools['deno'] and tools['node']:
+    # yt-dlp enables Deno by default and checks each runtime's supported version.
+    # Offer Node too when installed so an outdated Deno cannot mask a working Node.
+    if tools['node']:
         args += ['--js-runtimes', 'node']
     return args + ['--', 'https://www.youtube.com/watch?v=' + video]
 
@@ -332,6 +334,12 @@ def main():
     print('이 창을 열어 둔 채 플레이어에서 YouTube 링크를 추가하세요. 종료하려면 Ctrl+C를 누르세요.', flush=True)
     try: need_tools(dependencies())
     except UserError as exc: print(str(exc), flush=True)
+    # launchd sends SIGTERM at logout and when the installed helper is removed.
+    # Leave through server_close so any running converter and its temporary files are cleaned up.
+    def stop_serving(_signum, _frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, stop_serving)
     try: server.serve_forever(poll_interval=1)
     except KeyboardInterrupt: pass
     finally: server.server_close()

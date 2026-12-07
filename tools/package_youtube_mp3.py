@@ -6,12 +6,15 @@ from zipfile import ZipFile, ZipInfo, ZIP_STORED
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / 'tools' / 'youtube-mp3'
-ASSET = Path('assets/youtube-mp3-v1/lesson-loop-mp3-helper.zip')
+ASSET = Path('assets/youtube-mp3-v2/lesson-loop-mp3-helper.zip')
 ARCHIVE = ROOT / 'dist' / ASSET
 # Never traverse the helper folder: downloaded tools, test music, local configuration
 # and user media must never become public when generating a release.
-MEMBERS = ('README.txt', 'Start-macOS.command', 'Start-Windows.cmd', 'helper.py',
-           'helper.html', 'helper.css', 'helper.js')
+MEMBERS = (
+    'README.txt', 'Install-macOS.command', 'Remove-macOS.command', 'macos_autostart.py',
+    'Install-Windows.cmd', 'Remove-Windows.cmd', 'install_windows.py',
+    'Start-macOS.command', 'Start-Windows.cmd', 'helper.py', 'helper.html', 'helper.css', 'helper.js',
+)
 
 
 def archive_bytes(directory=SOURCES):

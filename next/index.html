@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.43">
+<html lang="ko" data-release="1.7.44">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -57,7 +57,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.43</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.44</span></div>
 </div>
 </div></div>
 </aside>
@@ -202,7 +202,9 @@
 <label class="form-field" for="youtube-url"><span>YouTube 영상 링크</span><input type="url" id="youtube-url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="youtube-status" required></label>
 <button type="submit" class="primary-button" id="youtube-launch">변환 도우미 열기</button>
 <p id="youtube-status" class="modal-note" role="status" aria-live="polite"></p>
-<details id="youtube-setup"><summary>처음 사용하거나 도우미 창이 열리지 않을 때</summary><ol><li><a href="https://taekcoder.github.io/lesson-loop/assets/youtube-mp3-v1/lesson-loop-mp3-helper.zip" target="_blank" rel="noopener noreferrer">Windows · Mac용 도우미 ZIP 받기</a></li><li>압축을 풀고 README.txt의 설치 안내를 따르세요. Windows는 <code>Start-Windows.cmd</code>, Mac은 <code>Start-macOS.command</code>를 실행해 창을 열어 두세요.</li><li>이 화면에서 ‘변환 도우미 열기’를 다시 누르세요.</li></ol></details>
+<details id="youtube-setup"><summary>처음 한 번 · 도우미 설치</summary>
+<a class="secondary-button" id="youtube-install" href="https://taekcoder.github.io/lesson-loop/assets/youtube-mp3-v2/lesson-loop-mp3-helper.zip" target="_blank" rel="noopener noreferrer">Windows · Mac용 설치 파일 받기</a>
+<p class="modal-note">ZIP을 풀고 <code id="youtube-installer-name">Install-Windows.cmd 또는 Install-macOS.command</code>를 더블클릭하세요. 설치 후에는 로그인할 때 도우미가 자동으로 시작됩니다.</p></details>
 <div class="youtube-manual"><p class="modal-note">이미 MP3를 저장했거나 자동 연결이 안 되었나요?</p><button type="button" class="secondary-button" id="youtube-choose-file">저장한 MP3 선택</button><input id="youtube-file" type="file" accept="audio/mpeg,.mp3" hidden></div>
 </form></dialog>
 <dialog id="class-manager" aria-labelledby="manager-title"><div class="modal-header"><h2 id="manager-title">수업 관리</h2><button type="button" class="icon-button" id="manager-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="manager-body"></div></dialog>
@@ -591,5 +593,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.43"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.44"></script>
 </body></html>

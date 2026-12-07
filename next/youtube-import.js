@@ -1,6 +1,7 @@
 // The remote player never requests media from YouTube. One explicitly opened loopback
 // window may hand back its result; a downloaded file can also be picked without an opener.
 const helperOrigin = 'http://127.0.0.1:47831';
+const usedHelperKey = 'lesson-loop.youtube-helper-connected';
 const maxBytes = 64 * 1024 * 1024;
 const idPattern = /^[A-Za-z0-9_-]{11}$/u;
 const hosts = new Set(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com']);
@@ -28,6 +29,16 @@ function hasMp3Header(bytes) {
   return bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && ((bytes[1] >> 3) & 3) !== 1 &&
     ((bytes[1] >> 1) & 3) === 1 && bytes[2] >> 4 !== 15 && ((bytes[2] >> 2) & 3) !== 3;
 }
+function showPlatformInstaller(navigator, link, filename) {
+  const platform = navigator?.userAgentData?.platform || navigator?.platform || '';
+  if (/^Win/i.test(platform)) {
+    link.textContent = 'Windows용 도우미 설치 파일 받기';
+    filename.textContent = 'Install-Windows.cmd';
+  } else if (/^Mac/i.test(platform) && !(navigator.maxTouchPoints > 1)) {
+    link.textContent = 'Mac용 도우미 설치 파일 받기';
+    filename.textContent = 'Install-macOS.command';
+  }
+}
 export function isHelperReply(event, attempt) {
   return !!attempt && event.origin === helperOrigin && event.source === attempt.popup &&
     !!event.data && event.data.request === attempt.request;
@@ -47,6 +58,10 @@ export function createYouTubeImport({doc, capture, current, add}) {
   const dialog = get('youtube-import-dialog'), form = get('youtube-import-form'), input = get('youtube-url');
   const feedback = get('youtube-status'), submit = get('youtube-launch'), file = get('youtube-file');
   const picker = get('youtube-choose-file'), setup = get('youtube-setup');
+  showPlatformInstaller(win.navigator, get('youtube-install'), get('youtube-installer-name'));
+  let usedHelper = false;
+  try { usedHelper = win.localStorage.getItem(usedHelperKey) === '1'; }
+  catch { /* File and private windows can still remember the connection for this visit. */ }
   let session, attempt, timer, adding;
   const note = (text,kind='') => {feedback.textContent=text; feedback.dataset.kind=kind;};
   function forgetAttempt() {win.clearInterval(timer); timer=null; attempt=null;}
@@ -59,7 +74,7 @@ export function createYouTubeImport({doc, capture, current, add}) {
   function open() {
     const target = capture();
     if (!target) return;
-    forgetAttempt(); form.reset(); input.removeAttribute('aria-invalid'); lock(false); setup.open = false; session=target;
+    forgetAttempt(); form.reset(); input.removeAttribute('aria-invalid'); lock(false); setup.open = !usedHelper; session=target;
     get('youtube-destination').textContent=target.label;
     submit.textContent='변환 도우미 열기';
     note(''); dialog.showModal(); input.focus({preventScroll:true});
@@ -91,7 +106,6 @@ export function createYouTubeImport({doc, capture, current, add}) {
     // Preserve an opener only for this fixed, local application. All messages are pinned to its window, origin and request.
     let popup;
     try {popup=win.open(helperOrigin+'/#'+fragment,'_blank','popup,width=620,height=680');} catch { /* popup settings */ }
-    setup.open = true;
     if (!popup) {note('도우미 창이 차단됐어요. 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.','error');return;}
     attempt={popup,request,target,ready:false}; submit.textContent='도우미 다시 열기';
     const started=Date.now();
@@ -105,7 +119,8 @@ export function createYouTubeImport({doc, capture, current, add}) {
       if (popup.closed) {forgetAttempt();note('도우미와 연결이 끊겼어요. 저장한 MP3를 선택하거나 도우미를 다시 여세요.');}
       else if (!attempt.ready && Date.now()-started>=4500) {
         win.clearInterval(timer); timer=null;
-        note('도우미가 응답하지 않으면 아래 설치 안내를 확인하세요. 이미 저장한 MP3는 여기서 바로 연결할 수 있어요.');
+        setup.open=true;
+        note('도우미 연결을 기다리고 있어요. 처음이라면 아래 설치를 마친 뒤 ‘도우미 다시 열기’를 누르세요.');
       }
     },800);
   };
@@ -113,7 +128,13 @@ export function createYouTubeImport({doc, capture, current, add}) {
     const ticket=attempt;
     if (!isHelperReply(event,ticket)) return;
     if (event.data.type === 'lesson-loop:ready') {
-      ticket.ready=true;note('도우미가 연결됐어요. 도우미 창에서 변환한 뒤 MP3를 저장하고 플레이어로 보내세요.');return;
+      ticket.ready=true;
+      setup.open=false;
+      if (!usedHelper) {
+        usedHelper=true;
+        try { win.localStorage.setItem(usedHelperKey,'1'); } catch { /* In-memory state is enough here. */ }
+      }
+      note('도우미가 연결됐어요. 도우미 창에서 변환한 뒤 MP3를 저장하고 플레이어로 보내세요.');return;
     }
     if (event.data.type !== 'lesson-loop:mp3') return;
     if (!isCurrent(ticket.target)) {fileAck(ticket,false,'선택한 목록이 바뀌었습니다.');forgetAttempt();return;}

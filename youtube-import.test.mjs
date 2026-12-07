@@ -31,13 +31,14 @@ test('transfer only accepts bounded MP3 data and a clean MP3 filename',()=>{
    assert.throws(()=>readHelperMp3({...sample(),...patch}));
 });
 
-function player(){
+function player({navigator, storage = new Map()} = {}){
  class Element extends EventTarget{
   dataset={};focus(){} setAttribute(){} removeAttribute(){} reset(){} showModal(){this.open=true;} close(){this.open=false;this.dispatchEvent(new Event('close'));}
  }
  const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
  const win=new EventTarget(),windows=[],added=[],finished=[];
- Object.assign(win,{location:{origin:'https://taekcoder.github.io',protocol:'https:'},crypto:globalThis.crypto,
+ Object.assign(win,{location:{origin:'https://taekcoder.github.io',protocol:'https:'},crypto:globalThis.crypto,navigator,
+   localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
    setInterval:()=>1,clearInterval(){},open(url){const popup={url,postMessage(msg,dest){finished.push([msg,dest]);}};windows.push(popup);return popup;}});
  let selected=true;
  const open=createYouTubeImport({doc:{defaultView:win,getElementById:el},capture:()=>({label:'준비운동 재생목록'}),current:()=>selected,
@@ -47,6 +48,29 @@ function player(){
  const send=(ticket,patch={})=>{const e=new Event('message');Object.assign(e,{origin,source:ticket.popup,data:{...sample(),request:ticket.request},...patch});win.dispatchEvent(e);};
  return {open,el,win,added,finished,launch,send,deselect:()=>{selected=false;}};
 }
+test('first-time setup shows the installer for this computer; only a verified ready message collapses it for later visits',()=>{
+ for (const [navigator, installer] of [
+   [{userAgentData:{platform:'Windows'}},'Install-Windows.cmd'],
+   [{platform:'MacIntel',maxTouchPoints:0},'Install-macOS.command'],
+ ]) {
+   const storage = new Map();
+   const x = player({navigator, storage});
+   x.open();
+   assert.equal(x.el('youtube-setup').open,true);
+   assert.equal(x.el('youtube-installer-name').textContent,installer);
+   const ticket = x.launch();
+   const ready = {type:'lesson-loop:ready', request:ticket.request};
+   x.send(ticket,{origin:'https://example.com',data:ready});
+   assert.equal(x.el('youtube-setup').open,true);
+   x.send(ticket,{data:ready});
+   assert.equal(x.el('youtube-setup').open,false);
+   x.el('youtube-import-dialog').close();
+   const later=player({navigator,storage});
+   later.open();
+   assert.equal(later.el('youtube-setup').open,false);
+   assert.equal(later.el('youtube-status').textContent,'');
+ }
+});
 test('helper is launched by user submit; repeated launches invalidate old windows and exactly one success is acknowledged',async()=>{
  const x=player();x.open();const a=x.launch(),b=x.launch();assert.notEqual(a.request,b.request);
  assert.equal(b.hash.get('video'),id);assert.equal(b.hash.get('origin'),'https://taekcoder.github.io');

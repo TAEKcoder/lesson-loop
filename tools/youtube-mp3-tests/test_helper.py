@@ -27,6 +27,8 @@ class Converter(unittest.TestCase):
         cmd = h.download_args(VID, TOOLS)
         self.assertEqual(cmd[-2:], ['--', 'https://www.youtube.com/watch?v=' + VID])
         self.assertIn('node', cmd); self.assertIn('--no-playlist', cmd)
+        self.assertIn('node', h.download_args(VID, dict(TOOLS, deno='/older/deno')))
+        self.assertNotIn('--js-runtimes', h.download_args(VID, dict(TOOLS, deno='deno', node=None)))
         self.assertIn('--ignore-config', cmd); self.assertIn('--no-cookies-from-browser', cmd)
         self.assertIn('!is_live & duration>0 & duration<=1800', cmd)
         for bad in (None,{},12,VID+'?',VID+'\n','https://youtube.com/watch?v='+VID):

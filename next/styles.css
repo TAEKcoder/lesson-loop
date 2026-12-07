@@ -597,7 +597,8 @@ button{touch-action:manipulation}
 #youtube-import-form :is(a,summary){color:var(--text);text-underline-offset:3px}
 #youtube-import-form summary{cursor:pointer;font-weight:600}
 #youtube-setup,#youtube-import-dialog .youtube-manual{border-top:1px solid var(--border);padding-top:14px;font-size:14px;line-height:1.65}
-#youtube-setup ol{margin:10px 0 0;padding-inline-start:23px}
+#youtube-install{display:inline-flex;align-items:center;min-height:36px;margin:9px 0 6px;padding:4px 12px;text-decoration:none}
+#youtube-installer-name{overflow-wrap:anywhere}
 #youtube-status:empty{display:none}
 #youtube-status[data-kind=error]{color:#ffc3ab}
 #youtube-destination{color:var(--text)}
