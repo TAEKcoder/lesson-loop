@@ -1,6 +1,7 @@
 import {readTrackSource} from './library-model.js';
 
 const idPattern = /^[A-Za-z0-9_-]{11}$/u;
+const videoExtension = /\.(?:mp4|m4v|mov|webm|mkv|avi|mpeg|mpg)$/iu;
 const hosts = new Set(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com']);
 export function youtubeVideoId(input) {
   if (typeof input !== 'string') return null;
@@ -75,12 +76,12 @@ function mp3Filename(response, address) {
 export function createYouTubeImport({doc, capture, current, add}) {
   const win = doc.defaultView, get = id => doc.getElementById(id);
   const dialog = get('youtube-import-dialog'), form = get('youtube-import-form');
-  const input = get('youtube-url'), direct = get('youtube-direct-url'), convert = get('youtube-convert');
+  const input = get('youtube-url'), convert = get('youtube-convert');
   const provider = get('youtube-provider-link'), original = get('youtube-original-file');
   const feedback = get('youtube-status'), picker = get('youtube-choose-file'), file = get('youtube-file');
   const addButton = get('youtube-add'), result = get('youtube-result'), save = get('youtube-save');
   const sourceUrl = get('youtube-source-url'), memo = get('youtube-credit-save');
-  let session = null, adding = null, request = null, recording = null, blobUrl = '', memoUrl = '', lastVideo = null;
+  let session = null, adding = null, request = null, recording = null, blobUrl = '', memoUrl = '', lastHandoff = -Infinity;
 
   function note(text,kind='') {feedback.textContent=text; feedback.dataset.kind=kind;}
   function isCurrent(active) {return active && session === active && dialog.open && current(active.target);}
@@ -88,7 +89,7 @@ export function createYouTubeImport({doc, capture, current, add}) {
     const locked = !!request || !!adding, home = session?.target.kind === 'download';
     convert.disabled = locked || !!recording;
     picker.disabled = file.disabled = addButton.disabled = locked || home;
-    input.disabled = direct.disabled = sourceUrl.disabled = !!adding;
+    input.disabled = sourceUrl.disabled = !!adding;
   }
   function clearDownload() {
     request?.abort(); request = null; recording = null;
@@ -117,15 +118,11 @@ export function createYouTubeImport({doc, capture, current, add}) {
     }
   }
   function onAddressChange() {
-    clearDownload(); clearMemo(); input.removeAttribute('aria-invalid'); direct.removeAttribute('aria-invalid');
+    clearDownload(); clearMemo(); input.removeAttribute('aria-invalid');
     const video = youtubeVideoId(input.value);
-    get('youtube-direct-row').hidden = !video;
-    if (!video || video !== lastVideo) direct.value = '';
-    lastVideo = video;
-    const external = !!video && !direct.value.trim();
-    get('youtube-provider-note').hidden = provider.hidden = !external;
-    if (external) provider.href = 'https://ytmp3.gl/#' + video + '/mp3';
-    else provider.removeAttribute('href');
+    lastHandoff = -Infinity; provider.removeAttribute('href');
+    get('youtube-provider-note').hidden = !video;
+    convert.textContent = video ? 'YTMP3에서 MP3 받기 (새 탭)' : 'MP3 다운로드';
     sourceUrl.placeholder = inferredSource() || 'https://…'; note('');
   }
   function open() {
@@ -147,16 +144,24 @@ export function createYouTubeImport({doc, capture, current, add}) {
     if (adding || request || recording) return;
     if (checkedSourceUrl() === null) return;
     const video = youtubeVideoId(input.value);
-    if (video && !direct.value.trim()) {
-      direct.setAttribute('aria-invalid','true');
-      note('이 창에서 다운로드하려면 MP3 파일 주소를 입력해 주세요. 곡을 목록에 추가하면 영상 링크가 출처로 저장됩니다.');
-      direct.focus(); return;
+    if (video) {
+      const now = performance.now();
+      if (now - lastHandoff < 750) return;
+      lastHandoff = now;
+      provider.href = 'https://ytmp3.gl/#' + video + '/mp3';
+      provider.click();
+      note('새 탭에서 Download를 눌러 MP3를 저장하세요. 탭이 열리지 않으면 팝업을 허용하고 다시 눌러 주세요.');
+      return;
     }
-    const field = video ? direct : input, address = directAddress(field.value);
+    const address = directAddress(input.value);
     if (!address) {
-      field.setAttribute('aria-invalid','true');
+      input.setAttribute('aria-invalid','true');
       note('YouTube 영상 한 개의 링크 또는 http(s)로 시작하는 MP3 파일 주소를 입력해 주세요.', 'error');
-      field.focus(); return;
+      input.focus(); return;
+    }
+    if (videoExtension.test(address.pathname)) {
+      input.setAttribute('aria-invalid','true'); note('동영상 주소예요. MP3 파일 주소를 입력해 주세요.', 'error');
+      input.focus(); return;
     }
     clearDownload();
     const pending = new AbortController();
@@ -173,9 +178,16 @@ export function createYouTubeImport({doc, capture, current, add}) {
       if (!response.ok) throw new Error('원본 사이트에서 파일을 받을 수 없어요. 파일 주소와 접근 권한을 확인해 주세요.');
       const resolved = response.url ? directAddress(response.url) : address;
       if (!resolved) throw new Error('MP3 파일을 제공하는 원본 주소를 입력해 주세요.');
+      if (videoExtension.test(resolved.pathname) || /^video\//iu.test(response.headers.get('Content-Type') || '')) {
+        response.body?.cancel().catch(() => {});
+        note('원본 사이트에서 동영상 파일을 보냈어요. MP3 파일 주소를 확인해 주세요.', 'error'); return;
+      }
       const blob = await response.blob();
       if (!valid()) return;
-      if (!await isRemoteMp3(blob)) throw new Error('이 주소에서 MP3 오디오를 찾지 못했어요. 음원 파일의 직접 주소를 입력해 주세요.');
+      if (!await isRemoteMp3(blob)) {
+        if (valid()) note('이 주소에서 MP3 오디오를 찾지 못했어요. 음원 파일의 직접 주소를 입력해 주세요.', 'error');
+        return;
+      }
       if (!valid()) return;
       recording = new File([blob], mp3Filename(response,/\.mp3$/iu.test(address.pathname) ? address : resolved), {type:'audio/mpeg'});
       blobUrl = win.URL.createObjectURL(recording);
@@ -189,11 +201,8 @@ export function createYouTubeImport({doc, capture, current, add}) {
       if (request === pending) {request = null; controls();}
     }
   };
-  input.oninput = direct.oninput = onAddressChange;
+  input.oninput = onAddressChange;
   sourceUrl.oninput = clearMemo;
-  provider.onclick = event => {
-    if (!isCurrent(session) || adding || request || checkedSourceUrl() === null) event.preventDefault();
-  };
   memo.onclick = event => {
     const url = checkedSourceUrl();
     if (url === null) {event.preventDefault();return;}

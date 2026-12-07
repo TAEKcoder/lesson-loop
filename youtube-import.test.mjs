@@ -24,7 +24,7 @@ function harness(fetch) {
     focus(){focus=this;}
     setAttribute(name,value){this[name]=value;}
     removeAttribute(name){delete this[name];}
-    reset(){for(const id of ['youtube-url','youtube-direct-url','youtube-source-url'])get(id).value='';get('youtube-file').files=[];}
+    reset(){for(const id of ['youtube-url','youtube-source-url'])get(id).value='';get('youtube-file').files=[];}
     click(){if(this===get('youtube-provider-link'))opened.push(this.href);else this.clicks=(this.clicks||0)+1;}
     showModal(){this.open=true;}
     close(){this.open=false;this.dispatchEvent(new Event('close'));}
@@ -45,31 +45,25 @@ function harness(fetch) {
 const raw=Uint8Array.from([0x49,0x44,0x33,4,0,0,0,0,0,1,0]);
 const mp3=()=>new File([raw],'선생님 - 곡.mp3',{type:'audio/mpeg'});
 
-test('a video-only submit stays in the dialog and requests the direct MP3; the external link opens only on an explicit click',async()=>{
+test('a YouTube-only submission opens the MP3 route once, without external calls on typing or a second file address',async()=>{
   const calls=[],x=harness(async url=>{calls.push(url);return musicResponse();});x.open();
   assert.equal(x.focus(),x.get('youtube-url'));
-  const provider=x.get('youtube-provider-link'), fileField=x.get('youtube-direct-url');
+  const provider=x.get('youtube-provider-link'), handoff='https://ytmp3.gl/#'+id+'/mp3';
   x.type('https://www.youtube.com/watch?v='+id+'&t=99&list=private&si=secret');
-  const handoff='https://ytmp3.gl/#'+id+'/mp3';
-  assert.equal(provider.href,handoff);assert.equal(provider.hidden,false);
-  assert.equal(x.get('youtube-provider-note').hidden,false);
+  assert.equal(provider.href,undefined);assert.deepEqual(x.opened,[]);assert.deepEqual(calls,[]);
+  assert.equal(x.get('youtube-convert').textContent,'YTMP3에서 MP3 받기 (새 탭)');
   await x.submit();await x.submit();
-  assert.equal(x.focus(),fileField);assert.equal(fileField['aria-invalid'],'true');
-  assert.match(x.get('youtube-status').textContent,/MP3/i);
-  assert.equal(x.get('youtube-import-dialog').open,true);assert.deepEqual(x.opened,[]);assert.deepEqual(x.added,[]);assert.deepEqual(calls,[]);
-  provider.click();assert.deepEqual(x.opened,[handoff]);
-  field(x,'youtube-direct-url',direct);assert.equal(provider.href,undefined);assert.equal(provider.hidden,true);
-  assert.notEqual(fileField['aria-invalid'],'true');
-  field(x,'youtube-direct-url','');assert.equal(provider.href,handoff);
+  assert.deepEqual(x.opened,[handoff]);assert.deepEqual(calls,[]);assert.deepEqual(x.added,[]);
+  assert.match(x.get('youtube-status').textContent,/Download/u);assert.equal(x.get('youtube-import-dialog').open,true);
   x.type('https://youtube.com/playlist?list=secret');await x.submit();
-  assert.equal(provider.href,undefined);assert.equal(provider.hidden,true);assert.equal(x.opened.length,1);
-  assert.equal(x.get('youtube-url')['aria-invalid'],'true');
-  x.type('https://youtu.be/'+id);x.deselect();await x.submit();assert.equal(x.opened.length,1);
+  assert.equal(provider.href,undefined);assert.equal(x.get('youtube-provider-note').hidden,true);
+  assert.equal(x.get('youtube-url')['aria-invalid'],'true');assert.deepEqual(x.opened,[handoff]);
+  x.type('https://youtu.be/'+id);x.deselect();await x.submit();assert.deepEqual(x.opened,[handoff]);
   const html=readFileSync(new URL('./next/index.html',import.meta.url),'utf8');
   const dialog=html.match(/<dialog id="youtube-import-dialog"[\s\S]*?<\/dialog>/u)[0];
   const link=dialog.match(/<a\b[^>]*\bid="youtube-provider-link"[^>]*>/u)[0];
   assert.match(link,/target="_blank"/u);assert.match(link,/rel="noopener noreferrer"/u);assert.doesNotMatch(link,/href=/u);
-  assert.doesNotMatch(dialog,/id="youtube-source-credit"/u);
+  assert.doesNotMatch(dialog,/id="youtube-(?:direct-url|source-credit)"/u);
   assert.match(dialog,/<button\b[^>]*type="submit"[^>]*>[^<]*MP3[^<]*<\/button>/u);
 });
 test('a classroom or warmup can add an already saved MP3 without opening the provider',async()=>{
@@ -85,7 +79,7 @@ test('a classroom or warmup can add an already saved MP3 without opening the pro
 test('home hides class attachment, and reopening for class clears the provider link and restores the local picker',async()=>{
   const x=harness();x.setKind('download');x.open();
   assert.equal(x.get('youtube-local-import').hidden,true);assert.equal(x.get('youtube-choose-file').disabled,true);
-  x.type('https://youtu.be/'+id);await x.submit();assert.deepEqual(x.opened,[]);
+  x.type('https://youtu.be/'+id);await x.submit();assert.deepEqual(x.opened,['https://ytmp3.gl/#'+id+'/mp3']);
   x.get('youtube-choose-file').onclick();await x.choose(mp3());assert.equal(x.get('youtube-file').clicks,undefined);
   assert.deepEqual(x.added,[]);x.close();x.setKind('lesson');x.open();assert.equal(x.get('youtube-choose-file').disabled,false);
   assert.equal(x.get('youtube-destination').textContent,'선생님 곡 목록');assert.equal(x.get('youtube-url').value,'');
@@ -139,13 +133,12 @@ test('a direct MP3 is validated before one automatic save; its source URL is att
   assert.equal(x.added[0].target.sourceCredit,undefined);
   await assert.rejects(fetch(blobUrl));
 });
-test('provided MP3 takes precedence over an accompanying YouTube link, which becomes the original source',async()=>{
-  const calls=[];const x=harness(async url=>{calls.push(url);return musicResponse();});
-  x.open();x.type('https://youtu.be/'+id+'?si=private');field(x,'youtube-direct-url',signed);
-  assert.deepEqual(calls,[]);await x.submit();
-  assert.deepEqual(calls,[signed]);assert.deepEqual(x.opened,[]);
+test('an externally saved YouTube MP3 attaches to the chosen class with the canonical source only after file selection',async()=>{
+  const x=harness();x.open();x.type('https://youtu.be/'+id+'?si=private&t=1');
+  await x.submit();assert.equal(x.added.length,0);
   assert.equal(await(await fetch(memoUrl(x))).text(),'https://www.youtube.com/watch?v='+id+'\n');
-  await x.get('youtube-add').onclick();
+  const file=mp3();await x.choose(file);
+  assert.equal(x.added.length,1);assert.equal(x.added[0].recording,file);
   assert.equal(x.added[0].target.sourceUrl,'https://www.youtube.com/watch?v='+id);
 });
 test('home can save direct MP3 and source memo without exposing an attachment path',async()=>{
@@ -174,13 +167,13 @@ test('picking a matching file without a source retains its link and creator cred
   mergeMaterialRows(lib,[row],new Map([[recording,{duration:12,audioInfo:{}}]]));
   assert.equal(song.sourceUrl,'https://creator.example/page');assert.equal(song.sourceCredit,'작곡가 · CC BY');
 });
-test('fetch, HTTP, false ID3 and truncated MPEG responses do not produce a file; fallback requires a click',async()=>{
+test('only transport failures offer an explicit original-file fallback; invalid MP3 contents cannot be downloaded',async()=>{
   const failures=[()=>{throw new TypeError('Failed to fetch');},()=>new Response(null,{status:404}),
     ()=>new Response('<html>song page</html>'),()=>new Response(raw),()=>new Response(Uint8Array.from([0xff,0xfb,0x90,0]))];
-  for(const fail of failures){
+  for(const [index,fail] of failures.entries()){
     const x=harness(fail);x.open();x.type(direct);await x.submit();
     assert.equal(x.get('youtube-result').hidden,true);assert.equal(x.get('youtube-save').clicks,undefined);
-    const original=x.get('youtube-original-file');assert.equal(original.href,direct);assert.equal(original.clicks,undefined);
+    const original=x.get('youtube-original-file');assert.equal(original.href,index<2?direct:undefined);assert.equal(original.clicks,undefined);
     assert.equal(x.get('youtube-status').dataset.kind,'error');assert.deepEqual(x.opened,[]);x.close();
   }
 });
@@ -209,11 +202,11 @@ test('an invalid written source prevents direct download until corrected',async(
   assert.equal(x.get('youtube-source-details').open,true);
   field(x,'youtube-source-url','https://artist.example/song');await x.submit();assert.equal(calls.length,1);
 });
-test('selecting a different YouTube video clears the earlier video’s optional file',async()=>{
+test('changing the main input clears the previous handoff and permits a new video',async()=>{
   const calls=[];const x=harness(async url=>{calls.push(url);return musicResponse();});x.open();
-  x.type('https://youtu.be/'+id);field(x,'youtube-direct-url',direct);x.type('https://youtu.be/ABCDEFGHIJK');
-  assert.equal(x.get('youtube-direct-url').value,'');await x.submit();assert.deepEqual(calls,[]);
-  assert.deepEqual(x.opened,[]);assert.equal(x.get('youtube-provider-link').href,'https://ytmp3.gl/#ABCDEFGHIJK/mp3');
+  x.type('https://youtu.be/'+id);await x.submit();
+  x.type('https://youtu.be/ABCDEFGHIJK');assert.equal(x.get('youtube-provider-link').href,undefined);await x.submit();
+  assert.deepEqual(calls,[]);assert.deepEqual(x.opened,['https://ytmp3.gl/#'+id+'/mp3','https://ytmp3.gl/#ABCDEFGHIJK/mp3']);
 });
 test('ordinary CDN redirects work, with credentials and referrer omitted, but a redirected video page cannot become a download',async()=>{
   for(const [finalAddress,accepted] of [['https://cdn.artist.example/audio/lesson.mp3',true],['https://www.youtube.com/watch?v='+id,false]]){
@@ -226,5 +219,21 @@ test('ordinary CDN redirects work, with credentials and referrer omitted, but a 
     if(accepted)assert.equal(x.get('youtube-save').download,'lesson.mp3');
     else assert.equal(x.get('youtube-save').clicks,undefined);
     x.close();
+  }
+});
+
+test('clearly named MP4 files, video responses, and MP4 bytes disguised as an MP3 cannot become downloads or attachments',async()=>{
+  const ftyp=Uint8Array.from([0,0,0,20,102,116,121,112,105,115,111,109,0,0,0,0,105,115,111,109]);
+  const cases=[
+    ['https://artist.example/movie.MP4?download=1','application/octet-stream',0],
+    ['https://artist.example/song.mp3','video/mp4',1],
+    ['https://artist.example/song.mp3','audio/mpeg',1]
+  ];
+  for(const [url,mime,expectedCalls] of cases){
+    const calls=[];const x=harness(async address=>{calls.push(address);return new Response(ftyp,{headers:{'Content-Type':mime}});});
+    x.open();x.type(url);await x.submit();
+    assert.equal(calls.length,expectedCalls);assert.equal(x.get('youtube-save').clicks,undefined);
+    assert.equal(x.get('youtube-result').hidden,true);assert.equal(x.get('youtube-original-file').hidden,true);
+    assert.deepEqual(x.added,[]);assert.deepEqual(x.opened,[]);assert.equal(x.get('youtube-status').dataset.kind,'error');
   }
 });
