@@ -22,7 +22,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.46';
+import AudioEngine from './audio-engine.js?v=1.7.47';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -1997,8 +1997,14 @@ function showSettings(){
   }
  };
  refreshAuxPreview();
- $('settings-mp3-download').onclick=()=>openYouTubeImport();
- $('settings-mp3-connection').onclick=()=>openYouTubeImport({connectionSettings:true});
+ function openSettingsDownload(event){
+  const trigger=event.currentTarget;
+  // Safari doesn't focus a clicked button. Give the native dialog a return target.
+  trigger.focus({preventScroll:true});
+  openYouTubeImport({connectionSettings:trigger.id==='settings-mp3-connection'});
+ }
+ $('settings-mp3-download').onclick=openSettingsDownload;
+ $('settings-mp3-connection').onclick=openSettingsDownload;
  $('bulk-connect').onclick=()=>{closeModal();chooseAudio('bulk');};
  $('export-settings').onclick=()=>exportBackup(false);
  $('export-all').onclick=()=>exportBackup(true);
