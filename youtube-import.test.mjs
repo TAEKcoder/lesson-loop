@@ -32,9 +32,10 @@ test('transfer only accepts bounded MP3 data and a clean MP3 filename',()=>{
    assert.throws(()=>readHelperMp3({...sample(),...patch}));
 });
 
-function player({navigator, storage = new Map(), tab = new Map(), fetch} = {}){
+function player({navigator, storage = new Map(), tab = new Map(), fetch, capture = () => ({label:'준비운동 재생목록'})} = {}){
+ let focused;
  class Element extends EventTarget{
-  dataset={};value='';focus(){} setAttribute(){} removeAttribute(){} reset(){} showModal(){this.open=true;} close(){this.open=false;this.dispatchEvent(new Event('close'));}
+  dataset={};value='';focus(){focused=this;} setAttribute(){} removeAttribute(){} reset(){} showModal(){this.open=true;} close(){this.open=false;this.dispatchEvent(new Event('close'));}
  }
  const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
  const win=new EventTarget(),windows=[],added=[],finished=[];
@@ -43,12 +44,12 @@ function player({navigator, storage = new Map(), tab = new Map(), fetch} = {}){
    sessionStorage:{getItem:key=>tab.get(key),setItem:(key,value)=>tab.set(key,value),removeItem:key=>tab.delete(key)},
    setInterval:()=>1,clearInterval(){},open(url){const popup={url,postMessage(msg,dest){finished.push([msg,dest]);}};windows.push(popup);return popup;}});
  let selected=true;
- const open=createYouTubeImport({doc:{defaultView:win,getElementById:el},capture:()=>({label:'준비운동 재생목록'}),current:()=>selected,
+ const open=createYouTubeImport({doc:{defaultView:win,getElementById:el},capture,current:()=>selected,
    add:async(file,target,current)=>{assert(current());added.push(file)}});
  const launch=()=>{el('youtube-url').value='https://youtu.be/'+id;el('youtube-launch').onclick();
    const popup=windows.at(-1),hash=new URLSearchParams(new URL(popup.url).hash.slice(1));return {popup,request:hash.get('request'),hash};};
  const send=(ticket,patch={})=>{const e=new Event('message');Object.assign(e,{origin,source:ticket.popup,data:{...sample(),request:ticket.request},...patch});win.dispatchEvent(e);};
- return {open,el,win,added,finished,launch,send,deselect:()=>{selected=false;}};
+ return {open,el,win,added,finished,launch,send,deselect:()=>{selected=false;},focused:()=>focused};
 }
 test('first-time setup shows the installer for this computer; only a verified ready message collapses it for later visits',()=>{
  for (const [navigator, installer] of [
@@ -137,6 +138,28 @@ test('an unavailable server and a rejected job show no download; later submit ca
   assert.equal(x.el('youtube-result').hidden,true);assert.equal(calls.filter(c=>c.path==='/jobs').length,1);
   reject=false;await convert(x);assert.equal(x.el('youtube-result').hidden,false);
   assert.equal(calls.filter(c=>c.path==='/jobs').length,2);x.el('youtube-import-dialog').close();
+});
+test('home can save a real download but cannot attach via a result, file picker, or helper; reopening for a playlist restores its controls',async()=>{
+  let home=true;
+  const x=player({fetch:fetchService([]),capture:()=>home?{kind:'download',label:''}:{label:'준비운동 재생목록'}});
+  const get=x.el,settings=get('youtube-server-settings'),picker=get('youtube-choose-file'),add=get('youtube-add');
+  x.open({connectionSettings:true});
+  assert.equal(settings.open,true);assert.equal(x.focused(),get('youtube-server-url'));
+  get('youtube-close').focus();await nextTick();assert.equal(x.focused(),get('youtube-close'));
+  assert.equal(get('youtube-add-description').hidden,true);
+  assert.ok(add.hidden&&add.disabled&&picker.hidden&&picker.disabled&&get('youtube-file').disabled);
+  configure(x);await convert(x);
+  const save=get('youtube-save');assert.deepEqual(new Uint8Array(await (await fetch(save.href)).arrayBuffer()),raw);
+  assert.equal(get('youtube-result').hidden,false);assert.ok(add.hidden&&add.disabled);
+  add.onclick();picker.onclick();get('youtube-file').files=[new File([raw],'lesson.mp3')];await get('youtube-file').onchange();
+  const helper=x.launch();assert.deepEqual([...helper.hash],[['video',id]]);
+  x.send(helper);assert.deepEqual(x.added,[]);
+  get('youtube-import-dialog').close();home=false;x.open(new Event('click'));
+  assert.equal(settings.open,false);assert.equal(x.focused(),get('youtube-url'));
+  assert.equal(get('youtube-result').hidden,true);assert.equal(get('youtube-add-description').hidden,false);
+  assert.equal(get('youtube-destination').textContent,'준비운동 재생목록');
+  for(const item of [picker,add]){assert.equal(item.hidden,false);assert.equal(item.disabled,false);}
+  assert.equal(get('youtube-file').disabled,false);get('youtube-import-dialog').close();
 });
 test('closing the modal while polling aborts the client and a late response cannot attach or expose a file',async()=>{
   const calls=[];let release;

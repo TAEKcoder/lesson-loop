@@ -76,8 +76,10 @@ export function createYouTubeImport({doc, capture, current, add}) {
     catch { /* The local MP3 can still be saved if the helper window was closed. */ }
   }
   function isCurrent(target) {return !!target && session === target && dialog.open && current(target);}
+  function canAttach(target) {return !!target && target.kind !== 'download';}
   function lock(locked) {
-    for (const item of [submit, picker, input, convertButton, addButton, serverField, codeField, get('youtube-server-save')]) item.disabled = locked;
+    for (const item of [submit, input, convertButton, serverField, codeField, get('youtube-server-save')]) item.disabled = locked;
+    addButton.disabled = picker.disabled = file.disabled = locked || !canAttach(session);
   }
   function clearResult() {
     operation?.abort(); operation = null;
@@ -104,18 +106,26 @@ export function createYouTubeImport({doc, capture, current, add}) {
       else note('');
     } finally {clearTimeout(timeout);}
   }
-  function open() {
+  function open(options) {
     const target = capture();
     if (!target) return;
-    forgetAttempt(); clearResult(); form.reset(); input.removeAttribute('aria-invalid'); lock(false); setup.open = !usedHelper; session=target;
-    get('youtube-alternatives').open = win.location.protocol === 'file:'; settings.open = false; selectEndpoint('');
-    get('youtube-destination').textContent=target.label;
+    session = target;
+    forgetAttempt(); clearResult(); form.reset(); input.removeAttribute('aria-invalid'); lock(false); setup.open = !usedHelper;
+    get('youtube-alternatives').open = win.location.protocol === 'file:';
+    settings.open = options?.connectionSettings === true;
+    selectEndpoint('');
+    const allowAttachment = canAttach(target);
+    get('youtube-add-description').hidden = addButton.hidden = picker.hidden = !allowAttachment;
+    get('youtube-destination').textContent = allowAttachment ? target.label : '';
     submit.textContent='이 컴퓨터의 도우미 열기';
-    addButton.textContent = target.label + '에 추가';
-    note(''); dialog.showModal(); input.focus({preventScroll:true});
+    addButton.textContent = allowAttachment ? target.label + '에 추가' : '';
+    note(''); dialog.showModal();
+    // Move focus on open only. Discovering the configured server must not interrupt typing.
+    (settings.open ? serverField : input).focus();
     void loadEndpoint(target);
   }
   async function attach(target,recording,ticket,keepDownload=false) {
+    if (!canAttach(target)) {fileAck(ticket,false,'홈에서는 MP3 파일을 저장할 수 있어요.');return;}
     if (!isCurrent(target)) throw new Error('선택한 수업이 바뀌었습니다. 추가할 곡 목록에서 다시 열어 주세요.');
     if (adding===target) return;
     adding=target; forgetAttempt(); lock(true); note('곡을 확인하고 이 기기에 저장하고 있어요.');
@@ -152,12 +162,20 @@ export function createYouTubeImport({doc, capture, current, add}) {
     if (!video) return;
     stopConfig(); clearResult(); forgetAttempt();
     const request=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-    const fragment=new URLSearchParams({v:'1',video,request,origin:win.location.protocol === 'file:' ? 'null' : win.location.origin});
+    // An unpaired helper still pre-fills the video and offers its local file download.
+    const allowAttachment = canAttach(target);
+    const fragment=new URLSearchParams(allowAttachment
+      ? {v:'1',video,request,origin:win.location.protocol === 'file:' ? 'null' : win.location.origin}
+      : {video});
     // Preserve an opener only for this fixed, local application. All messages are pinned to its window, origin and request.
     let popup;
     try {popup=win.open(helperOrigin+'/#'+fragment,'_blank','popup,width=620,height=680');} catch { /* popup settings */ }
     if (!popup) {note('도우미 창이 차단됐어요. 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.','error');return;}
-    attempt={popup,request,target,ready:false}; submit.textContent='도우미 다시 열기';
+    submit.textContent='도우미 다시 열기';
+    if (!allowAttachment) {
+      note('도우미 창에서 변환한 뒤 ‘컴퓨터에 MP3 저장’을 누르세요.'); return;
+    }
+    attempt={popup,request,target,ready:false};
     const started=Date.now();
     if (win.location.protocol==='file:') {
       note('오프라인 파일로 연 플레이어예요. 도우미 창에서 MP3를 저장한 뒤 아래 ‘저장한 MP3 선택’으로 추가하세요.');
@@ -217,12 +235,12 @@ export function createYouTubeImport({doc, capture, current, add}) {
       if (!currentRequest()) return;
       if (!hasMp3Header(header)) throw new Error('받은 파일에서 MP3 오디오를 확인할 수 없습니다.');
       recording = mp3;
-      addButton.textContent = target.label + '에 추가';
+      if (canAttach(target)) addButton.textContent = target.label + '에 추가';
       resultUrl = win.URL.createObjectURL(mp3);
       saveLink.href = resultUrl; saveLink.download = mp3.name;
       get('youtube-result-name').textContent = mp3.name;
       result.hidden = false;
-      note('MP3가 준비됐습니다. 파일을 저장하거나 곡 목록에 추가하세요.');
+      note(canAttach(target) ? 'MP3가 준비됐습니다. 파일을 저장하거나 곡 목록에 추가하세요.' : 'MP3가 준비됐습니다. 파일 저장을 누르세요.');
       saveLink.focus();
     } catch (error) {
       if (currentRequest()) note(request.signal.aborted ? '응답 시간이 초과되었습니다. 다시 시도해 주세요.' : error.message,'error');
@@ -250,10 +268,10 @@ export function createYouTubeImport({doc, capture, current, add}) {
     catch(error){fileAck(ticket,false,error.message);note(error.message,'error');}
   });
   input.oninput = () => {input.removeAttribute('aria-invalid');if (attempt) forgetAttempt(); clearResult(); note('');};
-  picker.onclick = () => {file.value='';file.click();};
+  picker.onclick = () => {if(canAttach(session)){file.value='';file.click();}};
   file.onchange = async() => {
     const recording=file.files[0],target=session;
-    if (!recording || !target) return;
+    if (!recording || !canAttach(target)) return;
     try {
       if (!recording.size || recording.size>maxBytes || !/\.mp3$/iu.test(recording.name) ||
           !hasMp3Header(new Uint8Array(await recording.slice(0,10).arrayBuffer())))

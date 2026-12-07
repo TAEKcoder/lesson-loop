@@ -22,7 +22,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.45';
+import AudioEngine from './audio-engine.js?v=1.7.46';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -1975,7 +1975,15 @@ function showSettings(){
   </div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
- showModal('재생 설정 · 백업',`<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생은 시작점에서 볼륨만 서서히 커집니다. 정지는 볼륨이 서서히 작아진 뒤 선택한 주차의 시작점으로 돌아갑니다. 준비운동곡은 다듬은 시작점으로 돌아갑니다. 정지 중 재생을 누르면 시작점으로 이동한 뒤 다시 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div>${musicOutputSection}${auxSection}<div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
+ const downloadSection=`<section class="settings-section" aria-labelledby="settings-mp3-title">
+  <h3 id="settings-mp3-title">YouTube MP3 다운로드</h3>
+  <p class="modal-note">영상 링크로 MP3를 이 컴퓨터에 저장하세요.</p>
+  <div class="button-row">
+   <button type="button" class="secondary-button" id="settings-mp3-download" aria-haspopup="dialog" aria-controls="youtube-import-dialog">링크로 MP3 다운로드</button>
+   <button type="button" class="text-button" id="settings-mp3-connection" aria-haspopup="dialog" aria-controls="youtube-import-dialog">변환 서버 연결</button>
+  </div>
+ </section>`;
+ showModal('재생 설정 · 백업',`${downloadSection}<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생은 시작점에서 볼륨만 서서히 커집니다. 정지는 볼륨이 서서히 작아진 뒤 선택한 주차의 시작점으로 돌아갑니다. 준비운동곡은 다듬은 시작점으로 돌아갑니다. 정지 중 재생을 누르면 시작점으로 이동한 뒤 다시 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div>${musicOutputSection}${auxSection}<div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
  const releaseMusic=monitorMusicOutput($('modal'),()=>engine);
  const auxMeter=monitorAuxOutput($('modal'),auxStandby);
  disposeOutputMeters=()=>{releaseMusic();auxMeter.dispose();};
@@ -1989,6 +1997,8 @@ function showSettings(){
   }
  };
  refreshAuxPreview();
+ $('settings-mp3-download').onclick=()=>openYouTubeImport();
+ $('settings-mp3-connection').onclick=()=>openYouTubeImport({connectionSettings:true});
  $('bulk-connect').onclick=()=>{closeModal();chooseAudio('bulk');};
  $('export-settings').onclick=()=>exportBackup(false);
  $('export-all').onclick=()=>exportBackup(true);
@@ -2146,11 +2156,16 @@ function openPlaylist(){
 const openYouTubeImport=createYouTubeImport({
  doc:document,
  capture:()=>{
-   if(homeOpen||!firstSourceResolved||restoring||isImporting||sourceSwitching){toast('수업이나 준비운동을 선택하고 음원 준비가 끝나면 열어 주세요.');return null;}
+   if(homeOpen)return {kind:'download',nav:navigationId,label:''};
+   if(!firstSourceResolved||restoring||isImporting||sourceSwitching){toast('수업이나 준비운동을 선택하고 음원 준비가 끝나면 열어 주세요.');return null;}
    return {destination:directAudioTarget(),nav:navigationId,label:isWarmup()?'준비운동 재생목록':teacher().name+' 선생님 곡 목록'};
  },
- current:({destination,nav})=>!homeOpen&&navigationId===nav&&isWarmup()===destination.warmup&&
-   (destination.warmup||teacher()?.id===destination.teacherId)&&destination.source===switching,
+ current:({kind,destination,nav})=>{
+   if(navigationId!==nav)return false;
+   if(kind==='download')return homeOpen;
+   return !homeOpen&&isWarmup()===destination.warmup&&
+     (destination.warmup||teacher()?.id===destination.teacherId)&&destination.source===switching;
+ },
  add:(file,{destination},canCommit)=>addPlayerAudio([file],destination,{canCommit,throwOnError:true})
 });
 $('empty-youtube-import').onclick=openYouTubeImport;
