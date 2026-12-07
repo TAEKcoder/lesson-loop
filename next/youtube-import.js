@@ -1,3 +1,5 @@
+import {createMp3Service, mp3ServiceOrigin} from './mp3-service.js';
+
 // The remote player never requests media from YouTube. One explicitly opened loopback
 // window may hand back its result; a downloaded file can also be picked without an opener.
 const helperOrigin = 'http://127.0.0.1:47831';
@@ -62,31 +64,71 @@ export function createYouTubeImport({doc, capture, current, add}) {
   let usedHelper = false;
   try { usedHelper = win.localStorage.getItem(usedHelperKey) === '1'; }
   catch { /* File and private windows can still remember the connection for this visit. */ }
-  let session, attempt, timer, adding;
+  const service = createMp3Service(win);
+  const convertButton = get('youtube-convert'), result = get('youtube-result'), saveLink = get('youtube-save');
+  const addButton = get('youtube-add'), settings = get('youtube-server-settings');
+  const serverField = get('youtube-server-url'), codeField = get('youtube-access-code'), codeRow = get('youtube-code-field');
+  let session, attempt, timer, adding, operation, recording, resultUrl, configRequest, endpoint = '';
   const note = (text,kind='') => {feedback.textContent=text; feedback.dataset.kind=kind;};
   function forgetAttempt() {win.clearInterval(timer); timer=null; attempt=null;}
   function fileAck(ticket,ok,reason) {
     try {ticket?.popup.postMessage({type:'lesson-loop:mp3-result',request:ticket.request,ok,reason},helperOrigin);}
     catch { /* The local MP3 can still be saved if the helper window was closed. */ }
   }
-  function isCurrent(target) {return session === target && dialog.open && current(target);}
-  function lock(locked) {submit.disabled=picker.disabled=input.disabled=locked;}
+  function isCurrent(target) {return !!target && session === target && dialog.open && current(target);}
+  function lock(locked) {
+    for (const item of [submit, picker, input, convertButton, addButton, serverField, codeField, get('youtube-server-save')]) item.disabled = locked;
+  }
+  function clearResult() {
+    operation?.abort(); operation = null;
+    if (resultUrl) win.URL.revokeObjectURL(resultUrl);
+    resultUrl = null; recording = null;
+    result.hidden = true; saveLink.removeAttribute('href');
+  }
+  function selectEndpoint(origin) {
+    endpoint = origin; serverField.value = origin; codeField.value = service.codeFor(origin) || '';
+    codeRow.hidden = !origin;
+  }
+  function stopConfig() {configRequest?.abort(); configRequest = null;}
+  async function loadEndpoint(target) {
+    stopConfig();
+    const request = new AbortController();
+    configRequest = request;
+    const timeout = setTimeout(() => request.abort(), 5000);
+    try {
+      const origin = await service.defaultOrigin(request.signal);
+      if (configRequest !== request || !isCurrent(target)) return;
+      selectEndpoint(origin);
+      if (!origin) note('변환 서버 연결 필요 · 서버 주소를 설정해 주세요.');
+      else if (!codeField.value) note('수업 코드를 입력한 뒤 변환을 시작하세요.');
+      else note('');
+    } finally {clearTimeout(timeout);}
+  }
   function open() {
     const target = capture();
     if (!target) return;
-    forgetAttempt(); form.reset(); input.removeAttribute('aria-invalid'); lock(false); setup.open = !usedHelper; session=target;
+    forgetAttempt(); clearResult(); form.reset(); input.removeAttribute('aria-invalid'); lock(false); setup.open = !usedHelper; session=target;
+    get('youtube-alternatives').open = win.location.protocol === 'file:'; settings.open = false; selectEndpoint('');
     get('youtube-destination').textContent=target.label;
-    submit.textContent='변환 도우미 열기';
+    submit.textContent='이 컴퓨터의 도우미 열기';
+    addButton.textContent = target.label + '에 추가';
     note(''); dialog.showModal(); input.focus({preventScroll:true});
+    void loadEndpoint(target);
   }
-  async function attach(target,recording,ticket) {
+  async function attach(target,recording,ticket,keepDownload=false) {
     if (!isCurrent(target)) throw new Error('선택한 수업이 바뀌었습니다. 추가할 곡 목록에서 다시 열어 주세요.');
     if (adding===target) return;
     adding=target; forgetAttempt(); lock(true); note('곡을 확인하고 이 기기에 저장하고 있어요.');
     try {
       await add(recording,target,() => isCurrent(target));
       fileAck(ticket,true);
-      if (session===target && dialog.open) dialog.close();
+      if (session===target && dialog.open) {
+        if (keepDownload) {
+          session = capture() || target;
+          lock(false); addButton.disabled = true; addButton.textContent = '목록에 추가됨';
+          note('곡 목록에 추가했습니다. MP3 파일도 저장할 수 있어요.');
+        } else dialog.close();
+      }
     } catch (error) {
       fileAck(ticket,false,error.message);
       if (session===target && dialog.open) {
@@ -95,12 +137,20 @@ export function createYouTubeImport({doc, capture, current, add}) {
       }
     } finally {if(adding===target)adding=null;}
   }
-  form.onsubmit = event => {
-    event.preventDefault();
-    const target=session, video=youtubeVideoId(input.value);
+  function validVideo() {
+    const video = youtubeVideoId(input.value);
+    if (!video) {
+      input.setAttribute('aria-invalid','true');
+      note('영상 한 개의 YouTube 링크를 입력해 주세요. 채널이나 재생목록 주소는 사용할 수 없어요.','error');
+      input.focus();
+    }
+    return video;
+  }
+  submit.onclick = () => {
+    const target=session, video=validVideo();
     if (!target || !isCurrent(target)) {note('목록이 변경됐습니다. 창을 닫고 다시 선택해 주세요.','error');return;}
-    if (!video) {input.setAttribute('aria-invalid','true');note('영상 한 개의 YouTube 링크를 입력해 주세요. 채널이나 재생목록 주소는 사용할 수 없어요.','error');input.focus();return;}
-    forgetAttempt();
+    if (!video) return;
+    stopConfig(); clearResult(); forgetAttempt();
     const request=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
     const fragment=new URLSearchParams({v:'1',video,request,origin:win.location.protocol === 'file:' ? 'null' : win.location.origin});
     // Preserve an opener only for this fixed, local application. All messages are pinned to its window, origin and request.
@@ -124,6 +174,64 @@ export function createYouTubeImport({doc, capture, current, add}) {
       }
     },800);
   };
+  serverField.oninput = () => {
+    stopConfig(); clearResult();
+    codeField.value = ''; codeRow.hidden = true; note('주소 저장을 누르면 이 변환 서버를 사용합니다.');
+  };
+  get('youtube-server-save').onclick = () => {
+    const address = serverField.value.trim();
+    if (!address) {
+      stopConfig(); clearResult(); service.setOrigin(''); selectEndpoint(''); settings.open=false;
+      void loadEndpoint(session); return;
+    }
+    const origin = mp3ServiceOrigin(address);
+    if (!origin) {note('경로가 없는 HTTPS 서버 주소를 입력해 주세요.','error'); serverField.focus(); return;}
+    stopConfig(); clearResult(); service.setOrigin(origin); selectEndpoint(origin);
+    settings.open = false; note('서버 주소를 저장했습니다. 수업 코드를 입력하세요.'); codeField.focus();
+  };
+  serverField.onkeydown = event => {
+    if (event.key === 'Enter') {event.preventDefault(); get('youtube-server-save').click();}
+  };
+  codeField.oninput = () => {clearResult(); note('');};
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const target = session;
+    if (!isCurrent(target) || operation || adding === target) return;
+    const video = validVideo();
+    if (!video) return;
+    if (!endpoint || mp3ServiceOrigin(serverField.value) !== endpoint) {
+      settings.open = true; serverField.focus(); note('변환 서버 연결 필요 · 서버 주소를 입력하고 저장해 주세요.','error'); return;
+    }
+    const code = codeField.value.trim();
+    if (!code) {codeRow.hidden=false; codeField.focus(); note('수업 코드를 입력해 주세요.','error'); return;}
+    stopConfig(); forgetAttempt(); clearResult();
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 12 * 60 * 1000);
+    operation = request; lock(true); note('변환 서버에 연결하고 있습니다…');
+    const currentRequest = () => operation === request && isCurrent(target);
+    try {
+      const mp3 = await service.convert({origin:endpoint, code, video, signal:request.signal,
+        update:message=>{if (currentRequest()) note(message);}});
+      if (!currentRequest()) return;
+      const header = new Uint8Array(await mp3.slice(0,10).arrayBuffer());
+      if (!currentRequest()) return;
+      if (!hasMp3Header(header)) throw new Error('받은 파일에서 MP3 오디오를 확인할 수 없습니다.');
+      recording = mp3;
+      addButton.textContent = target.label + '에 추가';
+      resultUrl = win.URL.createObjectURL(mp3);
+      saveLink.href = resultUrl; saveLink.download = mp3.name;
+      get('youtube-result-name').textContent = mp3.name;
+      result.hidden = false;
+      note('MP3가 준비됐습니다. 파일을 저장하거나 곡 목록에 추가하세요.');
+      saveLink.focus();
+    } catch (error) {
+      if (currentRequest()) note(request.signal.aborted ? '응답 시간이 초과되었습니다. 다시 시도해 주세요.' : error.message,'error');
+    } finally {
+      clearTimeout(timeout);
+      if (operation === request) {operation = null; if (session === target) lock(false);}
+    }
+  };
+  addButton.onclick = () => {if (recording && !addButton.disabled && isCurrent(session)) void attach(session, recording, null, true);};
   win.addEventListener('message',event=>{
     const ticket=attempt;
     if (!isHelperReply(event,ticket)) return;
@@ -141,7 +249,7 @@ export function createYouTubeImport({doc, capture, current, add}) {
     try {void attach(ticket.target,readHelperMp3(event.data),ticket);}
     catch(error){fileAck(ticket,false,error.message);note(error.message,'error');}
   });
-  input.oninput = () => {input.removeAttribute('aria-invalid');if (attempt) forgetAttempt();note('');};
+  input.oninput = () => {input.removeAttribute('aria-invalid');if (attempt) forgetAttempt(); clearResult(); note('');};
   picker.onclick = () => {file.value='';file.click();};
   file.onchange = async() => {
     const recording=file.files[0],target=session;
@@ -154,6 +262,6 @@ export function createYouTubeImport({doc, capture, current, add}) {
     } catch(error){if(session===target)note(error.message,'error');}
   };
   get('youtube-close').onclick = () => dialog.close();
-  dialog.addEventListener('close',()=>{if(dialog.open)return; forgetAttempt();session=null;});
+  dialog.addEventListener('close',()=>{if(dialog.open)return; forgetAttempt(); stopConfig(); clearResult(); codeField.value=''; session=null;});
   return open;
 }

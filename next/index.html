@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.44">
+<html lang="ko" data-release="1.7.45">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -57,7 +57,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.44</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.45</span></div>
 </div>
 </div></div>
 </aside>
@@ -200,12 +200,21 @@
 <form id="youtube-import-form" novalidate>
 <p class="modal-note">MP3를 컴퓨터에 저장하고 <strong id="youtube-destination"></strong>에 추가할 수 있어요. 직접 만든 영상이나 다운로드가 허용된 음원을 사용하세요.</p>
 <label class="form-field" for="youtube-url"><span>YouTube 영상 링크</span><input type="url" id="youtube-url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="youtube-status" required></label>
-<button type="submit" class="primary-button" id="youtube-launch">변환 도우미 열기</button>
+<label class="form-field" id="youtube-code-field" for="youtube-access-code" hidden><span>수업 코드</span><input type="password" id="youtube-access-code" maxlength="512" autocomplete="off" spellcheck="false"></label>
+<button type="submit" class="primary-button" id="youtube-convert">MP3로 변환</button>
 <p id="youtube-status" class="modal-note" role="status" aria-live="polite"></p>
-<details id="youtube-setup"><summary>처음 한 번 · 도우미 설치</summary>
+<div id="youtube-result" hidden><strong id="youtube-result-name"></strong>
+<div class="button-row"><a class="primary-button" id="youtube-save" download>MP3 파일 저장</a><button type="button" class="secondary-button" id="youtube-add">곡 목록에 추가</button></div></div>
+<details id="youtube-server-settings"><summary>변환 서버 연결</summary>
+<label class="form-field" for="youtube-server-url"><span>수업용 변환 서버 주소</span><input type="url" id="youtube-server-url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<button type="button" class="secondary-button" id="youtube-server-save">주소 저장</button>
+<p class="modal-note">서버 주소는 이 브라우저에, 수업 코드는 현재 탭에 저장됩니다.</p></details>
+<details id="youtube-alternatives"><summary>다른 가져오기 방법</summary>
+<button type="button" class="secondary-button" id="youtube-launch">이 컴퓨터의 도우미 열기</button>
+<details id="youtube-setup"><summary>도우미 설치 안내</summary>
 <a class="secondary-button" id="youtube-install" href="https://taekcoder.github.io/lesson-loop/assets/youtube-mp3-v2/lesson-loop-mp3-helper.zip" target="_blank" rel="noopener noreferrer">Windows · Mac용 설치 파일 받기</a>
 <p class="modal-note">ZIP을 풀고 <code id="youtube-installer-name">Install-Windows.cmd 또는 Install-macOS.command</code>를 더블클릭하세요. 설치 후에는 로그인할 때 도우미가 자동으로 시작됩니다.</p></details>
-<div class="youtube-manual"><p class="modal-note">이미 MP3를 저장했거나 자동 연결이 안 되었나요?</p><button type="button" class="secondary-button" id="youtube-choose-file">저장한 MP3 선택</button><input id="youtube-file" type="file" accept="audio/mpeg,.mp3" hidden></div>
+<button type="button" class="secondary-button" id="youtube-choose-file">저장한 MP3 선택</button><input id="youtube-file" type="file" accept="audio/mpeg,.mp3" hidden></details>
 </form></dialog>
 <dialog id="class-manager" aria-labelledby="manager-title"><div class="modal-header"><h2 id="manager-title">수업 관리</h2><button type="button" class="icon-button" id="manager-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="manager-body"></div></dialog>
 <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><div class="eyebrow" id="modal-eyebrow">LESSON LOOP</div><h2 id="modal-title"></h2></div><button class="icon-button" id="close-modal" aria-label="닫기"><svg><use href="#i-close"/></svg></button></div><div id="modal-body"></div></dialog>
@@ -593,5 +602,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.44"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.45"></script>
 </body></html>

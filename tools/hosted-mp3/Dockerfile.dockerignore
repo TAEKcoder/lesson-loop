@@ -1,0 +1,6 @@
+**
+!tools/
+!tools/hosted-mp3/
+!tools/hosted-mp3/service.py
+!tools/youtube-mp3/
+!tools/youtube-mp3/helper.py
