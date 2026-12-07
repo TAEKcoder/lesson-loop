@@ -17,7 +17,7 @@ import urllib.request
 import winreg
 
 SOURCE = Path(__file__).resolve().parent
-APP = Path(os.environ['LOCALAPPDATA']) / 'Lesson Loop' / 'MP3 Helper'
+APP = (Path(os.environ['LOCALAPPDATA']) / 'Lesson Loop' / 'MP3 Helper').resolve()
 RECORD = APP / 'installation.json'
 FILES = ('helper.py', 'helper.html', 'helper.css', 'helper.js', 'install_windows.py',
          'Install-Windows.cmd', 'Remove-Windows.cmd', 'README.txt')
@@ -215,13 +215,16 @@ def install(previous):
                 shutil.copyfile(SOURCE/name, tmp)
                 tmp.replace(APP/name)
     if not legacy and not running(record):
+        error_file = APP/'startup-error.txt'
+        error_file.unlink(missing_ok=True)
         child = subprocess.Popen([str(pythonw), '-I', '-B', '-X', 'utf8', str(APP/'install_windows.py'), 'serve'],
                                  cwd=APP, close_fds=True, creationflags=NO_WINDOW)
         for _ in range(80):
             if running(record) and helper_ready():
                 break
             if child.poll() is not None:
-                raise ValueError('도우미가 시작되지 않았습니다. 47831 포트를 확인하고 설치를 다시 실행하세요.')
+                reason = error_file.read_text(encoding='utf-8')[:500] if error_file.exists() else f'Windows 종료 코드 {child.returncode}'
+                raise ValueError('도우미를 시작하지 못했습니다. ' + reason)
             time.sleep(.1)
         else:
             raise ValueError('도우미 시작을 확인하지 못했습니다. 설치를 다시 실행하세요.')
@@ -240,7 +243,7 @@ def remove(record):
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             winreg.DeleteValue(key, RUN_NAME)
     stop_own(record)
-    for name in (*FILES, 'installation.json', 'installation.tmp', *[name+'.tmp' for name in FILES]):
+    for name in (*FILES, 'installation.json', 'installation.tmp', 'startup-error.txt', *[name+'.tmp' for name in FILES]):
         (APP/name).unlink(missing_ok=True)
     if not any(APP.iterdir()):
         APP.rmdir()
@@ -248,16 +251,13 @@ def remove(record):
 
 
 def serve(record):
-    if not record or SOURCE != APP:
-        return
+    if not record or not SOURCE.samefile(APP):
+        raise ValueError('설치된 도우미 폴더와 실행 경로를 확인해 주세요.')
     os.environ['PATH'] = os.pathsep.join(record['tools'] + [os.environ.get('PATH', '')])
     spec = importlib.util.spec_from_file_location('lesson_loop_helper', APP/'helper.py')
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)
-    try:
-        server = helper.Helper()
-    except OSError:
-        return  # A manual helper or an earlier sign-in already owns the port.
+    server = helper.Helper()
     handle = create_event(None, True, False, event_name(record))
     if not handle:
         server.server_close()
@@ -282,7 +282,9 @@ if __name__ == '__main__':
                 (install if mode == 'install' else remove)(read_record())
         else:
             raise ValueError('Install-Windows.cmd 또는 Remove-Windows.cmd를 실행하세요.')
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except Exception as error:
+        if sys.argv[1:] == ['serve'] and RECORD.is_file():
+            (APP/'startup-error.txt').write_text(f'{type(error).__name__} {error}'[:500], encoding='utf-8')
         if sys.stderr is not None:
             print(error, file=sys.stderr)
         sys.exit(1)
