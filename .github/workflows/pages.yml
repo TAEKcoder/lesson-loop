@@ -26,8 +26,6 @@ jobs:
         run: node --test *.test.mjs
       - name: Test local MP3 helper and source-only download
         run: python3 -m unittest discover -s tools/youtube-mp3-tests
-      - name: Test hosted MP3 downloads
-        run: python3 -m unittest discover -s tools/hosted-mp3
       - name: Build public assets
         run: python3 build-github-pages.py
       - name: Configure Pages
@@ -36,21 +34,6 @@ jobs:
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
-
-  hosted-mp3:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Verify the deployable converter starts and protects downloads
-        run: |
-          docker build -t lesson-loop-mp3-ci -f tools/hosted-mp3/Dockerfile .
-          docker run -d --rm --name mp3-ci -p 127.0.0.1:13981:10000 \
-            -e LESSON_LOOP_ACCESS_CODE=only-for-isolated-ci-check lesson-loop-mp3-ci
-          trap 'docker logs mp3-ci; docker stop mp3-ci' EXIT
-          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 http://127.0.0.1:13981/healthz | jq -e '.ok and .service == "lesson-loop-mp3"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:13981/jobs)" = 401
 
   windows-helper:
     runs-on: windows-latest
@@ -71,7 +54,7 @@ jobs:
         run: python3 tools/check_mp3_mac_installer.py
 
   deploy:
-    needs: [build, windows-helper, macos-helper, hosted-mp3]
+    needs: [build, windows-helper, macos-helper]
     runs-on: ubuntu-latest
     permissions:
       pages: write

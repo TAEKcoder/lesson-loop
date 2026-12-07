@@ -92,11 +92,8 @@ shutil.copy2(previous_zip, OUTPUT / previous_helper)
 shutil.copy2(check_archive(), OUTPUT / helper_asset)
 
 shutil.copy2(ROOT / 'github-pages' / 'release-manager.js', OUTPUT / 'release-manager.js')
-# Only the public converter address belongs in the static site.
-service_config = json.loads((SOURCE / 'mp3-service.json').read_text(encoding='utf-8'))
-if set(service_config) != {'endpoint'} or not isinstance(service_config['endpoint'], str):
-    raise ValueError('Expected a public MP3 service address only')
-write_utf8(OUTPUT / 'mp3-service.json', json.dumps(service_config) + '\n')
+# Earlier published versions check this file when their download dialog opens.
+shutil.copy2(SOURCE / 'mp3-service.json', OUTPUT / 'mp3-service.json')
 shutil.copy2(SOURCE / 'update.html', OUTPUT / 'update.html')
 shutil.copy2(SOURCE / 'icon.svg', OUTPUT / 'icon.svg')
 shutil.copy2(SOURCE / 'manifest.webmanifest', OUTPUT / 'manifest.webmanifest')

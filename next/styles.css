@@ -593,20 +593,9 @@ button{touch-action:manipulation}
 #youtube-import-form{display:grid;gap:14px}
 #youtube-import-form .form-field,#youtube-import-form p{margin:0}
 #youtube-import-form :is(input[type=url],button){min-height:42px}
-#youtube-import-form :is(input[type=url],input[type=password]){width:100%;font:inherit;color:var(--text);background:var(--bg);padding:9px 12px;border:1px solid var(--border);border-radius:9px}
-#youtube-import-form :is(a,summary){color:var(--text);text-underline-offset:3px}
-#youtube-import-form summary{cursor:pointer;font-weight:600}
-#youtube-server-settings,#youtube-alternatives{border-top:1px solid var(--border);padding-top:14px;font-size:14px;line-height:1.65}
-#youtube-install{display:inline-flex;align-items:center;min-height:36px;margin:9px 0 6px;padding:4px 12px;text-decoration:none}
-#youtube-installer-name{overflow-wrap:anywhere}
-#youtube-status:empty{display:none}
+#youtube-url{width:100%;font:inherit;color:var(--text);background:var(--bg);padding:9px 12px;border:1px solid var(--border);border-radius:9px}
+#youtube-import-form .modal-note a{color:var(--text);text-underline-offset:3px}
+#youtube-local-import{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:14px}
+#youtube-status:empty,#youtube-import-form [hidden]{display:none}
 #youtube-status[data-kind=error]{color:#ffc3ab}
 #youtube-destination{color:var(--text)}
-#youtube-choose-file{margin-top:6px}
-
-#youtube-import-form [hidden]{display:none}
-#youtube-server-settings .form-field,#youtube-server-settings button,#youtube-alternatives>button{margin-block:8px}
-#youtube-result{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-radius:10px}
-#youtube-result-name{overflow-wrap:anywhere}
-#youtube-result .button-row{display:flex;gap:8px;flex-wrap:wrap}
-#youtube-result #youtube-save{display:inline-flex;align-items:center;text-decoration:none;color:var(--accent-ink,#191519)}
