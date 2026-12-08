@@ -393,6 +393,28 @@ test('looping rejects invalid ranges and preserves overshoot without repeated se
   assert.equal(loops, 2);
 });
 
+test('native loop at EOF waits for ended before seeking back to a nonzero lesson start', async () => {
+  const s = setup({ outputMode: 'native', nativeNow: () => 0 });
+  await s.loaded();
+  s.engine.setRate(.8);
+  s.engine.setLoop(175, 180, true);
+  s.engine.setPlaybackRange(175, 180);
+  await s.engine.play();
+  let wraps = 0;
+  s.engine.on('loop', () => wraps++);
+  s.audio.currentTime = 180;
+  s.audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(s.audio.currentTime, 180);
+  assert.equal(wraps, 0);
+  s.audio.ended = s.audio.paused = true;
+  s.audio.dispatchEvent(new Event('ended'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(s.audio.playPositions, [175, 175]);
+  assert.equal(s.audio.playbackRate, .8);
+  assert.equal(wraps, 1);
+  s.engine.dispose();
+});
+
 test('natural track end loops when enabled and settles when disabled', async () => {
   const s = setup();
   await s.loaded();

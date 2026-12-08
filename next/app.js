@@ -23,12 +23,12 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.52';
+import AudioEngine from './audio-engine.js?v=1.7.53';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
 import { bindMarkerGestures } from './marker-gestures.js';
-import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, lessonPracticeParts, nextWarmup, rangesBeyondDuration } from './playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, lessonPracticeParts, lessonPracticeMarkers, nextWarmup, rangesBeyondDuration } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
 import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
@@ -255,7 +255,7 @@ const lessonTrack = () => teacher()?.tracks.find(t => t.id === library.selectedT
 const track = () => isWarmup() ? library.warmupTracks.find(t=>t.id===library.selectedWarmupTrack)||library.warmupTracks[0] : lessonTrack();
 const sourceDuration = (song=track()) => activeTrackId===song?.id&&engine.duration ? engine.duration : song?.duration||0;
 const lessonPracticeMode = () => !isWarmup() && lessonPractice.trackId===lessonTrack()?.id ? lessonPractice.mode : 'normal';
-const lessonPracticeActive = () => lessonPracticeMode()!=='normal';
+const lessonPracticeActive = () => !isWarmup() && lessonPracticeMode()!=='free';
 const plannedRange = () => isWarmup()?effectivePlaybackRange(track(),'warmup',library.selectedWeek,sourceDuration()):
   effectiveLessonPracticeRange(track(),library.selectedWeek,sourceDuration(),lessonPracticeMode(),lessonPractice.partIndex);
 const week = () => {const p=plannedRange();return p.valid?{start:p.start,end:p.end}:isWarmup()?{start:track()?.trim?.start||0,end:track()?.trim?.end??null}:track()?.weeks[library.selectedWeek]||{start:0,end:null};};
@@ -263,16 +263,19 @@ const week = () => {const p=plannedRange();return p.valid?{start:p.start,end:p.e
 // Moving an existing cue behind a running playhead can defer that edit until the next pass.
 let deferredMarker=false;
 let markerMenuTarget=null;
-const weekOnlyEnabled = () => !isWarmup() && teacher()?.weekOnly===true;
-const currentLessonStop = () => isWarmup()||lessonPracticeActive()||weekOnlyEnabled()?null:effectiveLessonStop(lessonTrack(),library.selectedWeek,sourceDuration());
-const repeatEnabled = () => isWarmup() && library.settings.warmupRepeat && !library.settings.warmupAutoNext;
+const weekOnlyEnabled = () => !isWarmup() && lessonPracticeMode()==='normal';
+const currentLessonStop = () => isWarmup()||lessonPracticeMode()!=='free'?null:effectiveLessonStop(lessonTrack(),library.selectedWeek,sourceDuration());
+const repeatEnabled = () => isWarmup() ? library.settings.warmupRepeat && !library.settings.warmupAutoNext : lessonPracticeActive();
 const timeText = (s) => formatTime(s, Number(s) % 1 !== 0);
-function resetLessonPractice(){
+function resetLessonPractice(mode='normal'){
  ++practiceRevision;
- lessonPractice={trackId:isWarmup()?null:lessonTrack()?.id??null,mode:'normal',partIndex:0};
+ lessonPractice={trackId:isWarmup()?null:lessonTrack()?.id??null,mode,partIndex:0};
 }
 function selectLessonWeek(index){
- if(index!==library.selectedWeek && lessonPracticeMode()==='part')lessonPractice.partIndex=0;
+ if(index!==library.selectedWeek && lessonPracticeMode()==='part'){
+   lessonPractice.partIndex=0;
+   if(!lessonPracticeParts(lessonTrack(),index,sourceDuration()).length)lessonPractice.mode='normal';
+ }
  library.selectedWeek=index;
 }
 function readLessonPractice(){
@@ -284,13 +287,14 @@ function readLessonPractice(){
    !!practiceSelection||!!weekSelection||waveTrim.active||engine.rateChanging||engine.segmentEnding||
    ['loading','positioning','pausing','stopping','starting'].includes(engine.state),
    trackId:song?.id,recordingId:song?.recordingId,weekIndex,weekRange,parts,
+   weekEnd:song?.weeks?.[weekIndex]?.practiceEnd??null,markers:lessonPracticeMarkers(song,weekIndex,duration),
    cuts:parts.slice(0,-1).map(part=>part.end),mode:lessonPracticeMode(),partIndex:lessonPractice.partIndex,
    range:plannedRange(),reviewRange:effectiveLessonPracticeRange(song,weekIndex,duration,'review'),position:engine.currentTime};
 }
 function practiceIsAvailable(){return !readLessonPractice().hidden && !readLessonPractice().disabled;}
-function beginPracticeSelection(){
+function beginPracticeSelection(kind='edit'){
  let finish;
- const job={revision:++practiceRevision,source:switching,navigation:navigationId,trackId:track()?.id,
+ const job={kind,revision:++practiceRevision,source:switching,navigation:navigationId,trackId:track()?.id,
    recordingId:track()?.recordingId,weekIndex:library.selectedWeek,completion:new Promise(resolve=>{finish=resolve;})};
  job.finish=finish;practiceSelection=job;
  renderControls();
@@ -307,7 +311,7 @@ function finishPracticeSelection(job){
  if(!homeOpen){renderWeeks();renderControls();drawWaveform();}
 }
 async function selectLessonPractice(mode,partIndex=mode==='part'?lessonPractice.partIndex:0){
- if(!['normal','review','part'].includes(mode)||!practiceIsAvailable())return false;
+ if(!['normal','review','part','free'].includes(mode)||!practiceIsAvailable())return false;
  const song=lessonTrack(),duration=sourceDuration(song);
  const index=mode==='part'?Number(partIndex):0;
  const range=effectiveLessonPracticeRange(song,library.selectedWeek,duration,mode,index);
@@ -323,35 +327,114 @@ async function selectLessonPractice(mode,partIndex=mode==='part'?lessonPractice.
    return positioned && practiceSelectionIsCurrent(job);
  }finally{finishPracticeSelection(job);}
 }
-async function saveLessonPracticeCuts(cuts,original){
+function requireCurrentPracticeWeek(original){
+ const current=readLessonPractice();
+ if(!original || original.trackId!==current.trackId || original.recordingId!==current.recordingId ||
+    original.weekIndex!==current.weekIndex || !current.weekRange.valid ||
+    original.weekRange?.start!==current.weekRange.start || original.weekRange?.end!==current.weekRange.end)
+   throw new Error('수업 구간이 바뀌었어요. 마커 설정을 다시 열어 주세요.');
+ return current;
+}
+function reconcilePracticePart(){
+ if(lessonPracticeMode()!=='part')return;
+ const parts=lessonPracticeParts(lessonTrack(),library.selectedWeek,sourceDuration());
+ if(parts.length)lessonPractice.partIndex=Math.min(lessonPractice.partIndex,parts.length-1);
+ else lessonPractice.mode='normal';
+}
+async function savePracticeWeekChange(change,original,message,{resume=false}={}){
  if(!practiceIsAvailable())return false;
- const song=lessonTrack(),weekIndex=library.selectedWeek,duration=sourceDuration(song);
- const range=effectivePlaybackRange(song,'lesson',weekIndex,duration);
- if(!original || original.trackId!==song?.id || original.recordingId!==song?.recordingId ||
-    original.weekIndex!==weekIndex || !range.valid || original.weekRange?.start!==range.start || original.weekRange?.end!==range.end)
-   throw new Error('수업 구간이 바뀌었어요. 경계 편집을 다시 열어 주세요.');
- const points=Array.isArray(cuts)?cuts.map(Number):[];
- const boundaries=[range.start,...points,range.end];
- if(![1,2].includes(points.length) || points.some(value=>!Number.isFinite(value)) ||
-    boundaries.some((value,index)=>index>0 && value-boundaries[index-1]<.1-1e-9))
-   throw new Error('각 파트를 0.1초 이상으로 나눠 주차 안의 경계 1개 또는 2개를 입력해 주세요.');
+ requireCurrentPracticeWeek(original);
  const job=beginPracticeSelection();
+ job.resumeAfter=resume&&engine.isPlaying&&engine.state==='playing';
+ let completed=false;
  try{
    if(!await engine.pause()||!practiceSelectionIsCurrent(job))return false;
-   await storeMaterials([{teacherId:teacher().id,trackId:song.id,practiceIndex:weekIndex,
-     practiceCuts:points,expectedRecordingId:original.recordingId}],new Map(),{keepSavedRanges:true});
+   const pausedPosition=engine.currentTime;
+   await storeMaterials([{teacherId:teacher().id,trackId:job.trackId,practiceIndex:job.weekIndex,
+     expectedRecordingId:job.recordingId,...change}],new Map(),{keepSavedRanges:true});
    if(!practiceSelectionIsCurrent(job))return false;
-   const parts=lessonPracticeParts(lessonTrack(),weekIndex,sourceDuration());
-   if(lessonPracticeMode()==='part')lessonPractice.partIndex=Math.min(lessonPractice.partIndex,parts.length-1);
+   reconcilePracticePart();
    deferredMarker=false;applyLoop();
-   const positioned=await engine.preparePosition(week().start);
+   const range=plannedRange();
+   const resumePosition=job.resumeAfter && range.valid && pausedPosition>=range.start && pausedPosition<range.end ? pausedPosition:week().start;
+   let positioned=await engine.preparePosition(resumePosition);
+   if(positioned&&practiceSelectionIsCurrent(job)&&job.manualStop&&Math.abs(engine.currentTime-week().start)>.001)
+     positioned=await engine.preparePosition(week().start);
    if(!practiceSelectionIsCurrent(job))return false;
-   render();toast('이 주차의 파트 경계를 저장했습니다.');
+   render();if(message)toast(message);
+   completed=positioned;
    return positioned;
- }finally{finishPracticeSelection(job);}
+ }finally{
+   const shouldResume=completed&&job.resumeAfter&&practiceSelectionIsCurrent(job);
+   finishPracticeSelection(job);
+   if(shouldResume)void engine.play().catch(fail);
+ }
+}
+async function saveLessonPracticeCuts(cuts,original){
+ const current=requireCurrentPracticeWeek(original),range=current.weekRange;
+ const points=Array.isArray(cuts)?cuts.map(Number):null;
+ const boundaries=[range.start,...(points||[]),range.end];
+ if(!points || points.some(value=>!Number.isFinite(value)) ||
+    boundaries.some((value,index)=>index>0 && value-boundaries[index-1]<.1-1e-9))
+   throw new Error('마커를 주차 안에서 0.1초 이상 간격으로 순서대로 입력해 주세요.');
+ return savePracticeWeekChange({practiceCuts:points},original,'이 주차의 마커를 저장했습니다.');
+}
+async function saveLessonPracticeEnd(end,original){
+ const current=requireCurrentPracticeWeek(original),range=current.weekRange;
+ const value=end===null?null:Number(end);
+ if(value!==null && (!Number.isFinite(value)||value-range.start<.1-1e-9||value>range.end+1e-9))
+   throw new Error('주차 시작보다 0.1초 이상 뒤에서 주차 끝까지 종료점을 옮겨 주세요.');
+ return savePracticeWeekChange({practiceEnd:value},original,'이 주차의 반복 종료점을 저장했습니다.',{resume:true});
+}
+async function changeLessonPracticeMarker(action,time,original,newTime){
+ requireCurrentPracticeWeek(original);
+ if(!['add','move','enable','disable','delete'].includes(action))return false;
+ const marker={action:action==='enable'||action==='disable'?'toggle':action,time:Number(time)};
+ if(action==='enable'||action==='disable')marker.enabled=action==='enable';
+ if(action==='move')marker.to=Number(newTime);
+ return savePracticeWeekChange({practiceMarker:marker},original,'이 주차의 마커를 저장했습니다.');
+}
+async function recordLessonPracticeMarker(){
+ if(!practiceIsAvailable())return false;
+ const original=readLessonPractice(),range=effectiveLessonPracticeRange(lessonTrack(),library.selectedWeek,sourceDuration(),'normal');
+ // Read source time once, before any fade or asynchronous persistence can advance it.
+ const position=Math.floor(engine.currentTime*1000)/1000;
+ if(!range.valid || position-range.start<.1-1e-9 || range.end-position<.1-1e-9)return false;
+ const nearby=original.markers.filter(marker=>marker.time-range.start>=.1-1e-9 && range.end-marker.time>=.1-1e-9 && Math.abs(marker.time-position)<.1-1e-9)
+   .sort((a,b)=>Math.abs(a.time-position)-Math.abs(b.time-position))[0];
+ const boundary=nearby?.time??position;
+ const previous=original.markers.filter(marker=>marker.enabled && marker.time<boundary-1e-9 && marker.time>range.start)
+   .reduce((start,marker)=>Math.max(start,marker.time),range.start);
+ const job=beginPracticeSelection('capture');
+ let completed=false,shouldPlay=false;
+ try{
+   warmupQueue.cancel();lessonResumeAt=null;
+   // Start fading immediately. The storage transaction is never on this audible path.
+   const stopped=engine.stop(previous);
+   if(!await stopped||!practiceSelectionIsCurrent(job))return false;
+   if(!nearby?.enabled){
+     await storeMaterials([{teacherId:teacher().id,trackId:job.trackId,practiceIndex:job.weekIndex,
+       expectedRecordingId:job.recordingId,practiceMarker:{action:'add',time:boundary}}],new Map(),{keepSavedRanges:true});
+     if(!practiceSelectionIsCurrent(job))return false;
+   }
+   const parts=lessonPracticeParts(lessonTrack(),job.weekIndex,sourceDuration());
+   const partIndex=parts.findIndex(part=>Math.abs(part.end-boundary)<=.001);
+   if(partIndex<0)return false;
+   lessonPractice={trackId:job.trackId,mode:'part',partIndex};
+   deferredMarker=false;applyLoop();
+   if(!await engine.preparePosition(parts[partIndex].start)||!practiceSelectionIsCurrent(job))return false;
+   completed=true;shouldPlay=job.queuedPlay===true;
+   toast(stopClock(boundary)+' 마커 · '+stopClock(parts[partIndex].start)+'부터 반복 준비');
+   return true;
+ }finally{
+   const current=practiceSelectionIsCurrent(job);
+   finishPracticeSelection(job);
+   if(completed&&shouldPlay&&current)void engine.play().catch(fail);
+ }
 }
 const lessonPracticeOptions={read:readLessonPractice,onMode:mode=>selectLessonPractice(mode),
  onPart:index=>selectLessonPractice('part',index),onEditCuts:saveLessonPracticeCuts,
+ onWeekEnd:saveLessonPracticeEnd,onRecordMarker:recordLessonPracticeMarker,onMarkerAction:changeLessonPracticeMarker,
  onError:error=>typeof error==='string'?toast(error,true):fail(error)};
 const practiceUI=createLessonPractice({host:$('lesson-practice'),...lessonPracticeOptions});
 function toast(message,error=false){ clearTimeout(toastTimer); $('toast').textContent=message; $('toast').className=`toast show${error?' error':''}`; toastTimer=setTimeout(()=>$('toast').classList.remove('show'),error?6500:3800); }
@@ -582,9 +665,9 @@ function renderWeeks(){
    warning:range?.valid===false?range.warning:'',timeText,icon,esc};
  }));
  const practiceMode=lessonPracticeMode();
- const practiceLabel=practiceMode==='review'?`1~${selected+1}주차 누적 복습`:practiceMode==='part'?`${lessonPractice.partIndex+1}파트 연습`:null;
+ const practiceLabel=practiceMode==='review'?`1~${selected+1}주차 누적 복습 반복`:practiceMode==='part'?`${lessonPractice.partIndex+1}파트 반복`:practiceMode==='normal'?'주차 반복':'자유 재생';
  $('active-week-tag').innerHTML=`WEEK 0${selected+1} <span>${practiceLabel||`${selected+1}주차 구간`}</span>`;
- $('range-summary').textContent=`${practiceLabel||(weekOnlyEnabled()?'주차만 재생':'연습 구간')} ${timeText(w.start)} – ${w.end===null?'곡 끝':timeText(w.end)}`;
+ $('range-summary').textContent=`${practiceLabel} ${timeText(w.start)} – ${w.end===null?'곡 끝':timeText(w.end)}`;
  practiceUI.sync();
 }
 function renderPlaybackRate(){
@@ -610,38 +693,39 @@ function renderControls(){
  waveTrim.sync(ready&&!sourceSwitching?track():null,ready?engine.duration:0);
  const busy=['loading','positioning'].includes(engine.state)||sourceSwitching||!!practiceSelection,stopping=!previewingSelection&&engine.state==='stopping';
  const openingSong=homePlayRequest?.navigation===navigationId;
- const continuing=lessonResumeAt===switching || Boolean(warmupQueue?.busy) || openingSong;
+ const captureQueued=practiceSelection?.kind==='capture'&&practiceSelection.queuedPlay===true;
+ const continuing=lessonResumeAt===switching || Boolean(warmupQueue?.busy) || openingSong || captureQueued || practiceSelection?.resumeAfter===true;
  const playing=!previewingSelection&&(engine.state==='playing'||engine.state==='starting'||engine.rateChanging||continuing);
  document.querySelectorAll('[data-week]').forEach(b=>{const song=lessonTrack(),duration=sourceDuration(song),valid=!duration||effectivePlaybackRange(song,'lesson',Number(b.dataset.week),duration).valid;b.disabled=busy||!song||isWarmup()||!valid;});
  $('play').disabled=!continuing && (!ready||busy||!plannedRange().valid);
  const positioningBlocked=!ready||busy||stopping||engine.state==='pausing'||engine.rateChanging||continuing||!plannedRange().valid;
  $('restart').disabled=$('seek-start').disabled=$('seek-end').disabled=positioningBlocked;
  $('pause-playback').disabled=positioningBlocked || !playing;
- const pendingPlay=openingSong || (previewingSelection?continuing:engine.queuedPlay);
+ const pendingPlay=openingSong || captureQueued || (previewingSelection?continuing:engine.queuedPlay);
  $('play').querySelector('use').setAttribute('href',playing||pendingPlay?'#i-stop':'#i-play');
  $('play').querySelector('span').textContent=pendingPlay?'재생 취소':playing?'정지':stopping?'시작점부터 재생':'재생';
- $('play').title=pendingPlay?'대기 중인 재생 취소 (Space)':playing?'볼륨을 서서히 줄이고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(displayPosition())}에서 볼륨을 서서히 올리며 재생 (Space)`;
+ $('play').title=pendingPlay?'대기 중인 재생 취소 (Space)':playing&&lessonPracticeMode()==='normal'&&!isWarmup()?'클릭: 페이드 정지 · Space: 현재 위치에 마커를 찍고 해당 파트 반복 준비':playing?'볼륨을 서서히 줄이고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(displayPosition())}에서 볼륨을 서서히 올리며 재생 (Space)`;
  $('play').setAttribute('aria-label',pendingPlay?'대기 중인 재생 취소':playing?'페이드 정지':stopping?'정지 후 시작점부터 재생':'페이드 재생');
+ $('play').setAttribute('aria-description',!isWarmup()&&lessonPracticeMode()==='normal'&&playing?
+   '클릭하면 마커 없이 정지합니다. Space 키는 현재 위치를 파트 마커로 저장한 뒤 정지합니다.':'Space 키로도 재생하거나 정지할 수 있습니다.');
  $('player-card').classList.toggle('is-playing',!previewingSelection&&engine.isPlaying);
  const stopAt=currentLessonStop();
  const fadingAtMarker=stopAt!==null&&!deferredMarker&&engine.segmentEnding;
  const practice=lessonPracticeActive(),practiceMode=lessonPracticeMode();
  $('edit-week-stop').disabled=!lessonTrack()?.weeks?.[library.selectedWeek]||busy||stopping||engine.state==='pausing'||engine.rateChanging;
  $('add-stop-marker').disabled=!ready||busy||stopping||engine.state==='pausing'||engine.rateChanging||isWarmup()||fadingAtMarker||practice&&engine.segmentEnding;
- const modeButton=$('loop'),warm=isWarmup(),bounded=!practice&&weekOnlyEnabled();
- const modeLabel=warm?'한 곡 반복':'주차만 재생',modeIcon=warm?'loop':'cue-end';
+ const modeButton=$('loop'),warm=isWarmup(),modeLabel='한 곡 반복',modeIcon=warm||practice?'loop':'cue-end';
+ modeButton.hidden=!warm;
  modeButton.disabled=busy||stopping||engine.state==='pausing'||engine.rateChanging||(warm?!track():!lessonTrack());
- modeButton.classList.toggle('active',warm?repeatEnabled():bounded);
- modeButton.setAttribute('aria-pressed',String(warm?repeatEnabled():bounded));
+ modeButton.classList.toggle('active',warm&&repeatEnabled());
+ modeButton.setAttribute('aria-pressed',String(warm&&repeatEnabled()));
  modeButton.setAttribute('aria-label',modeLabel);
  modeButton.querySelector('span').textContent=modeLabel;
  modeButton.querySelector('use').setAttribute('href','#i-'+modeIcon);
- modeButton.title=warm?'한 곡 반복 (L)':practice?'주차만 재생 (L) · 현재 연습 모드를 끄고 선택한 주차 끝부터 페이드아웃합니다':'주차만 재생 (L) · 주차 끝 시간부터 페이드아웃한 뒤 시작점으로 돌아갑니다';
- const playbackRange=engine.playbackRange;
- const weekHasTail=bounded && playbackRange.fadeTailLimit>playbackRange.end && library.settings.fade>0;
+ modeButton.title='한 곡 반복 (L)';
  const rangeStatus=warm?(repeatEnabled()?'한 곡 반복':library.settings.warmupAutoNext?'연속 재생':'한 곡 재생')
-   :practice?(practiceMode==='review'?'누적 복습':`${lessonPractice.partIndex+1}파트`)+(library.settings.fade>0?' 끝부터 페이드아웃':' 끝에서 정지')
-   :bounded?(weekHasTail?'주차 끝부터 페이드아웃':'주차 끝에서 정지'):stopAt!==null?(deferredMarker?'다음 재생 · ':'')+stopClock(stopAt)+(library.settings.fade>0?' 마커부터 페이드아웃':' 마커에서 정지'):'곡 끝까지 재생';
+   :practice?(practiceMode==='normal'?'선택한 주차':practiceMode==='review'?'누적 복습':`${lessonPractice.partIndex+1}파트`)+' 계속 반복'
+   :stopAt!==null?(deferredMarker?'다음 재생 · ':'')+stopClock(stopAt)+(library.settings.fade>0?' 정지 마커부터 페이드아웃':' 정지 마커에서 정지'):'자유 재생 · 곡 끝까지';
  $('loop-note').innerHTML=icon(modeIcon)+' '+rangeStatus;
  $('fade-shortcut').textContent=`${library.settings.fade.toFixed(1)}초`;
  document.querySelectorAll('[data-rate]').forEach(button=>{button.disabled=stopping||busy;});
@@ -653,13 +737,14 @@ function renderControls(){
  const boostBadge=$('output-gain-badge');if(boostBadge){boostBadge.textContent=`음량 +${library.settings.outputGainDb} dB`;boostBadge.classList.toggle('hidden',!library.settings.outputGainDb);}
  const stateNames={positioning:'시작점 준비 중','segment-ended':'재생 범위 완료',loading:'음원 불러오는 중',starting:'재생 준비 중',playing:'재생 중',pausing:'볼륨을 줄이는 중',paused:'일시정지',stopping:engine.queuedPlay?'페이드 정지 후 처음부터 재생 대기':'볼륨을 줄인 뒤 시작점으로 이동 중',stopped:'정지 · 시작점에서 대기',ready:'재생 준비 완료',ended:'곡 재생 완료',error:'음원을 확인해 주세요',empty:'음원 연결 대기'};
  $('playback-state').textContent=stateNames[engine.state]||'재생 준비';
- if((bounded||fadingAtMarker||practice) && engine.segmentEnding && engine.state==='playing'){
+ if(fadingAtMarker && engine.segmentEnding && engine.state==='playing'){
    const nextRate=library.settings.rate!==engine.playbackRate ? ' · 다음 재생 '+library.settings.rate+'배속' : '';
-   $('playback-state').textContent=(practice?practiceMode==='review'?'누적 복습 끝':`${lessonPractice.partIndex+1}파트 끝`:fadingAtMarker?'마커':'주차 종료')+' · 페이드아웃 중'+nextRate;
+   $('playback-state').textContent='정지 마커 · 페이드아웃 중'+nextRate;
  }
  if(!ready&&!busy)$('playback-state').textContent='음원 연결 대기';
  if(ready&&!plannedRange().valid)$('playback-state').textContent=plannedRange().warning;
  if(engine.rateChanging)$('playback-state').textContent='배속 전환 중 · 현재 위치에서 이어 재생';
+ if(practiceSelection?.kind==='capture')$('playback-state').textContent=engine.state==='stopping'?'마커 위치 기록 · 페이드 정지 중':'마커 저장 후 파트 반복 준비 중';
  if(warmupQueue?.busy)$('playback-state').textContent='다음 준비운동곡 준비 중';
  if(previewingSelection)$('playback-state').textContent=track()?.hasAudio?'음원 준비 중':'음원 연결 대기';
  const duration=previewingSelection?sourceDuration():ready?engine.duration:0;
@@ -674,6 +759,7 @@ function renderControls(){
 }
 const miniPlayer=createMiniPlayer({
  button:$('open-mini-player'),template:$('mini-player-template'),
+ onPlaybackSpace:()=>handlePlaybackSpace().catch(fail),
  practice:lessonPracticeOptions,
  read:()=>{
    const warmup=isWarmup(),range=week(),owner=teacher(),song=track();
@@ -870,6 +956,7 @@ function prefetchWarmup(){
  warmupQueue.prepareNext(track().id).then(()=>{if(isWarmup()){renderWarmups();renderQueueControls();}}).catch(()=>{});
 }
 function stopPlayback(){
+ if(practiceSelection){practiceSelection.resumeAfter=false;practiceSelection.queuedPlay=false;practiceSelection.manualStop=true;}
  const cancelAdvance=lessonResumeAt===switching || warmupQueue?.busy;
  lessonResumeAt=null;
  warmupQueue?.cancel();
@@ -1330,7 +1417,7 @@ function captureMarker(){
  }
  const starting=engine.state==='starting',live=starting||engine.isPlaying;
  if(!selectWeekStopMarker(song.weeks[index],seconds))return;
- resetLessonPractice();
+ resetLessonPractice('free');
  teacher().weekOnly=false;
  // Arming the captured source time starts its tail on this pass. Segment completion cues the week.
  saveMarkerChange().catch(fail);
@@ -1391,7 +1478,7 @@ function changeMarker(target,value,enable){
  if(!moveWeekStopMarker(item,target.seconds,value))return {error:'같은 시간에 다른 마커가 있어요.'};
  let activationChanged=false;
  if(enable===true){
-   resetLessonPractice();
+   resetLessonPractice('free');
    selectWeekStopMarker(item,value);teacher().weekOnly=false;activationChanged=true;
  }else if(enable===false && wasEnabled){item.stopEnabled=false;activationChanged=true;}
  return {saved:savePinChange(target,activationChanged || wasEnabled && value!==target.seconds)};
@@ -1437,7 +1524,7 @@ function renderWeekStop(song,index){
  const item=song?.weeks[index];
  const enabled=item?.stopEnabled===true;
  const active=enabled && !lessonPracticeActive() && !weekOnlyEnabled() && inStopBounds(item.stopAt,stopBounds(song,index));
- const status=lessonPracticeActive()?(lessonPracticeMode()==='review'?'누적 복습 중':'파트 연습 중'):enabled && weekOnlyEnabled()?'주차만 재생 중':active?(deferredMarker?'다음 재생 · ':'')+stopClock(item.stopAt):enabled?'시간 확인':'꺼짐';
+ const status=lessonPracticeActive()?(lessonPracticeMode()==='normal'?'주차 반복 중':lessonPracticeMode()==='review'?'누적 복습 반복 중':'파트 반복 중'):active?(deferredMarker?'다음 재생 · ':'')+stopClock(item.stopAt):enabled?'시간 확인':'꺼짐';
  button.disabled=!item;
  button.dataset.active=String(active);
  button.setAttribute('aria-label',`${index+1}주차 자동 정지 설정 · ${status}`);
@@ -1460,7 +1547,7 @@ function editWeekStop(){
      <input id="week-stop-at" type="text" autocomplete="off" spellcheck="false" placeholder="분:초" value="${draft===null?'':stopClock(draft)}"></label>
      <button type="button" class="secondary-button" id="week-stop-current">현재 위치 사용</button></div>
    <section id="stop-marker-section" class="stop-marker-section" hidden><h3>저장한 마커</h3><div id="stop-marker-list" class="stop-marker-list" role="group" aria-label="저장한 정지 마커"></div></section>
-   <p class="modal-note">재생 중 M 또는 ‘마커 추가’를 누르면 그 위치를 저장하고 바로 페이드아웃한 뒤 주차 시작점으로 돌아갑니다. 다시 재생하면 선택한 마커부터 음량이 줄어듭니다. ‘주차만 재생’을 켜면 주차 끝 시간부터 페이드아웃합니다.</p>
+   <p class="modal-note">재생 중 M 또는 ‘마커 추가’를 누르면 그 위치를 저장하고 바로 페이드아웃한 뒤 주차 시작점으로 돌아갑니다. 다시 재생하면 선택한 마커부터 음량이 줄어듭니다. ‘자유 재생’에서는 주차 끝을 지나 곡 끝까지 듣거나, 저장한 정지 마커부터 페이드아웃할 수 있어요.</p>
    <p id="week-stop-error" class="form-error" role="alert"></p>
    <div class="modal-actions"><button type="button" id="week-stop-cancel" class="secondary-button">취소</button>
      <button type="submit" id="week-stop-save" class="primary-button">저장</button></div></form>`,'LESSON LOOP');
@@ -1518,7 +1605,7 @@ function editWeekStop(){
      selectWeekStopMarker(editing,value);
      editingFrom=value;
    }
-   if(enabled.checked){resetLessonPractice();teacher().weekOnly=false;}
+   if(enabled.checked){resetLessonPractice('free');teacher().weekOnly=false;}
    currentWeek.stopMarkers=getWeekStopMarkers(editing);
    if(Number.isFinite(editing.stopAt))currentWeek.stopAt=editing.stopAt;
    else delete currentWeek.stopAt;
@@ -2156,23 +2243,23 @@ function showGuidedHelp(){
    }else{
      steps.push(
        guideStep('#week-grid .week-card.active','주차 선택하기','1~4주차 버튼이나 숫자 키로 연습할 구간의 시작점을 고르세요. 카드에 시작 시간과 끝 시간이 표시돼요.'),
-       guideStep('#lesson-practice','복습과 파트 연습하기','‘누적 복습’은 1주차 시작부터 선택한 주차 끝까지 이어서, ‘파트 연습’은 선택한 한 파트만 재생해요. ‘경계 편집’에서 이 주차를 2개 또는 3개 파트로 나눌 시간을 저장하세요.'),
+       guideStep('#lesson-practice','주차와 파트 반복하기','‘주차 반복’이 기본이에요. 재생 중 Space를 누르면 그 위치를 마커로 저장하고 정지한 뒤 해당 파트를 반복할 준비를 해요. ‘1주차부터 반복’은 선택한 주차까지 이어서 복습하고, ‘파트 반복’에서는 저장한 구간을 고를 수 있어요.'),
        guideStep('#week-grid .week-entry:has(.active) [data-edit-week]','주차 시간 수정하기','연필을 누르면 카드 안에서 시작과 끝을 바로 고칠 수 있어요. 1분 3초는 103으로 입력하고 Enter로 저장하세요.'),
        guideStep('#teacher-list .teacher-entry.active .teacher-edit','수업 수정하기','선생님 이름 오른쪽 위의 연필을 누르면 수업 관리가 열려요. 음원과 곡 정보, 주차별 시간을 고칠 수 있어요.'));
    }
    steps.push(
-     guideStep('#play','재생하고 멈추기',warm?'누르면 곡을 재생하고, 다시 누르면 페이드아웃하며 곡의 시작점으로 돌아가요.':'누르면 선택한 시작점에서 재생하고, 다시 누르면 페이드아웃하며 주차 시작점으로 돌아가요.'),
+     guideStep('#play','재생하고 멈추기',warm?'누르면 곡을 재생하고, 다시 누르면 페이드아웃하며 곡의 시작점으로 돌아가요.':'클릭하면 선택한 구간을 재생하고, 다시 클릭하면 마커를 추가하지 않고 페이드 정지해요. 파트 반복 중 Space도 마커를 늘리지 않고 재생과 정지만 해요.'),
      guideStep('.playback-clock','재생 시간 보기','큰 숫자는 현재 재생 위치예요. 곁에 곡 전체 길이가 표시돼요.'),
      guideStep('.speed-control .segmented','연습 속도 바꾸기','1×는 원래 속도, 0.8×는 음정을 유지한 느린 속도예요. Tab 키로도 바꿀 수 있어요.'));
    if($('empty-upload-panel').hidden)steps.push(guideStep('#sound-mixer, #open-sound-mixer','음향 조절하기','↑·↓ 키는 지금 곡의 음량을 5%p씩 바꾸고 저장해요. 모든 곡의 음량을 함께 바꾸려면 전체 음량 바를 직접 움직이세요. 페이드는 재생과 정지에 맞춰 움직여요.'));
-   if(!warm)steps.push(guideStep('#loop','주차 끝에서 멈추기','‘주차만 재생’을 켜면 끝 시간부터 페이드아웃해요. 끄면 주차 끝을 지나서도 재생할 수 있어요.'));
+   if(!warm)steps.push(guideStep('#lesson-practice [data-practice-end]','주차 반복 끝 옮기기','주차 반복이나 1주차부터 반복에서 끝 위치를 움직이면 이 주차의 반복 끝으로 저장돼요. ‘마커 편집’에서는 저장한 파트 마커를 이동하거나 켜고 끄고 삭제할 수 있어요.'));
    if($('empty-upload-panel').hidden)steps.push(guideStep('#desktop-tools-toggle, #compact-tools','수업 도구 열기','도구를 열어 자주 쓰지 않는 조작을 확인하세요. 큰 화면에서는 구간 이동, 마커, 음원 관리를 한곳에서 할 수 있어요.'));
    if(warm)steps.push(guideStep('#compact-return-lesson, #back-to-class','수업으로 이동하기',returnTeacher()?'준비운동을 마치면 선생님 이름을 눌러 수업으로 돌아가세요.':'수업 선택을 누르고 이어서 수업할 선생님을 고르세요.'));
  }
  startGuidedTour({steps,trigger,onReference:showHelp});
 }
 function showHelp(){
- showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장해 두면, 왼쪽 주차 버튼으로 시작점을 고를 수 있어요. ‘주차만 재생’을 켜면 주차 끝 시간부터 설정한 시간 동안 음량이 줄어든 뒤 시작점으로 돌아갑니다. 음원이나 앞뒤 자르기의 끝에 닿으면 거기서 멈춥니다.</div></li><li><div><strong>M으로 정지할 위치를 표시하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 정지 · 글 입력 중에는 띄어쓰기</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 곡 음량 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
+ showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장하세요. 기본 ‘주차 반복’은 선택한 주차를 계속 반복하고, ‘1주차부터 반복’은 1주차 시작부터 선택한 주차 끝까지 이어서 반복합니다. 반복 끝 바를 옮기면 이 주차의 종료점으로 저장됩니다.</div></li><li><div><strong>Space로 파트 마커를 저장하세요</strong>주차 반복을 듣다가 Space를 누르면 페이드 전 위치를 저장하고 그 마커에서 끝나는 파트의 시작으로 돌아갑니다. 다음 Space로 그 파트를 계속 반복합니다. 파트 반복·복습·자유 재생·준비운동에서는 Space가 마커를 늘리지 않습니다. 클릭 정지에도 마커는 생기지 않습니다. ‘마커 편집’에서 위치와 활성 상태를 바꾸거나 삭제할 수 있어요.</div></li><li><div><strong>기존 정지 마커는 자유 재생에서 사용하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 주차 반복 중 마커 저장·정지 / 그 외 재생·정지</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차 반복 ↔ 자유 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 곡 음량 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
  const restart=document.createElement('button');
  restart.type='button';restart.id='restart-guided-tour';restart.className='secondary-button';
  restart.textContent='단계별 안내 다시 보기';
@@ -2468,6 +2555,10 @@ $('stop-marker-menu').onfocusout=e=>{if(e.relatedTarget&&!$('stop-marker-menu').
 $('stop-marker-menu').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();closeMarkerMenu(true);}};
 
 async function togglePlayback(){
+ if(practiceSelection){
+   practiceSelection.resumeAfter=false;practiceSelection.queuedPlay=false;practiceSelection.manualStop=true;
+   renderControls();return;
+ }
  if(homePlayRequest && homePlayRequest.navigation!==navigationId)homePlayRequest=null;
  if(homePlayRequest){
    homePlayRequest=null;
@@ -2494,10 +2585,25 @@ async function togglePlayback(){
    await stopPlayback();
  else await engine.play();
 }
+async function handlePlaybackSpace(){
+ if(practiceUI.editorOpen())return;
+ if(practiceSelection){
+   if(practiceSelection.kind==='capture')practiceSelection.queuedPlay=!practiceSelection.queuedPlay;
+   else {practiceSelection.resumeAfter=false;practiceSelection.manualStop=true;}
+   renderControls();return;
+ }
+ if(!homeOpen&&!isWarmup()&&lessonPracticeMode()==='normal'&&engine.state==='playing'&&engine.isPlaying&&
+    !engine.rateChanging&&!sourceSwitching&&!restoring&&!isImporting){
+   const source=switching,navigation=navigationId;
+   if(await recordLessonPracticeMarker())return;
+   if(source!==switching||navigation!==navigationId||homeOpen)return;
+ }
+ await togglePlayback();
+}
 $('play').onclick=()=>togglePlayback().catch(fail);
 bindPlaybackSpace(window,()=>{
  if(markerMenuTarget)closeMarkerMenu(true);
- void togglePlayback().catch(fail);
+ void handlePlaybackSpace().catch(fail);
 },()=>!helpIsOpen()&&!mixerIsOpen()&&!practiceUI.editorOpen()&&!document.activeElement?.closest('.week-time-inline'));
 $('previous-track').onclick=()=>skipTrack(-1).catch(fail);
 $('next-track').onclick=()=>skipTrack(1).catch(fail);
@@ -2521,33 +2627,15 @@ $('restart').onclick=async()=>{
  engine.restart(week().start);
 };
 $('loop').onclick=()=>{
+ if(!isWarmup()){
+   void selectLessonPractice(lessonPracticeMode()==='free'?'normal':'free').catch(fail);
+   return;
+ }
  warmupQueue.cancel();
- if(isWarmup()){
    library.settings.warmupRepeat=!repeatEnabled();
    if(library.settings.warmupRepeat){
      library.settings.warmupAutoNext=false;library.settings.warmupListRepeat=false;warmupQueue.invalidate();
    }
- }else if(lessonTrack()){
-   const wasPractice=lessonPracticeActive();
-   resetLessonPractice();
-   teacher().weekOnly=wasPractice||!weekOnlyEnabled();
-   const range=plannedRange(),position=engine.currentTime,running=engine.state==='playing'||engine.state==='starting';
-   const marker=currentLessonStop();
-   deferredMarker=running && marker!==null && position>=marker;
-   // Start fading under the old range. Installing a boundary behind the playhead
-   // first would silence the source immediately, before the transport could fade.
-   if(weekOnlyEnabled() && range.valid && running){
-     if(position>=range.end)void engine.stop(range.start).catch(fail);
-     else if(position<range.start){
-       const request=switching;
-       lessonResumeAt=request;
-       void engine.restart(range.start).catch(fail).finally(()=>{
-         if(lessonResumeAt===request)lessonResumeAt=null;
-         renderControls();
-       });
-     }
-   }
- }
  applyLoop();renderWeeks();renderWarmups();renderControls();drawWaveform();persistRepeatChoice();prefetchWarmup();
 };
 let volumeFeedbackTimer;
@@ -2849,7 +2937,7 @@ if(window.ResizeObserver){
  new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
 }else window.addEventListener('resize',drawWaveform);
 bindLessonShortcuts(window,{
- available:event=>!(event.key==='Tab'&&desktopTools.isOpen())&&!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!practiceSelection&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
+ available:event=>!(event.key==='Tab'&&desktopTools.isOpen())&&!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!practiceSelection&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline, [data-practice-end]')&&
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Let focused ranges and other editors keep their own navigation, except the two channel faders.
  volumeAvailable:event=>{
@@ -2863,7 +2951,7 @@ bindLessonShortcuts(window,{
  toggleRate:()=>selectRate(library.settings.rate===1?.8:1,document.activeElement).catch(fail)
 });
 window.addEventListener('keydown',e=>{
- if(waveTrim.active||practiceSelection||mixerIsOpen()||e.target?.closest?.('.week-time-inline'))return;
+ if(waveTrim.active||practiceSelection||mixerIsOpen()||e.target?.closest?.('.week-time-inline, [data-practice-end]'))return;
  if(homeOpen||document.querySelector('dialog[open]')||!$('empty-upload-panel').hidden||markerMenuTarget||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||document.activeElement?.isContentEditable)return;
  const focus=document.activeElement;
  if((e.code==='KeyM'||e.key.toLowerCase()==='m') && (!/INPUT|TEXTAREA|SELECT/.test(focus?.tagName)||focus===$('seek'))){

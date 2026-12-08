@@ -1083,14 +1083,19 @@ export class AudioEngine extends EventTarget {
   }
   _stopTick() { if (this._frame != null) this._caf(this._frame); this._frame = null; this._clearLoopTimer(); this._clearRangeTimer(); }
   _clearLoopTimer() { this._clearTimeout(this._loopTimer); this._loopTimer = null; }
+  // Seeking on the final timeupdate can make WebKit treat the loop start as the new file duration.
+  // At the physical end let the media element finish before seeking back in _ended().
+  _loopAtNativeEnd() {
+    return this._outputMode === 'native' && this._duration > 0 && this._loop.end >= this._duration;
+  }
   _scheduleLoop() {
     this._clearLoopTimer();
-    if (!this._loop.enabled || this.audio.paused || this._disposed || this._stopRequest) return;
+    if (!this._loop.enabled || this.audio.paused || this._disposed || this._stopRequest || this._loopAtNativeEnd()) return;
     const remaining = (this._loop.end - this.currentTime) / this._rate;
     this._loopTimer = this._setTimeout(() => { this._loopTimer = null; this._checkLoop(); this._scheduleLoop(); }, Math.max(12, remaining * 1000));
   }
   _checkLoop() {
-    if (!this._loop.enabled || this.audio.paused || this._loopSeeking || this._stopRequest || this.currentTime < this._loop.end) return;
+    if (!this._loop.enabled || this.audio.paused || this._loopSeeking || this._stopRequest || this.currentTime < this._loop.end || this._loopAtNativeEnd()) return;
     this._loopSeeking = true;
     const { start, end } = this._loop;
     const overshoot = Math.max(0, this.currentTime - end);
@@ -1117,8 +1122,7 @@ export class AudioEngine extends EventTarget {
     if (this._loop.enabled && this._intent) {
       this.audio.currentTime = this._loop.start;
       // A loop boundary is not a new manual start: retain the existing gain.
-      await this.play({ fadeIn: false });
-      this._emit('loop');
+      if (await this.play({ fadeIn: false })) this._emit('loop');
       return;
     }
     this._action++;

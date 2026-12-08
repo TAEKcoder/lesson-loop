@@ -115,11 +115,14 @@ export function withStoredTrackSettings(library, stored, editedTrackId) {
         if (!week || !saved) return week;
         // A marker or playback save from an older tab may know different week bounds.
         if (week.start !== saved.start || week.end !== saved.end) return saved;
-        const a = week.practiceCuts, b = saved.practiceCuts;
-        if (a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, n) => v === b[n]))) return week;
-        const merged = {...week};
-        if (b === undefined) delete merged.practiceCuts;
-        else merged.practiceCuts = b;
+        let merged = week;
+        for (const key of ['practiceCuts','practiceDisabledCuts','practiceEnd']) {
+          const a = week[key], b = saved[key];
+          if (a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, n) => v === b[n]))) continue;
+          if (merged === week) merged = {...week};
+          if (b === undefined) delete merged[key];
+          else merged[key] = b;
+        }
         return merged;
       });
       if (weeks.some((week, i) => week !== song.weeks[i])) copy = {...copy, weeks};

@@ -45,7 +45,7 @@ jobs:
         run: python tools/check_mp3_windows_launcher.py
 
   macos-helper:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 6
     steps:
       - name: Check out source

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, lessonPracticeParts, nextWarmup, rangesBeyondDuration } from './next/playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, lessonPracticeParts, lessonPracticeMarkers, nextWarmup, rangesBeyondDuration } from './next/playback-plan.js';
 
 const song = () => ({id:'song',trim:{start:2,end:88},weeks:[{start:0,end:20},{start:20,end:40},{start:40,end:60},{start:60,end:null}]});
 
@@ -17,10 +17,10 @@ test('review plays one continuous source range across overlapping weeks and gaps
  assert.equal(effectiveLessonPracticeRange(s,1,50,'normal').valid,true);
 });
 
-test('parts prioritize saved absolute cuts, then interior stop markers, then even halves; stops are independent',()=>{
+test('parts use only explicit interior marks and prior saved stops; an unmarked week has no fabricated parts',()=>{
  const s={weeks:[{start:10,end:20,stopMarkers:[20,16,14,10,17],stopAt:16,stopEnabled:false}]};
  const bounds=()=>lessonPracticeParts(s,0,30).map(p=>[p.start,p.end]);
- assert.deepEqual(bounds(),[[10,14],[14,16],[16,20]]);
+ assert.deepEqual(bounds(),[[10,14],[14,16],[16,17],[17,20]]);
  assert.equal(effectiveLessonStop(s,0,30),null);
  const w=s.weeks[0];w.practiceCuts=[13.125,18.8];w.stopEnabled=true;
  assert.deepEqual(bounds(),[[10,13.125],[13.125,18.8],[18.8,20]]);
@@ -31,10 +31,30 @@ test('parts prioritize saved absolute cuts, then interior stop markers, then eve
  assert.equal(effectiveLessonPracticeRange(s,0,30,'part',2).valid,false);
  delete s.trim;delete w.practiceCuts;delete w.stopMarkers;
  assert.deepEqual(bounds(),[[10,16],[16,20]]);
- delete w.stopAt;assert.deepEqual(bounds(),[[10,15],[15,20]]);
- w.end=10.2;assert.deepEqual(bounds(),[[10,10.1],[10.1,10.2]]);
+ w.practiceCuts=[];assert.deepEqual(bounds(),[]);
+ delete w.practiceCuts;delete w.stopAt;assert.deepEqual(bounds(),[]);
+ w.end=10.2;w.practiceCuts=[10.1];assert.deepEqual(bounds(),[[10,10.1],[10.1,10.2]]);
  w.end=10.19;assert.deepEqual(bounds(),[]);assert.equal(effectiveLessonPracticeRange(s,0,30,'part').valid,false);
  assert.equal(effectiveLessonPracticeRange(s,0,30).valid,true);
+});
+
+test('the repeat end belongs to the selected week only, including review and manual parts; free playback retains the original range',()=>{
+ const s=song(), week=s.weeks[1];Object.assign(week,{practiceEnd:34,practiceCuts:[22,24,30,36],practiceDisabledCuts:[24]});
+ const bounds=(i,mode,part)=>{const r=effectiveLessonPracticeRange(s,i,100,mode,part);return [r.start,r.end];};
+ assert.deepEqual(bounds(1,'normal'),[20,34]);assert.deepEqual(bounds(1,'free'),[20,40]);
+ assert.deepEqual(bounds(1,'review'),[2,34]);assert.deepEqual(bounds(2,'review'),[2,60]);
+ assert.deepEqual(bounds(1,'part',1),[22,30]);assert.deepEqual(bounds(1,'part',2),[30,34]);
+ assert.deepEqual(lessonPracticeMarkers(s,1,100),[
+   {time:22,enabled:true},{time:24,enabled:false},{time:30,enabled:true},{time:36,enabled:true}
+ ]);
+ s.trim={start:25,end:32};assert.deepEqual(bounds(1,'normal'),[25,32]);
+ assert.deepEqual(lessonPracticeParts(s,1,100),[{start:25,end:30},{start:30,end:32}]);
+ s.trim={start:35,end:38};assert.deepEqual(bounds(1,'normal'),[null,null]);assert.deepEqual(bounds(1,'review'),[null,null]);
+ assert.deepEqual(bounds(1,'free'),[35,38]);assert.equal(week.practiceEnd,34);
+ delete s.trim;delete week.practiceEnd;
+ assert.deepEqual(lessonPracticeParts(s,1,100).at(-1),{start:36,end:40});
+ week.practiceDisabledCuts=[...week.practiceCuts];assert.deepEqual(lessonPracticeParts(s,1,100),[]);
+ assert.equal(effectiveLessonPracticeRange(s,1,100,'part',0).valid,false);
 });
 
 test('trimmed playback uses absolute original timestamps and explicitly reports clipped lesson edges',()=>{

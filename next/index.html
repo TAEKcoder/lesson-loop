@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.52">
+<html lang="ko" data-release="1.7.53">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -57,7 +57,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.52</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.53</span></div>
 </div>
 </div></div>
 </aside>
@@ -114,8 +114,8 @@
   <span class="playback-state" id="playback-state">음원 연결 대기</span>
 
 </div>
-<section id="lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
 <div class="waveform-wrap" id="waveform-wrap"><canvas id="waveform" aria-hidden="true"></canvas><div class="waveform-empty" id="waveform-empty"><svg><use href="#i-music"/></svg><span>수업 음원을 연결하면 파형이 표시돼요</span></div><input type="range" id="seek" min="0" max="100" step="0.01" value="0" aria-label="재생 위치" disabled><div id="stop-marker-layer" class="stop-marker-layer" role="group" aria-label="선택한 주차의 정지 마커"></div><div class="loop-labels" aria-hidden="true"><span id="wave-start"></span><span id="wave-end"></span></div></div>
+<section id="lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
 <div class="timeline-labels"><div class="clock-caption-slot">
   <div class="shortcut-feedback" id="shortcut-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
   <span class="clock-caption">현재 재생 시간 <strong id="current-rate">1배속</strong></span>
@@ -222,80 +222,94 @@
 <output id="volume-key-feedback" popover="manual" role="status" aria-live="polite" aria-atomic="true" hidden></output>
 <template id="lesson-practice-template">
 <style>
-.lesson-practice {container:lesson-practice / inline-size;inline-size:100%;box-sizing:border-box;--pr-text:var(--album-text,var(--text,#f6f4f7));--pr-muted:var(--album-muted,var(--muted,#b9b5bf));--pr-accent:var(--album-accent,var(--accent,#f198aa));--pr-edge:color-mix(in srgb,var(--pr-text) 20%,transparent);min-width:0;max-width:100%;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;color:var(--pr-text);margin:4px 0 8px}
+.lesson-practice {container:lesson-practice / inline-size;box-sizing:border-box;--pr-text:var(--album-text,var(--text,#f6f4f7));--pr-muted:var(--album-muted,var(--muted,#b9b5bf));--pr-accent:var(--album-accent,var(--accent,#f198aa));--pr-edge:color-mix(in srgb,var(--pr-text) 20%,transparent);color:var(--pr-text);width:100%;min-width:0;display:grid;gap:5px;margin:3px 0 8px}
 .lesson-practice[hidden],.lesson-practice [hidden] {display:none!important}
 @media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
-  #player-card .mixer-deck-content:has(#lesson-practice:not([hidden])) {grid-template-areas:"time status" "practice practice" "wave wave" "edit edit" "play play";grid-template-rows:repeat(5,auto)}
-  #lesson-practice {grid-area:practice}
+ #player-card .mixer-deck-content:has(#lesson-practice:not([hidden])) {grid-template-areas:"time status" "wave wave" "practice practice" "edit edit" "play play";grid-template-rows:repeat(5,auto)}
+ #lesson-practice {grid-area:practice}
 }
 @media (max-width:1100px), (max-height:500px) and (max-width:1440px) {
-  #lesson-practice {grid-area:8/1/9/-1;margin:3px 0}
+ #lesson-practice {grid-area:7/1/8/-1;margin:2px 0}
+ #player-card:has(#lesson-practice:not([hidden])) .player-main .week-range-tools {grid-area:8/1/9/-1}
 }
-#mini-lesson-practice {grid-column:1/-1;justify-content:center;margin:0}
-.lesson-practice .practice-row,.lesson-practice .practice-modes,.lesson-practice .practice-parts,.lesson-practice .practice-count {display:flex;gap:3px;align-items:center;min-width:0;flex-wrap:wrap}
-.lesson-practice .practice-modes,.lesson-practice .practice-count {padding:2px;border-radius:9px;border:1px solid var(--pr-edge);background:color-mix(in srgb,var(--pr-text) 4%,transparent)}
-.lesson-practice button {box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 1 auto;min-width:0;min-height:29px;margin:0;padding:4px 9px;border:1px solid var(--pr-edge);border-radius:7px;background:transparent;color:var(--pr-text);font:inherit;font-size:12px;font-weight:600;line-height:1.2;cursor:pointer}
-.lesson-practice :is(.practice-modes,.practice-count) button {border-color:transparent;color:var(--pr-muted)}
+#mini-lesson-practice {grid-area:practice;margin:0}
+.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song audio" "clock audio" "wave wave" "practice practice" "transport transport"}
+@media(max-width:365px){.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song song" "clock audio" "wave audio" "practice practice" "transport transport"}}
+@media(max-height:420px) {
+ .mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song audio" "clock audio" "wave wave" "transport transport" "practice practice"}
+}
+@media(max-height:420px) and (max-width:365px) {
+ .mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song song" "clock audio" "wave audio" "transport transport" "practice practice"}
+}
+@media(max-width:290px){.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song" "clock" "wave" "transport" "practice" "audio"}}
+.lesson-practice :is(.practice-controls,.practice-modes,.practice-parts,.practice-options,.practice-dialog footer) {display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0}
+.lesson-practice .practice-modes {padding:2px;gap:1px;border-radius:9px;border:1px solid var(--pr-edge);background:color-mix(in srgb,var(--pr-text) 4%,transparent)}
+.lesson-practice button {box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:28px;padding:4px 8px;margin:0;background:transparent;color:var(--pr-text);border:1px solid var(--pr-edge);border-radius:6px;font:inherit;font-size:12px;font-weight:600;line-height:1.25;cursor:pointer}
+.lesson-practice .practice-modes button {color:var(--pr-muted);border:1px solid transparent}
 .lesson-practice button[aria-pressed=true],.lesson-practice button[data-practice-save] {background:var(--pr-accent);color:var(--album-on-accent,var(--on-accent,#251b1e));border-color:transparent}
-.lesson-practice button:disabled {opacity:.5;cursor:default}
-.lesson-practice button:focus-visible,.lesson-practice input:focus-visible {outline:2px solid var(--pr-accent);outline-offset:2px}
-.lesson-practice [data-practice-part] {flex-wrap:wrap;gap:1px 5px}
-.lesson-practice [data-practice-part] small {font:inherit;font-size:11px;letter-spacing:-.025em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.lesson-practice [data-practice-edit] {border-style:dashed}
-#mini-lesson-practice button {min-height:23px;padding:3px 6px;font-size:11px}
-#mini-lesson-practice {gap:3px 6px}
-.lesson-practice .practice-dialog {box-sizing:border-box;width:min(390px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;margin:auto;padding:clamp(12px,4vw,24px);border-radius:15px;background:var(--album-surface,var(--surface,#302f36));color:var(--pr-text);border:1px solid var(--pr-edge);box-shadow:0 16px 55px #0008}
+.lesson-practice button:disabled {opacity:.52;cursor:default}
+.lesson-practice :is(button,input,select):focus-visible {outline:2px solid var(--pr-accent);outline-offset:2px}
+.lesson-practice :is(.practice-axis,.practice-controls output,.practice-options,.practice-dialog .practice-summary) {color:var(--pr-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.lesson-practice .practice-controls output {white-space:normal}
+.lesson-practice .practice-options {justify-content:space-between;column-gap:8px}
+.lesson-practice .practice-options>div {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.lesson-practice .practice-options label {font-size:12px;color:var(--pr-text)}
+.lesson-practice [data-practice-end-value] {font-weight:700;font-variant-numeric:tabular-nums}
+.lesson-practice .practice-axis {display:flex;align-items:center;gap:8px;color:var(--pr-muted);font-size:10px}
+.lesson-practice .practice-axis>span {flex:none}
+.lesson-practice .practice-axis .practice-lane {position:relative;min-width:0;flex:1;padding-inline:6px}
+.lesson-practice [data-practice-end] {box-sizing:border-box;display:block;width:100%;min-width:0;margin:0;height:18px;padding:0;accent-color:var(--pr-accent);cursor:ew-resize;direction:ltr;writing-mode:horizontal-tb}
+.lesson-practice .practice-ticks {position:relative;height:13px;margin-inline:7px}
+.lesson-practice .practice-ticks button {box-sizing:border-box;position:absolute;top:0;transform:translateX(-50%);width:16px;height:13px;min-height:0;min-width:0;border:0;padding:0;background:transparent}
+.lesson-practice .practice-ticks button::after {content:"";width:6px;height:8px;background:var(--pr-accent);clip-path:polygon(50% 0,100% 45%,100% 100%,0 100%,0 45%)}
+.lesson-practice .practice-ticks button[data-state=off]::after {background:var(--pr-muted);opacity:.5}
+.lesson-practice .practice-ticks button:focus-visible {z-index:1}
+.lesson-practice .practice-parts button {font-variant-numeric:tabular-nums}
+.lesson-practice .practice-parts small {font-size:11px}
+.lesson-practice .practice-part-select {display:none;max-width:100%;min-width:0;background:var(--album-bg,var(--bg,#202025));color:var(--pr-text);border:1px solid var(--pr-edge);border-radius:6px;padding:3px 5px;font:inherit;font-size:12px}
+@container lesson-practice (max-width:245px){
+ .lesson-practice .practice-parts button {display:none}
+ .lesson-practice .practice-part-select {display:block}
+}
+.lesson-practice .practice-parts[data-many] button {display:none}
+.lesson-practice .practice-parts[data-many] .practice-part-select {display:block}
+.lesson-practice .practice-dialog {box-sizing:border-box;width:min(375px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;margin:auto;padding:clamp(12px,4vw,24px);border-radius:14px;background:var(--album-surface,var(--surface,#302f36));color:var(--pr-text);border:1px solid var(--pr-edge);box-shadow:0 16px 55px #0008}
 .lesson-practice .practice-dialog::backdrop {background:#0c0c10a6}
-.practice-dialog form {display:grid;gap:12px;min-width:0}
-.practice-dialog h2,.practice-dialog p {margin:0}
-.practice-dialog h2 {color:var(--pr-text);font-size:18px;line-height:1.3}
-.practice-dialog .practice-count {justify-self:start}
-.practice-dialog .practice-summary,.practice-dialog .practice-hint {color:var(--pr-muted);font-size:12px;line-height:1.45}
-.practice-dialog .practice-fields {display:grid;gap:8px}
-.practice-dialog .practice-field {display:flex;align-items:end;gap:6px}
-.practice-dialog label {display:grid;gap:4px;min-width:0;flex:1;font-size:12px}
-.practice-dialog input {box-sizing:border-box;min-width:0;width:100%;border:1px solid var(--pr-edge);border-radius:6px;padding:6px 8px;background:var(--album-bg,var(--bg,#202025));color:var(--pr-text);font:inherit;font-size:15px;font-variant-numeric:tabular-nums}
-.practice-dialog [data-practice-error] {color:#ffc5c9;font-size:13px}
-.practice-dialog footer {display:flex;justify-content:flex-end;gap:6px}
-.practice-dialog footer button {min-width:54px}
-@media (max-width:640px),(max-height:400px) {
-  .lesson-practice {gap:3px 6px}
-  .lesson-practice button {min-height:24px;font-size:11px;padding:3px 6px}
-  .practice-dialog form {gap:8px}
+.lesson-practice .practice-dialog form {display:grid;gap:10px;min-width:0}
+.lesson-practice .practice-dialog :is(h2,p){margin:0}
+.lesson-practice .practice-dialog h2 {font-size:18px;color:var(--pr-text)}
+.lesson-practice .practice-dialog label {display:grid;gap:3px;font-size:12px}
+.lesson-practice .practice-dialog :is(input,select) {box-sizing:border-box;min-width:0;width:100%;padding:7px 8px;background:var(--album-bg,var(--bg,#202025));color:var(--pr-text);border:1px solid var(--pr-edge);border-radius:6px;font:inherit;font-size:14px}
+.lesson-practice .practice-dialog [data-practice-error] {color:#ffc5c9;font-size:13px}
+.lesson-practice .practice-dialog footer {justify-content:flex-end}
+.lesson-practice .practice-dialog [data-marker-action=delete] {margin-right:auto}
+@container lesson-practice (max-width:500px){
+ .lesson-practice button {min-height:24px;font-size:11px;padding:3px 5px}
+ .lesson-practice .practice-controls,.lesson-practice .practice-options {gap:2px 5px}
+ .lesson-practice .practice-axis {gap:3px}
+ .lesson-practice .practice-controls output,.lesson-practice .practice-options label {font-size:11px}
 }
-@container lesson-practice (max-width:310px) {
-  .lesson-practice .practice-row {width:100%;flex-wrap:nowrap;justify-content:space-between}
-  .lesson-practice .practice-modes {flex:1;flex-wrap:nowrap}
-  .lesson-practice .practice-modes button,#mini-lesson-practice .practice-modes button {flex:1;padding-inline:3px}
-  .lesson-practice .practice-parts {width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
-  .lesson-practice [data-practice-part],#mini-lesson-practice [data-practice-part] {flex-direction:column;gap:2px;padding:3px}
-  .lesson-practice [data-practice-part] small {white-space:normal;font-size:10px;text-align:center;line-height:1.2}
-}
-@media(forced-colors:active) {
-  .lesson-practice button[aria-pressed=true] {outline:2px solid Highlight;outline-offset:-2px}
-}
+@media(forced-colors:active){.lesson-practice button[aria-pressed=true] {outline:2px solid Highlight;outline-offset:-2px}.lesson-practice .practice-ticks button::after {background:ButtonText;forced-color-adjust:none}}
 </style>
-<div class="practice-row"><div class="practice-modes" role="group" aria-label="연습 방식">
-  <button type="button" data-practice-mode="normal" aria-pressed="true">주차 연습</button>
-  <button type="button" data-practice-mode="review" title="1주차 시작부터 선택한 주차 끝까지" aria-pressed="false">누적 복습</button>
-  <button type="button" data-practice-mode="part" aria-pressed="false">파트 연습</button>
-</div><button type="button" data-practice-edit aria-haspopup="dialog" hidden>경계 편집</button></div>
-<div class="practice-parts" role="group" aria-label="연습할 파트" hidden>
-  <button type="button" data-practice-part="0" aria-pressed="false"><b>A</b><small><span></span>–<wbr><span></span></small></button>
-  <button type="button" data-practice-part="1" aria-pressed="false"><b>B</b><small><span></span>–<wbr><span></span></small></button>
-  <button type="button" data-practice-part="2" aria-pressed="false"><b>C</b><small><span></span>–<wbr><span></span></small></button>
-</div>
+<div class="practice-controls"><div class="practice-modes" role="group" aria-label="수업 재생 방식">
+ <button type="button" data-practice-mode="normal" aria-pressed="true">주차 반복</button>
+ <button type="button" data-practice-mode="review" aria-pressed="false">1주차부터 반복</button>
+ <button type="button" data-practice-mode="part" aria-pressed="false" title="마커로 나눈 구간 중 하나를 반복">파트 반복</button>
+ <button type="button" data-practice-mode="free" aria-pressed="false">자유 재생</button>
+</div><output data-practice-range aria-live="off"></output></div>
+<div class="practice-parts" role="group" aria-label="반복할 파트" hidden></div>
+<div class="practice-options"><div><label for="practice-end">반복 끝 <output data-practice-end-value for="practice-end" aria-live="off"></output></label>
+ <button data-practice-end-reset type="button" title="원래 주차 끝으로 복원">원래 끝</button></div>
+ <div><button type="button" data-practice-mark title="현재 위치에 파트 마커 추가 · 주차 반복 재생 중에는 Space로 추가">현재 위치에 마커</button><button type="button" data-practice-edit aria-haspopup="dialog">마커 편집</button></div></div>
+<div class="practice-axis"><span data-practice-start></span><div class="practice-lane"><input id="practice-end" data-practice-end type="range" step="any" aria-label="주차 반복 끝 위치"><div class="practice-ticks" role="group" aria-label="저장한 파트 마커" hidden></div></div><span data-practice-limit></span></div>
 <dialog class="practice-dialog" aria-labelledby="practice-dialog-heading">
- <form novalidate>
-  <header><h2 id="practice-dialog-heading">파트 경계 편집</h2><p class="practice-summary"></p></header>
-  <div class="practice-count" role="group" aria-label="파트 개수"><button type="button" data-part-count="2">2파트</button><button type="button" data-part-count="3">3파트</button></div>
-  <div class="practice-fields">
-   <div class="practice-field"><label>A 끝 · B 시작<input name="cut1" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="practice-hint practice-error"></label><button type="button" data-use-position="0" aria-label="현재 위치를 A 끝에 입력">현재 위치</button></div>
-   <div class="practice-field" hidden><label>B 끝 · C 시작<input name="cut2" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="practice-hint practice-error"></label><button type="button" data-use-position="1" aria-label="현재 위치를 B 끝에 입력">현재 위치</button></div>
-  </div>
-  <p class="practice-hint" id="practice-hint">1분 3초는 103, 소수점 시간은 1:03.250처럼 입력하세요.</p>
-  <p id="practice-error" data-practice-error role="alert" hidden></p>
-  <footer><button type="button" data-practice-cancel>취소</button><button type="submit" data-practice-save>저장</button></footer>
+ <form novalidate><header><h2 id="practice-dialog-heading">파트 마커 편집</h2><p class="practice-summary"></p></header>
+ <label>마커 선택<select data-marker-select></select></label>
+ <label>곡 안의 시간<input data-marker-time type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="예: 103 또는 1:03.250" aria-describedby="practice-error"></label>
+ <p id="practice-error" data-practice-error role="alert" hidden></p>
+ <div><button type="button" data-marker-action="disable" hidden>비활성화</button><button type="button" data-marker-action="enable" hidden>다시 활성화</button></div>
+ <footer><button type="button" data-marker-action="delete" hidden>마커 삭제</button>
+ <button type="button" data-practice-cancel>닫기</button><button type="submit" data-practice-save data-marker-action="add">추가</button></footer>
  </form>
 </dialog>
 </template>
@@ -451,10 +465,6 @@ main.warmup #mini-context option {color:var(--text)}
 #mini-play span,#mini-pause span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #mini-play:enabled:hover {color:var(--on-accent)}
 #mini-play:not(.stops) rect,#mini-play.stops path {display:none}
-#mini-week-only {font-size:11px;padding-inline:5px}
-#mini-week-only[aria-pressed=true] {background:color-mix(in srgb,var(--accent) 17%,var(--bg));border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--text)}
-#mini-week-only::after {content:"끔";margin-left:1px;padding-left:3px;border-left:1px solid var(--edge);color:var(--dim)}
-#mini-week-only[aria-pressed=true]::after {content:"켬";color:var(--accent)}
 #mini-tools-panel {border:1px solid var(--edge);border-radius:13px;box-shadow:var(--inset),0 10px 36px #0006;
   background:linear-gradient(140deg,color-mix(in srgb,var(--text) 6%,var(--surface)),var(--surface) 72%)}
 #mini-tools-panel {position:absolute;z-index:2;top:40px;right:5px;width:min(310px,calc(100% - 10px));max-height:calc(100vh - 43px);overflow:auto;display:grid;gap:10px;padding:12px;transform-origin:top right}
@@ -565,7 +575,6 @@ main.warmup #mini-context option {color:var(--text)}
   .transport {grid-template-columns:auto 1fr;grid-template-areas:"playback playback" "rates options"}
   .rates {width:68px}
   #mini-pause {width:26px;min-height:26px}
-  #mini-week-only {padding-inline:3px}
 }
 @media (max-width:480px) {
   .mini-word {display:none}
@@ -587,8 +596,7 @@ main.warmup #mini-context option {color:var(--text)}
   .mini-strip,.mini-stage,.mini-rail,.rates,#mini-tools-panel,#mini-week-editor {background:Canvas;border-color:CanvasText}
   .rates::before,.mini-stage::before {display:none}
   .mini-week-row:has([data-mini-week][aria-pressed=true]),[data-mini-track][aria-pressed=true] {outline:2px solid Highlight;outline-offset:-2px}
-  .rates button[aria-pressed=true],#mini-week-only[aria-pressed=true],#mini-play {background:Highlight;color:HighlightText;border-color:Highlight;forced-color-adjust:none}
-  #mini-week-only[aria-pressed=true]::after {color:HighlightText}
+  .rates button[aria-pressed=true],#mini-play {background:Highlight;color:HighlightText;border-color:Highlight;forced-color-adjust:none}
   :is(button,input,select):focus-visible {outline-color:Highlight}
 }
   </style>
@@ -642,6 +650,7 @@ main.warmup #mini-context option {color:var(--text)}
           <canvas id="mini-wave-canvas" aria-hidden="true"></canvas><span id="mini-wave-playhead" aria-hidden="true" hidden></span>
           <input type="range" id="mini-wave-seek" min="0" max="1" step="0.1" value="0" aria-label="파형에서 재생 위치 이동" title="파형을 눌러 재생 위치 이동" disabled>
         </div>
+        <section id="mini-lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
         <div class="transport" role="group" aria-label="재생 조작">
           <div class="rates" role="group" aria-label="배속 선택"><button type="button" data-mini-rate="1">1×</button><button type="button" data-mini-rate="0.8">0.8×</button></div>
           <div class="mini-playback">
@@ -651,10 +660,8 @@ main.warmup #mini-context option {color:var(--text)}
           </div>
           <div class="mini-options">
             <button id="mini-pause" type="button" aria-label="현재 위치에 일시정지" title="현재 위치에 일시정지"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="4"/></svg><span>일시정지</span></button>
-            <button id="mini-week-only" type="button" aria-pressed="false" aria-keyshortcuts="L">주차만 재생</button>
           </div>
         </div>
-        <section id="mini-lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
       </section>
     </section>
     <p id="mini-feedback" role="status" aria-live="polite"></p>
@@ -681,5 +688,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.52"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.53"></script>
 </body></html>

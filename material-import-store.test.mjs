@@ -32,7 +32,7 @@ test('a practice edit writes just its week, retains markers, and weekly time cha
   mergeMaterialRows(lib,[{...chosen,weeks:[{start:4,end:18},null,null,{start:54,end:78}]}],media);
   assert.deepEqual(song.weeks[0].practiceCuts,[15]);assert.deepEqual(song.weeks[0].stopMarkers,[8]);
   assert.equal(song.weeks[3].practiceCuts,undefined);
-  for(const points of [[],[4],[18],[3,6],[7,6],[7,7.02],[8,9,10],{},'10']){
+  for(const points of [[4],[18],[3,6],[7,6],[7,7.02],{},'10']){
     assert.throws(()=>mergeMaterialRows(lib,[{...edit,practiceCuts:points}],media),/경계/);
     assert.deepEqual(song.weeks[0].practiceCuts,[15]);
   }
@@ -43,9 +43,31 @@ test('a practice edit writes just its week, retains markers, and weekly time cha
   assert.deepEqual(song.weeks[0].stopMarkers,[8]);
 });
 
+test('one-marker edits materialize legacy marks once, merge against other edits, and retain disabled and out-of-end marks',()=>{
+  const lib=existingLibrary(), song=lib.teachers[0].tracks[0], week=song.weeks[0];
+  Object.assign(week,{stopMarkers:[5,9],stopAt:9,stopEnabled:false});song.recordingId='original';
+  const row={teacherId:'tue',trackId:song.id,practiceIndex:0,expectedRecordingId:'original'};
+  const save=(values,source=row)=>mergeMaterialRows(lib,[{...source,...values}],new Map());
+  const mark=(action,time,options={})=>save({practiceMarker:{action,time,...options}});
+  mark('add',7);mark('add',12);mark('toggle',7,{enabled:false});mark('toggle',5,{enabled:false});
+  mark('move',7,{to:6});assert.deepEqual(week.practiceDisabledCuts,[5,6]);assert.deepEqual(week.practiceCuts,[5,6,9,12]);
+  save({practiceEnd:10});assert.equal(week.end,20);assert.equal(week.practiceEnd,10);
+  assert.throws(()=>mark('add',11),/시작점/);assert.deepEqual(week.practiceCuts,[5,6,9,12]);
+  assert.throws(()=>mark('move',9,{to:6.05}),/간격/);assert.deepEqual(week.practiceCuts,[5,6,9,12]);
+  mark('toggle',12,{enabled:false});mark('delete',5);mark('add',6);
+  assert.deepEqual(week.practiceCuts,[6,9,12]);assert.deepEqual(week.practiceDisabledCuts,[12]);
+  save({practiceEnd:null});assert.equal(week.practiceEnd,undefined);
+  assert.throws(()=>save({practiceEnd:20.1}),/끝점/);assert.throws(()=>save({practiceEnd:.51}),/끝점/);
+  assert.throws(()=>save({practiceMarker:{action:'delete',time:9}},{...row,expectedRecordingId:'replaced'}),/음원/);
+  for(const point of [12,9,6])mark('delete',point);
+  assert.deepEqual(week.practiceCuts,[]);assert.equal(week.practiceDisabledCuts,undefined);
+  assert.deepEqual(week.stopMarkers,[5,9]);assert.equal(week.stopAt,9);assert.equal(week.stopEnabled,false);
+  mark('add',4);assert.deepEqual(week.practiceCuts,[4]);assert.equal(song.weeks[1].practiceCuts,undefined);
+});
+
 test('explicitly resetting lesson ranges while replacing audio drops previous cuts and markers in the file transaction',()=>{
   const lib=existingLibrary(), song=lib.teachers[0].tracks[0];
-  Object.assign(song.weeks[0],{practiceCuts:[6],stopMarkers:[9],stopAt:9,stopEnabled:true});
+  Object.assign(song.weeks[0],{practiceCuts:[6,12],practiceDisabledCuts:[6],practiceEnd:13,stopMarkers:[9],stopAt:9,stopEnabled:true});
   const file=new File(['other'],'replacement.wav');
   mergeMaterialRows(lib,[{...chosen,file,resetLessonRanges:true}],new Map([[file,{duration:100,audioInfo:{}}]]));
   assert.deepEqual(song.weeks,Array.from({length:4},()=>({start:0,end:null})));

@@ -52,31 +52,56 @@ export function usablePracticeCuts(cuts, start, end) {
   for (const cut of cuts) {
     if (!Number.isFinite(cut) || cut - previous < MIN_RANGE - 1e-9 || end - cut < MIN_RANGE - 1e-9) continue;
     usable.push(cut);
-    if (usable.length === 2) break;
     previous = cut;
   }
   return usable;
 }
 
-/** Return two or three playable parts of the trimmed week, expressed in original source time. */
-export function lessonPracticeParts(song, index, duration) {
+/** The explicit empty list means all legacy suggestions were deleted. */
+export function getWeekPracticeCuts(week) {
+  if (!week) return [];
+  const cuts = Array.isArray(week.practiceCuts) ? week.practiceCuts : getWeekStopMarkers(week);
+  return usablePracticeCuts(cuts, week.start, week.end ?? Infinity);
+}
+
+export function fitsPracticeEnd(value, start, end) {
+  return Number.isFinite(value) && value - start >= MIN_RANGE - 1e-9 && value <= end + 1e-9;
+}
+
+/** Markers past a shortened repeat endpoint remain visible inside the nominal trimmed week for editing. */
+export function lessonPracticeMarkers(song, index, duration) {
   const range = effectivePlaybackRange(song, 'lesson', index, duration);
+  if (!range.valid) return [];
+  const week = song.weeks[index], disabled = new Set(Array.isArray(week.practiceDisabledCuts) ? week.practiceDisabledCuts : []);
+  return usablePracticeCuts(getWeekPracticeCuts(week), range.start, range.end)
+    .map(time => ({time, enabled:!disabled.has(time)}));
+}
+
+/** With no enabled interior mark there are no user-defined parts. */
+export function lessonPracticeParts(song, index, duration) {
+  const range = effectiveLessonPracticeRange(song, index, duration);
   if (!range.valid || range.end - range.start < 2 * MIN_RANGE - 1e-9) return [];
   const week = song.weeks[index], {start, end} = range;
-  let cuts = usablePracticeCuts(week.practiceCuts, start, end);
-  if (!cuts.length) cuts = usablePracticeCuts(getWeekStopMarkers(week), start, end);
-  if (!cuts.length) cuts = [start + (end - start) / 2];
+  const disabled = new Set(Array.isArray(week.practiceDisabledCuts) ? week.practiceDisabledCuts : []);
+  const cuts = usablePracticeCuts(getWeekPracticeCuts(week).filter(cut => !disabled.has(cut)), start, end);
+  if (!cuts.length) return [];
   return [...cuts, end].map((boundary, i) => ({start:i === 0 ? start : cuts[i-1], end:boundary}));
 }
 
 export function effectiveLessonPracticeRange(song, index, duration, mode = 'normal', part = 0) {
   const week = effectivePlaybackRange(song, 'lesson', index, duration);
-  if (mode === 'normal' || (!week.valid && week.reason !== 'outside-trim')) return week;
+  if (mode === 'free' || (!week.valid && week.reason !== 'outside-trim')) return week;
+  const saved = song.weeks[index];
+  const end = fitsPracticeEnd(saved.practiceEnd, saved.start, saved.end ?? duration) ? saved.practiceEnd : saved.end;
+  if (mode === 'normal') {
+    if (end === saved.end) return week;
+    return effectivePlaybackRange({...song, weeks:[{start:saved.start, end}]}, 'lesson', 0, duration);
+  }
   if (mode === 'review') {
     // Intersect the continuous review span with the trim once. Its first or last week can be outside the trim.
     const first = readRange(song.weeks[0], duration);
     if (!first) return invalid('invalid-week', '1주차 시간을 확인해 주세요.');
-    const review = {start:first.start, end:song.weeks[index].end};
+    const review = {start:first.start, end};
     return effectivePlaybackRange({...song, weeks:[review]}, 'lesson', 0, duration);
   }
   if (mode !== 'part') return invalid('invalid-mode', '연습 방식을 다시 선택해 주세요.');

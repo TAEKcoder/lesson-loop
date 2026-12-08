@@ -4,7 +4,7 @@ import { bindPlaybackSpace, bindLessonShortcuts, volumeStep } from './playback-s
 
 // Both window types control the original deck and share its audio transport.
 export function createMiniPlayer({button, template, read, clock, renderWallClock, sampleNativeFade, readWave, seekWave, formatWaveTime, formatWeekField, adjustTrackVolume, finishTrackVolume,
-  selectTeacher, selectWarmup, setAttendance, saveWeekRange, practice, onError}) {
+  selectTeacher, selectWarmup, setAttendance, saveWeekRange, practice, onPlaybackSpace, onError}) {
   const owner = button.ownerDocument;
   const host = owner.defaultView;
   const sourceArt = owner.getElementById('record-art');
@@ -242,8 +242,9 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     setText(view.state, owner.getElementById('playback-state').textContent);
     setText(view.duration, owner.getElementById('duration').textContent);
     view.main.classList.toggle('warmup', state.warmup);
+    const legacyMarker = owner.getElementById('add-stop-marker');
+    view.marker.hidden = state.warmup || legacyMarker.hidden || !!legacyMarker.closest('[hidden]');
     view.weeks.hidden = view.lessonActions.hidden = view.cueNote.hidden = state.warmup;
-    view.weekOnly.hidden = state.warmup;
     if (!state.warmup) setText(view.cueNote, owner.getElementById('loop-note').textContent.trim());
     view.previous.hidden = view.next.hidden = view.warmupActions.hidden = view.nextInfo.hidden = !state.warmup;
     if (state.warmup) {
@@ -439,7 +440,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     const play = el('mini-play'), pause = el('mini-pause');
     const buttons = new Map([
       [play, '#play'], [pause, '#pause-playback'], [el('mini-cue-start'), '#seek-start'],
-      [el('mini-marker'), '#add-stop-marker'], [el('mini-week-only'), '#loop'],
+      [el('mini-marker'), '#add-stop-marker'],
       [el('mini-previous'), '#previous-track'], [el('mini-next'), '#next-track'],
       [el('mini-auto-next'), '#warmup-auto-next'], [el('mini-repeat'), '#loop']
     ]);
@@ -451,16 +452,16 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     view = {play,buttons,time:el('mini-time'),context:el('mini-context'),song:el('mini-song'),
       artist:el('mini-artist'),cover:el('mini-cover'),wallClock:el('mini-wall-clock'),
       railHeading:el('mini-rail-heading'),playlist:el('mini-warmup-list'),warmButton:el('mini-warmup'),back:el('mini-return'),
-      editor:el('mini-week-editor'),weekOnly:el('mini-week-only'),feedback:el('mini-feedback'),
+      editor:el('mini-week-editor'),feedback:el('mini-feedback'),
       counts:[...doc.querySelectorAll('[data-mini-attendance]')],edits:[...doc.querySelectorAll('[data-mini-edit-week]')],
       range:el('mini-range'),state:el('mini-state'),weeks:el('mini-weeks'),duration:el('mini-duration'),
       main:doc.querySelector('main'),lessonActions:el('mini-lesson-actions'),warmupActions:el('mini-warmup-actions'),
-      previous:el('mini-previous'),next:el('mini-next'),nextInfo:el('mini-next-info'),
+      marker:el('mini-marker'),previous:el('mini-previous'),next:el('mini-next'),nextInfo:el('mini-next-info'),
       envelope:el('mini-envelope'),envelopeValue:el('mini-envelope-value'),soundContext:el('mini-sound-context'),
       channels:[['volume','mini-volume','mini-volume-label'],['wave-track-volume','mini-track-volume','mini-track-volume-label']]
         .map(([source,slider,output]) => [owner.getElementById(source),el(slider),el(output)]),
       cueNote:el('mini-cue-note'),feedbackUntil:0};
-    if (practice) view.practice = createLessonPractice({...practice, host:el('mini-lesson-practice'),
+    if (practice) view.practice = createLessonPractice({...practice, onError:notify, host:el('mini-lesson-practice'),
       template:owner.getElementById('lesson-practice-template')});
     view.art = el('mini-art');
     view.trackCopy = view.song.closest('.track-copy');
@@ -558,10 +559,10 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         if (owner.getElementById('toast').classList.contains('show')) notify(owner.getElementById('toast').textContent);
       } else owner.getElementById('loop').click();
     });
-    bindPlaybackSpace(win, () => play.click(), () => miniWindow === win && !editingControls());
+    bindPlaybackSpace(win, onPlaybackSpace || (() => play.click()), () => miniWindow === win && !editingControls());
     bindLessonShortcuts(win, {
-      available: event => miniWindow === win && !editingControls() && !read().blocked && (event.key === 'Tab' ? !channelFocused(event) : !read().warmup),
-      volumeAvailable: () => miniWindow === win && !editingControls() && !read().blocked,
+      available: event => miniWindow === win && !doc.activeElement?.matches?.('[data-practice-end]') && !editingControls() && !read().blocked && (event.key === 'Tab' ? !channelFocused(event) : !read().warmup),
+      volumeAvailable: () => miniWindow === win && !doc.activeElement?.matches?.('[data-practice-end]') && !editingControls() && !read().blocked,
       volumeTarget: () => read().trackId, finishVolume: finishTrackVolume,
       selectWeek: index => weeks[index]?.click(),
       toggleRate: () => rates.find(target => target.getAttribute('aria-pressed') !== 'true')?.click(),

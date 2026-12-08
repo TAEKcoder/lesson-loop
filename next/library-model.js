@@ -1,5 +1,5 @@
 import { reconcileWeekMarkers, validWeekMarkers } from './week-markers.js';
-import { usablePracticeCuts } from './playback-plan.js';
+import { usablePracticeCuts, fitsPracticeEnd } from './playback-plan.js';
 import { trackFileTitle, coverFileIdentity } from './track-identity.js';
 import { validManualCover } from './manual-cover.js';
 
@@ -154,11 +154,18 @@ export function normalizeLibrary(library) {
 export function reconcileWeekStops(song) {
   reconcileWeekMarkers(song);
   for (const week of song.weeks || []) {
-    if (!week || !Object.hasOwn(week, 'practiceCuts')) continue;
+    if (!week) continue;
     // Trim is non-destructive. Only a change to the original week's limits retires its cuts.
-    const cuts = usablePracticeCuts(week.practiceCuts, week.start, week.end ?? Infinity);
-    if (cuts.length) week.practiceCuts = cuts;
+    const end = week.end ?? Infinity;
+    if (week.practiceEnd !== undefined && !fitsPracticeEnd(week.practiceEnd, week.start, end)) delete week.practiceEnd;
+    if (Array.isArray(week.practiceCuts)) week.practiceCuts = usablePracticeCuts(week.practiceCuts, week.start, end);
     else delete week.practiceCuts;
+    if (week.practiceDisabledCuts !== undefined) {
+      const disabled = new Set(Array.isArray(week.practiceDisabledCuts) ? week.practiceDisabledCuts : []);
+      const kept = (week.practiceCuts || []).filter(cut => disabled.has(cut));
+      if (kept.length) week.practiceDisabledCuts = kept;
+      else delete week.practiceDisabledCuts;
+    }
   }
 }
 
@@ -272,9 +279,18 @@ export function validateBackup(value) {
         throw new Error('백업의 주차 구간을 확인해 주세요.');
       }
       if (!validWeekMarkers(week)) throw new Error('백업의 주차별 자동 정지 시간을 확인해 주세요.');
-      if (week.practiceCuts !== undefined && (!Array.isArray(week.practiceCuts) || !week.practiceCuts.length ||
+      const end = week.end ?? Infinity;
+      if (week.practiceEnd !== undefined && !fitsPracticeEnd(week.practiceEnd, week.start, end))
+        throw new Error('백업의 주차별 반복 끝점을 확인해 주세요.');
+      if (week.practiceCuts !== undefined && (!Array.isArray(week.practiceCuts) ||
           usablePracticeCuts(week.practiceCuts, week.start, week.end ?? Infinity).length !== week.practiceCuts.length))
         throw new Error('백업의 주차별 파트 경계를 확인해 주세요.');
+      if (week.practiceDisabledCuts !== undefined) {
+        const cuts = new Set(week.practiceCuts);
+        const disabled = week.practiceDisabledCuts;
+        if (!Array.isArray(disabled) || new Set(disabled).size !== disabled.length || disabled.some(cut => !cuts.has(cut)))
+          throw new Error('백업의 비활성 파트 마커를 확인해 주세요.');
+      }
     }
   };
   for (const teacher of value.library.teachers) {

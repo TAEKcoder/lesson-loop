@@ -11,18 +11,27 @@ const audio = id => ({id,data:'data:audio/mpeg;base64,YXVkaW8=',type:'audio/mpeg
 
 test('absolute practice cuts round-trip in both backup forms even beyond a temporary trim',()=>{
   const lib=legacy(), song=lib.teachers[0].tracks[0];
-  song.weeks[0].practiceCuts=[3.3,6.25];song.weeks[0].stopEnabled=false;song.trim={start:5,end:20};
+  const week=song.weeks[0];Object.assign(week,{practiceCuts:[2,3.3,6.25,9],practiceEnd:7,practiceDisabledCuts:[2,9],stopEnabled:false});song.trim={start:5,end:20};
   for(const audioEntries of [[],[audio('song')]]){
     const b=JSON.parse(JSON.stringify({...backup(lib),audio:audioEntries}));
     const restored=normalizeLibrary(validateBackup(b).library);
-    assert.deepEqual(restored.teachers[0].tracks[0].weeks[0].practiceCuts,[3.3,6.25]);
+    const saved=restored.teachers[0].tracks[0].weeks[0];assert.deepEqual(saved.practiceCuts,[2,3.3,6.25,9]);
+    assert.equal(saved.practiceEnd,7);assert.deepEqual(saved.practiceDisabledCuts,[2,9]);
   }
-  for(const invalid of [[],[0],[10],[1,1],[2,1],[1,1.05],[9.95],['1'],[1,2,3],{},null]){
+  for(const invalid of [[0],[10],[1,1],[2,1],[1,1.05],[9.95],['1'],{},null]){
     song.weeks[0].practiceCuts=invalid;assert.throws(()=>validateBackup(backup(lib)),/파트/);
   }
-  delete song.weeks[0].practiceCuts;assert.doesNotThrow(()=>validateBackup(backup(lib)));
-  song.weeks[0].practiceCuts=[2,8];song.weeks[0].start=3;
-  normalizeLibrary(lib);assert.deepEqual(song.weeks[0].practiceCuts,[8]);
+  week.practiceCuts=[2,9];
+  for(const invalid of [null,7,[8],[2,2],['9']]){
+    week.practiceDisabledCuts=invalid;assert.throws(()=>validateBackup(backup(lib)),/마커/);
+  }
+  delete week.practiceDisabledCuts;week.practiceCuts=[];assert.doesNotThrow(()=>validateBackup(backup(lib)));
+  for(const invalid of [0,.05,10.1,NaN,null,'6']){
+    week.practiceEnd=invalid;assert.throws(()=>validateBackup(backup(lib)),/끝점/);
+  }
+  delete week.practiceEnd;delete week.practiceCuts;assert.doesNotThrow(()=>validateBackup(backup(lib)));
+  Object.assign(week,{start:3,practiceCuts:[2,8],practiceDisabledCuts:[2,8],practiceEnd:2.5});
+  normalizeLibrary(lib);assert.deepEqual(week.practiceCuts,[8]);assert.deepEqual(week.practiceDisabledCuts,[8]);assert.equal(week.practiceEnd,undefined);
 });
 
 test('source credits follow each recording through settings and full backups', () => {
