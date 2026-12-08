@@ -127,7 +127,7 @@ export function createPlayerModeMotion(card) {
     if (!visibleBefore) return;
 
     // Reuse the outgoing panel briefly, outside layout and keyboard navigation.
-    const parent = node === rail ? after.deckRect : node === empty ? after.rect : after.mainRect;
+    const parent = node === empty ? after.rect : node.parentElement === deck ? after.deckRect : after.mainRect;
     const box = from.box;
     departures.set(node, node.inert);
     node.inert = true;

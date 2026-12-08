@@ -109,6 +109,25 @@
 }
 #player-card #pause-playback svg { width: 13px; height: 13px; }
 #player-card #pause-playback:disabled { opacity: .46; }
+#player-deck .playback-strip:has(#lesson-practice:not([hidden])) {
+  grid-template-columns: var(--rate-width) auto auto auto;
+  grid-template-areas: "rate play practice pause";
+  justify-content: center;
+  column-gap: clamp(5px, 1.5cqi, 16px);
+}
+#player-deck #lesson-practice {
+  grid-area: practice;
+  container-type: normal;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+}
+#lesson-practice .practice-modes { flex-wrap: nowrap; }
+#lesson-practice .practice-modes button {
+  min-height: var(--control-height);
+  padding-inline: clamp(5px, 1cqi, 10px);
+  white-space: nowrap;
+}
 #player-card #player-deck .transport > .transport-tools {
   justify-content: center;
   flex-wrap: wrap;
@@ -128,6 +147,36 @@
     grid-template-columns: 1fr 1fr;
     grid-template-areas: "play play" "rate pause";
     gap: 3px 8px;
+  }
+}
+@container playback-controls (max-width: 600px) {
+  #player-deck .playback-strip:has(#lesson-practice:not([hidden])) {
+    --primary-size: 44px;
+    --skip-size: 28px;
+    --rate-width: 80px;
+    --control-height: 30px;
+    column-gap: 6px;
+  }
+  #lesson-practice .practice-modes button { font-size: 11px; padding-inline: 5px; }
+}
+@container playback-controls (max-width: 475px) {
+  #player-deck .playback-strip:has(#lesson-practice:not([hidden])) #pause-playback {
+    width: 34px; padding: 0;
+  }
+  #player-deck .playback-strip:has(#lesson-practice:not([hidden])) #pause-playback span { display: none; }
+}
+@container playback-controls (max-width: 435px) {
+  #lesson-practice .practice-modes { display: grid; }
+  #lesson-practice .practice-modes button { min-height: 24px; }
+}
+@container playback-controls (max-width: 325px) {
+  #player-deck .playback-strip:has(#lesson-practice:not([hidden])) {
+    grid-template-columns: auto auto auto;
+    grid-template-areas: "play practice pause" "rate practice pause";
+    gap: 4px 8px;
+  }
+  #player-card #player-deck .playback-strip:has(#lesson-practice:not([hidden])) .speed-control {
+    justify-self: center;
   }
 }
 @media (pointer:coarse) {

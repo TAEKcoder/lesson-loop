@@ -1,4 +1,4 @@
-/* A desktop deck keeps song information, time and waveform below the week cards in reading order.
+/* A desktop lesson shows its song, week cards, playback time and waveform in reading order.
    The compact deck and the separate mini window have their own layouts. */
 @media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
   #player-card {

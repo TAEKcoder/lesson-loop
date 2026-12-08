@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.64';
+import AudioEngine from './audio-engine.js?v=1.7.65';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -457,6 +457,11 @@ function render(){
   const label=target?target.name+' 수업으로':'수업 선택';
   $('back-to-class').textContent=label;
   $('back-to-class').title=target?target.name+' 선생님 수업으로 돌아가기':'수업할 선생님 선택';
+  const rail=$('player-rail');
+  const railParent=isWarmup()?$('player-deck'):$('player-track-header');
+  if(rail.parentElement!==railParent){
+    if(isWarmup())railParent.prepend(rail);else railParent.append(rail);
+  }
   $('weeks-section').classList.toggle('hidden',isWarmup());
   $('track-title').textContent=song?.title||(isWarmup()?'준비운동곡을 추가하세요':'새로운 수업을 준비하세요');
   $('compact-class-owner').textContent=isWarmup()?'':t.name+' 선생님 · ';
