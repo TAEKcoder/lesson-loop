@@ -1,0 +1,72 @@
+/* A desktop lesson shows its song, week cards, playback time and waveform in reading order.
+   The compact deck and the separate mini window have their own layouts. */
+@media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
+  #player-card {
+    --desktop-side:clamp(182px,15vw,218px);
+    --desktop-gap:clamp(18px,2vw,32px);
+  }
+  #player-card .player-main .player-top {
+    display:grid; grid-template-columns:auto minmax(0,1fr) var(--desktop-side); gap:var(--desktop-gap);
+    align-items:center; height:auto; min-height:0; padding:clamp(14px,1.5vw,22px) var(--edge);
+  }
+  #player-card .player-top .record-art {--sleeve:clamp(88px,8.4vw,138px);display:grid;grid-area:auto;}
+  #player-card .player-top .song-actions {grid-area:auto;display:flex;justify-content:flex-end;justify-self:stretch;margin:0;}
+  #player-card .song-actions #speaker-status {width:100%;max-width:none;}
+  #player-card .player-top .song-heading {
+    display:flex;align-content:flex-start;align-items:baseline;flex-wrap:wrap;
+    gap:0 9px; min-width:0;
+  }
+  #player-card .song-heading #track-title {
+    order:0;flex:0 0 100%;min-width:0;margin:0 0 3px;font-size:clamp(28px,3vw,48px);
+    letter-spacing:-.048em;line-height:1.14;
+  }
+  #player-card .song-heading #track-artist {
+    order:1;min-width:0;margin:0;max-width:100%;
+    font-size:clamp(14px,1.12vw,18px);line-height:1.45;
+  }
+  #player-card .song-heading .quality-row {
+    order:2;flex-wrap:wrap;min-width:0;max-width:100%;margin:0;gap:4px 6px;
+    color:var(--album-muted,var(--muted));font-size:11px;
+  }
+  #player-card .song-heading #file-meta {font-size:inherit;}
+  #player-card .song-heading #quality-badge {font-size:10px;line-height:1.3;}
+  #player-card .song-heading #track-toolbar {order:3;flex-basis:100%;margin:8px 0 0;gap:6px;}
+  #player-card .song-heading #track-label {display:none;}
+  #player-card .mixer-layout {
+    grid-template-columns:minmax(0,1fr) var(--desktop-side);align-items:start;gap:var(--desktop-gap);
+    padding:16px var(--edge) 0;
+  }
+  #player-card .mixer-layout #sound-mixer {margin:0 0 16px;--mixer-travel:clamp(85px,13vh,129px);}
+  #player-card .mixer-deck-content {
+    display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);
+    grid-template-areas:"time status" "wave wave" "edit edit" "play play";
+    align-items:center;
+  }
+  #player-card .mixer-deck-content .timeline-labels {
+    grid-area:time;display:flex;flex-direction:column;align-items:flex-start;gap:3px;
+    align-self:start;min-width:0;margin:0 0 10px;text-align:left;
+  }
+  /* The caption and shortcut feedback share one line above the timer. */
+  #player-card .clock-caption-slot {width:100%;min-height:max(28px,1.75rem);place-items:center start;}
+  #player-card .clock-caption-slot .shortcut-readout {flex-wrap:nowrap;white-space:nowrap;}
+  #player-card .clock-caption-slot .shortcut-detail {overflow:hidden;text-overflow:ellipsis;}
+  #player-card .clock-caption-slot .clock-caption {font-size:12px;line-height:1.4;}
+  #player-card .clock-caption #current-rate {padding:2px 5px;font-size:11px;}
+  #player-card .timeline-labels .playback-clock {margin:0;line-height:1;font-variant-numeric:tabular-nums;}
+  #player-card .timeline-labels #current-time {font-size:clamp(58px,5vw,83px);}
+  #player-card .timeline-labels .time-total {margin-inline-start:.25em;font-size:clamp(16px,1.4vw,23px);}
+  #player-card .week-range-tools {justify-content:flex-start;min-width:0;margin:0;line-height:1.35;}
+  #player-card .week-range-tools .range-summary {font-size:12px;}
+  #player-card .mixer-deck-content .playback-meta {
+    grid-area:status;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;
+    gap:4px;min-width:0;margin:0;padding:0 0 8px 8px;text-align:right;
+  }
+  #player-card .mixer-deck-content #active-week-tag {font-size:0;line-height:1.3;letter-spacing:0;}
+  #player-card #active-week-tag > span {margin:0;color:var(--album-text,var(--text));font-size:13px;font-weight:650;}
+  #player-card .mixer-deck-content #playback-state {font-size:12px;color:var(--album-muted,var(--muted));}
+  #player-card .mixer-deck-content #waveform-wrap {grid-area:wave;margin:0;height:clamp(60px,8.5vh,90px);}
+  #player-card .mixer-deck-content #wave-trim-form {grid-area:edit;margin-inline:0;}
+  #player-card .mixer-deck-content .transport {grid-area:play;padding:14px 0 17px;}
+  #player-card .warmup-queue-controls {margin-bottom:12px;}
+  #player-card .player-footer {padding-block:7px;font-size:12px;}
+}
