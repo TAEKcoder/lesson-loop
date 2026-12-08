@@ -543,7 +543,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     });
     view.soundObserver.observe(fadeSource, {attributes:true,attributeFilter:['aria-valuenow','aria-valuetext','data-phase']});
     view.soundObserver.observe(trackLevel, {attributes:true,attributeFilter:['aria-valuetext']});
-    const editingControls = () => view?.practice?.editorOpen() || view?.editor.contains(doc.activeElement);
+    const editingControls = () => view?.editor.contains(doc.activeElement);
     const channelFocused = event => view?.channels.some(([,slider]) => event.target === slider || doc.activeElement === slider);
     win.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.repeat || event.metaKey || event.altKey || event.ctrlKey ||

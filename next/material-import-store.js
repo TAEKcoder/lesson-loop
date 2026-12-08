@@ -1,70 +1,24 @@
 import { trackFileTitle, coverFileIdentity, matchedFilenameTags } from './track-identity.js';
 import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher, readWeekRecords, validWeekRecord, mergeWeekRecordFields, sameSourceRecording, setTrackSource } from './library-model.js';
 import { openDB, writeOriginalAudio } from './storage.js';
-import { effectivePlaybackRange, effectiveLessonPracticeRange, fitsPracticeEnd, getWeekPracticeCuts, usablePracticeCuts } from './playback-plan.js';
+import { effectivePlaybackRange, fitsPracticeEnd } from './playback-plan.js';
 const recordingIds = new WeakMap();
 
-// Apply one edit to the latest stored week. Moving or deleting a mark never replaces other tabs' marks.
-function editPracticeWeek(song, row) {
+function editPracticeEnd(song, row) {
   const i = row.practiceIndex;
   if (row.warmup || !Number.isInteger(i) || i < 0 || i > 3 || !song.weeks?.[i])
     throw new Error('편집할 주차를 다시 선택해 주세요.');
-  const week = song.weeks[i], rawEnd = week.end ?? Infinity;
+  const week = song.weeks[i];
+  if (row.practiceEnd === null) {
+    delete week.practiceEnd;
+    return;
+  }
   const range = effectivePlaybackRange(song, 'lesson', i, song.duration);
-  if (row.practiceEnd !== undefined) {
-    if (row.practiceEnd === null) delete week.practiceEnd;
-    else {
-      if (!range.valid || !fitsPracticeEnd(row.practiceEnd, range.start, range.end))
-        throw new Error('반복 끝점은 주차 시작보다 0.1초 이상 뒤인 주차 안의 시간으로 정해 주세요.');
-      week.practiceEnd = Math.min(row.practiceEnd, range.end);
-    }
-  }
-  if (row.practiceCuts !== undefined) {
-    if (row.practiceCuts === null) {
-      delete week.practiceCuts;
-      delete week.practiceDisabledCuts;
-    } else {
-      if (!range.valid) throw new Error(range.warning);
-      const cuts = usablePracticeCuts(row.practiceCuts, range.start, range.end);
-      if (!Array.isArray(row.practiceCuts) || cuts.length !== row.practiceCuts.length)
-        throw new Error('주차 안에서 파트 경계를 앞에서부터 0.1초 이상 간격으로 입력해 주세요.');
-      week.practiceCuts = cuts;
-    }
-  }
-  if (row.practiceMarker === undefined) return;
-  const {action, time, to, enabled} = row.practiceMarker || {};
-  if (!Number.isFinite(time)) throw new Error('마커 시간을 확인해 주세요.');
-  const cuts = getWeekPracticeCuts(week), disabled = new Set(Array.isArray(week.practiceDisabledCuts) ? week.practiceDisabledCuts : []);
-  const at = cuts.findIndex(cut => Math.abs(cut - time) < .001);
-  if (action === 'move' || action === 'add') {
-    const value = action === 'move' ? to : time;
-    const span = effectiveLessonPracticeRange(song, i, song.duration);
-    if (!span.valid || !usablePracticeCuts([value], span.start, span.end).length)
-      throw new Error('시작점과 반복 끝점 사이에 마커를 놓아 주세요.');
-    if (action === 'add' && at >= 0) disabled.delete(cuts[at]);
-    else {
-      if (action === 'move') {
-        if (at < 0) throw new Error('마커 위치가 바뀌었습니다. 다시 선택해 주세요.');
-        if (disabled.delete(cuts[at])) disabled.add(value);
-        cuts.splice(at, 1);
-      }
-      cuts.push(value);
-      cuts.sort((a, b) => a - b);
-      if (usablePracticeCuts(cuts, week.start, rawEnd).length !== cuts.length)
-        throw new Error('마커 사이에 0.1초 이상 간격을 두세요.');
-    }
-  } else if (action === 'delete') {
-    if (at >= 0) {disabled.delete(cuts[at]); cuts.splice(at, 1);}
-  } else if (action === 'toggle') {
-    if (at < 0) throw new Error('마커 위치가 바뀌었습니다. 다시 선택해 주세요.');
-    if (enabled ?? disabled.has(cuts[at])) disabled.delete(cuts[at]);
-    else disabled.add(cuts[at]);
-  } else throw new Error('마커 편집 방식을 확인해 주세요.');
-  week.practiceCuts = cuts;
-  const off = cuts.filter(cut => disabled.has(cut));
-  if (off.length) week.practiceDisabledCuts = off;
-  else delete week.practiceDisabledCuts;
+  if (!range.valid || !fitsPracticeEnd(row.practiceEnd, range.start, range.end))
+    throw new Error('반복 끝점은 주차 시작보다 0.1초 이상 뒤인 주차 안의 시간으로 정해 주세요.');
+  week.practiceEnd = Math.min(row.practiceEnd, range.end);
 }
+
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
 export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false, classProfile} = {}) {
   if (!rows.length && !classProfile) throw new Error('적용할 수업이나 준비운동 곡을 선택해 주세요.');
@@ -108,7 +62,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
     let song = row.trackId ? tracks.find(item => item.id === row.trackId) : null;
     // A single-week edit supplies only ranges. Read the current title inside the transaction.
     const rangesOnly = row.title === undefined && !row.file && !row.createNew && row.weeks?.length > 0;
-    const practiceEdit = row.practiceCuts !== undefined || row.practiceMarker !== undefined || row.practiceEnd !== undefined;
+    const practiceEdit = row.practiceEnd !== undefined;
     const title = (rangesOnly || practiceEdit ? song?.title : row.title)?.trim();
     if (!title) throw new Error('곡 제목을 입력해 주세요.');
     // A second tab may have filled the empty slot while these files were being inspected.
@@ -189,7 +143,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
         if (w.start>=song.duration || (w.end!==null && w.end>song.duration+.01)) throw new Error(`‘${title}’ ${i+1}주차 시간이 음원 길이를 넘습니다. 구간 또는 파일을 확인해 주세요.`);
       });
     }
-    if (practiceEdit) editPracticeWeek(song, row);
+    if (practiceEdit) editPracticeEnd(song, row);
     if (!keepSavedRanges && song.duration && song.trim && (song.trim.start>=song.duration || (song.trim.end!==null && song.trim.end>song.duration+.01)))
       throw new Error(`‘${title}’의 기존 자르기 구간보다 음원이 짧습니다. 파일을 확인해 주세요.`);
     if (!row.warmup) reconcileWeekStops(song);

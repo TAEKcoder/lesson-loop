@@ -1,5 +1,3 @@
-import { getWeekStopMarkers } from './week-markers.js';
-
 /** Pure playback planning. All boundaries are absolute seconds in the untouched source file. */
 const MIN_RANGE = 0.1;
 const EPSILON = 0.01;
@@ -44,7 +42,7 @@ export function effectivePlaybackRange(song, mode, selectedWeek, duration) {
   return { valid: true, start, end, warning: clipped ? '다듬기 범위와 겹치는 구간만 재생합니다. 주차 시간은 원본 기준으로 유지됩니다.' : '', reason: null, trimmed, clipped };
 }
 
-// Both sides of every cut must be long enough for the transport to cue.
+// Keep legacy saved cuts valid without using them to choose playback ranges.
 export function usablePracticeCuts(cuts, start, end) {
   const usable = [];
   if (!Array.isArray(cuts) || !Number.isFinite(start) || !(end > start)) return usable;
@@ -57,38 +55,13 @@ export function usablePracticeCuts(cuts, start, end) {
   return usable;
 }
 
-/** The explicit empty list means all legacy suggestions were deleted. */
-export function getWeekPracticeCuts(week) {
-  if (!week) return [];
-  const cuts = Array.isArray(week.practiceCuts) ? week.practiceCuts : getWeekStopMarkers(week);
-  return usablePracticeCuts(cuts, week.start, week.end ?? Infinity);
-}
-
 export function fitsPracticeEnd(value, start, end) {
   return Number.isFinite(value) && value - start >= MIN_RANGE - 1e-9 && value <= end + 1e-9;
 }
 
-/** Markers past a shortened repeat endpoint remain visible inside the nominal trimmed week for editing. */
-export function lessonPracticeMarkers(song, index, duration) {
-  const range = effectivePlaybackRange(song, 'lesson', index, duration);
-  if (!range.valid) return [];
-  const week = song.weeks[index], disabled = new Set(Array.isArray(week.practiceDisabledCuts) ? week.practiceDisabledCuts : []);
-  return usablePracticeCuts(getWeekPracticeCuts(week), range.start, range.end)
-    .map(time => ({time, enabled:!disabled.has(time)}));
-}
-
-/** With no enabled interior mark there are no user-defined parts. */
-export function lessonPracticeParts(song, index, duration) {
-  const range = effectiveLessonPracticeRange(song, index, duration);
-  if (!range.valid || range.end - range.start < 2 * MIN_RANGE - 1e-9) return [];
-  const week = song.weeks[index], {start, end} = range;
-  const disabled = new Set(Array.isArray(week.practiceDisabledCuts) ? week.practiceDisabledCuts : []);
-  const cuts = usablePracticeCuts(getWeekPracticeCuts(week).filter(cut => !disabled.has(cut)), start, end);
-  if (!cuts.length) return [];
-  return [...cuts, end].map((boundary, i) => ({start:i === 0 ? start : cuts[i-1], end:boundary}));
-}
-
-export function effectiveLessonPracticeRange(song, index, duration, mode = 'normal', part = 0) {
+/** Week and cumulative review honor the saved endpoint; free playback keeps the nominal week. */
+export function effectiveLessonPracticeRange(song, index, duration, mode = 'normal') {
+  if (!['normal', 'review', 'free'].includes(mode)) return invalid('invalid-mode', '재생 방식을 다시 선택해 주세요.');
   const week = effectivePlaybackRange(song, 'lesson', index, duration);
   if (mode === 'free' || (!week.valid && week.reason !== 'outside-trim')) return week;
   const saved = song.weeks[index];
@@ -97,18 +70,11 @@ export function effectiveLessonPracticeRange(song, index, duration, mode = 'norm
     if (end === saved.end) return week;
     return effectivePlaybackRange({...song, weeks:[{start:saved.start, end}]}, 'lesson', 0, duration);
   }
-  if (mode === 'review') {
-    // Intersect the continuous review span with the trim once. Its first or last week can be outside the trim.
-    const first = readRange(song.weeks[0], duration);
-    if (!first) return invalid('invalid-week', '1주차 시간을 확인해 주세요.');
-    const review = {start:first.start, end};
-    return effectivePlaybackRange({...song, weeks:[review]}, 'lesson', 0, duration);
-  }
-  if (mode !== 'part') return invalid('invalid-mode', '연습 방식을 다시 선택해 주세요.');
-  if (!week.valid) return week;
-  const parts = lessonPracticeParts(song, index, duration);
-  if (!Number.isInteger(part) || !parts[part]) return invalid('invalid-part', '이 주차에서 재생할 파트를 다시 선택해 주세요.');
-  return {...week, ...parts[part]};
+  // Intersect the continuous review span with the trim once. Its first or last week can be outside the trim.
+  const first = readRange(song.weeks[0], duration);
+  if (!first) return invalid('invalid-week', '1주차 시간을 확인해 주세요.');
+  const review = {start:first.start, end};
+  return effectivePlaybackRange({...song, weeks:[review]}, 'lesson', 0, duration);
 }
 
 /** Return a usable, explicitly enabled source-time stop for this week. */
