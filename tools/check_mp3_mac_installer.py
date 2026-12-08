@@ -32,8 +32,7 @@ def main():
     if agent_pid() is not None:
         raise RuntimeError('Another MP3 helper is already registered in the test session.')
     opener = request.build_opener(request.ProxyHandler({}))
-    # Put the disposable login home on the same kind of volume as an installed user's home.
-    with tempfile.TemporaryDirectory(dir=Path.home(), prefix='Lesson Loop Mac ') as workspace:
+    with tempfile.TemporaryDirectory(prefix='Lesson Loop Mac ') as workspace:
         base = Path(workspace)
         home = base / '테스트 계정'
         home.mkdir()
@@ -100,22 +99,6 @@ def main():
             for line in state.stdout.splitlines():
                 if line.strip().startswith(('state =', 'pid =', 'last exit code =', 'last terminating signal =')):
                     print(line.strip(), flush=True)
-            pid = re.search(r'^\s*pid = (\d+)$', state.stdout, re.M)
-            if pid:
-                subprocess.run(['/bin/ps', '-p', pid[1], '-o', 'pid,ppid,state,etime,comm'])
-                subprocess.run(['/usr/sbin/lsof', '-nP', '-a', '-p', pid[1], '-iTCP:47831', '-Fn'])
-                # On a stalled startup, identify the blocking call before finally stops the agent.
-                sample = base / 'startup-sample.txt'
-                subprocess.run(['/usr/bin/sample', pid[1], '1', '-file', str(sample)],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-                if sample.exists():
-                    stack = sample.read_text(errors='replace').split('Call graph:', 1)[-1]
-                    print('Startup stack:', stack[:3200], flush=True)
-            try:
-                with opener.open('http://127.0.0.1:47831/', timeout=2) as response:
-                    print('Loopback HTTP status:', response.status, flush=True)
-            except OSError as network_error:
-                print('Loopback HTTP check:', network_error, flush=True)
             service_log = support / 'service/helper.log'
             if service_log.is_file():
                 print(service_log.read_text(errors='replace')[-4000:], flush=True)

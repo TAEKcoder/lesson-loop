@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+from socketserver import TCPServer
 import signal
 import subprocess
 import tempfile
@@ -242,6 +243,12 @@ class Jobs:
 
 
 class Helper(ThreadingHTTPServer):
+    def server_bind(self):
+        # The helper binds a numeric loopback address. A reverse DNS lookup here can
+        # stall macOS startup before the HTTP service is ready to accept requests.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
     def __init__(self, port=PORT, converter=convert):
         super().__init__((HOST, port), Handler)
         self.jobs = Jobs(converter)

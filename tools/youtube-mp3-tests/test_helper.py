@@ -22,6 +22,15 @@ TOOLS = {k:k for k in ('ffmpeg','ffprobe','yt-dlp','node')}
 TOOLS['deno'] = None
 
 
+class LoopbackStartup(unittest.TestCase):
+    def test_startup_without_reverse_dns(self):
+        with patch('socket.getfqdn', side_effect=AssertionError('unnecessary DNS lookup')):
+            with h.Helper(port=0) as server:
+                self.assertEqual(server.server_name, '127.0.0.1')
+                self.assertGreater(server.server_port, 0)
+                self.assertEqual(server.authority, f'127.0.0.1:{server.server_port}')
+
+
 class Converter(unittest.TestCase):
     def test_single_public_video(self):
         cmd = h.download_args(VID, TOOLS)

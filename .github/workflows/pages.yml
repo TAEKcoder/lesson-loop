@@ -50,10 +50,6 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up a supported Python for the login-item test
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
       - name: Install, restart and remove the extracted helper in a disposable login session
         run: python3 tools/check_mp3_mac_installer.py
 
