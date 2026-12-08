@@ -246,7 +246,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     view.marker.hidden = state.warmup || legacyMarker.hidden || !!legacyMarker.closest('[hidden]');
     view.weeks.hidden = view.lessonActions.hidden = view.cueNote.hidden = state.warmup;
     if (!state.warmup) setText(view.cueNote, owner.getElementById('loop-note').textContent.trim());
-    view.previous.hidden = view.next.hidden = view.warmupActions.hidden = view.nextInfo.hidden = !state.warmup;
+    view.warmupActions.hidden = view.nextInfo.hidden = !state.warmup;
     if (state.warmup) {
       const next = owner.getElementById('warmup-next-label');
       setText(view.nextInfo, next.previousElementSibling.textContent + ' · ' + next.textContent);
@@ -456,7 +456,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
       counts:[...doc.querySelectorAll('[data-mini-attendance]')],edits:[...doc.querySelectorAll('[data-mini-edit-week]')],
       range:el('mini-range'),state:el('mini-state'),weeks:el('mini-weeks'),duration:el('mini-duration'),
       main:doc.querySelector('main'),lessonActions:el('mini-lesson-actions'),warmupActions:el('mini-warmup-actions'),
-      marker:el('mini-marker'),previous:el('mini-previous'),next:el('mini-next'),nextInfo:el('mini-next-info'),
+      marker:el('mini-marker'),nextInfo:el('mini-next-info'),
       envelope:el('mini-envelope'),envelopeValue:el('mini-envelope-value'),soundContext:el('mini-sound-context'),
       channels:[['volume','mini-volume','mini-volume-label'],['wave-track-volume','mini-track-volume','mini-track-volume-label']]
         .map(([source,slider,output]) => [owner.getElementById(source),el(slider),el(output)]),

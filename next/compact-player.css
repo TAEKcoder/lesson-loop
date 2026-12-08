@@ -109,31 +109,9 @@
   }
   #player-card .timeline-labels .range-summary { min-height:0; font-size:12px; }
   #player-card .week-range-tools .week-stop-control { min-height:27px; padding:2px 6px; font-size:11px; }
-  /* Equal outer columns keep the primary button centered on the waveform,
-     including when the controls on one side are wider than the other. */
-  #player-card #player-deck .transport {
-    --play-size:44px;
-    grid-area:6/1/7/-1; display:grid; align-items:center;
-    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
-    min-width:0; gap:4px; padding:4px 0; margin:0;
-  }
-  #player-card #player-deck .transport-main {
-    grid-area:1/2; display:flex; justify-content:center; align-items:center; gap:4px;
-  }
-  #player-card #player-deck .speed-control {
-    grid-area:1/1; justify-self:start; width:clamp(84px,20cqw,105px); max-width:100%; margin:0;
-  }
-  #player-card #player-deck .volume-control {
-    grid-area:1/3; justify-self:end; width:clamp(88px,16cqw,150px); max-width:100%; min-width:0; margin:0;
-  }
-  #player-card #player-deck .transport-tools {
-    grid-area:2/1/3/-1; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px;
-  }
+  #player-card #player-deck .transport {grid-area:6/1/7/-1; min-width:0; padding:4px 0; margin:0;}
   #player-card #player-deck .transport-tools button { display:inline-flex; align-items:center; flex-flow:row nowrap; gap:3px; min-height:29px; padding:3px 6px; font-size:12px; }
   #player-card #player-deck .transport-tools button svg { width:13px; height:13px; }
-  #player-card #pause-playback {
-    height:30px; min-height:30px; border-radius:7px; font-size:13px; line-height:1; font-weight:620;
-  }
   #player-card #player-deck .play-button {
     display:grid; place-items:center; gap:0; padding:0; flex:none;
     width:var(--play-size); height:var(--play-size); min-width:0; min-height:0; border-radius:50%;
@@ -141,22 +119,6 @@
   }
   #player-card #player-deck .play-button svg { width:21px; height:21px; margin:0; }
   #player-card .play-button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  #player-card #pause-playback { background:var(--album-button,var(--surface)); color:var(--text); }
-  #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop {
-    padding:3px 6px; background:var(--album-button,var(--theme-button)); border:1px solid var(--hairline);
-  }
-  #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop::after {
-    content:"끔"; min-width:1.45em; margin-left:1px; padding-left:4px; border-left:1px solid currentColor;
-    text-align:center; font-size:11px; font-weight:650; line-height:1;
-  }
-  #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop[aria-pressed=true]::after { content:"켬"; }
-  #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop[aria-pressed=true] {
-    color:var(--album-on-accent,#281b20); background:var(--album-accent,var(--accent)); border-color:transparent;
-  }
-  #player-card .player-main .track-skip { min-width:0; width:25px; height:30px; }
-  #player-card .player-main .track-skip svg { width:16px; height:16px; }
-  #player-card #player-deck .speed-control .segmented { gap:2px; padding:2px; }
-  #player-card #player-deck .segmented button { min-width:0; min-height:28px; padding:2px 1px; font-size:13px; white-space:nowrap; }
   #player-card .player-main .warmup-queue-controls { grid-area:8/1/9/-1; margin:5px 0; padding:7px; }
   #player-card .player-main .fade-monitor { grid-area:9/1/10/-1; margin:5px 0; padding:7px 9px; }
   #player-card .player-main .player-footer { grid-area:10/1/11/-1; flex-wrap:wrap; min-height:0; padding:5px 0 0; gap:4px; font-size:11px; }
@@ -176,33 +138,7 @@
   }
   @container playback-pane (max-width:600px) {
     #player-card:not([data-tools-open=true]) #player-deck .transport-tools #restart,
-    #player-card:not([data-tools-open=true]) #player-deck:has(#weeks-section.hidden) .transport-tools #loop,
     #player-card:not([data-tools-open=true]) .warmup-queue-controls { display:none; }
-  }
-  @container playback-pane (max-width:496px) {
-    #player-card:not([data-tools-open=true]) #player-deck .volume-control,
-    #player-card:not([data-tools-open=true]) #player-deck:not(:has(#weeks-section.hidden)) .track-skip { display:none; }
-    #player-card:not([data-tools-open=true]) #player-deck .transport-tools {
-      grid-area:1/3; justify-self:end; justify-content:flex-end; flex-wrap:nowrap;
-    }
-    #player-card:not([data-tools-open=true]) #player-deck #pause-playback {
-      display:grid; place-items:center; width:28px; height:28px; padding:0; gap:0;
-    }
-    #player-card:not([data-tools-open=true]) #pause-playback span {
-      position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
-    }
-    #player-card:not([data-tools-open=true]) #player-deck #loop svg { display:none; }
-  }
-  @container playback-pane (max-width:419px) {
-    #player-card #player-deck .transport { --play-size:40px; }
-  }
-  @container playback-pane (max-width:354px) {
-    #player-card #player-deck .transport { grid-template-columns:max-content minmax(0,1fr); }
-    #player-card #player-deck .transport-main { grid-area:1/1/2/-1; }
-    #player-card #player-deck .speed-control { grid-area:2/1; }
-    #player-card:not([data-tools-open=true]) #player-deck .transport-tools,
-    #player-card #player-deck .volume-control { grid-area:2/2; }
-    #player-card[data-tools-open=true] #player-deck .transport-tools { grid-area:3/1/4/-1; }
   }
   @container playback-pane (max-width:324px) {
     #player-card .player-main .playback-meta #playback-state { display:none; }
@@ -212,24 +148,8 @@
     #player-card .week-range-tools .week-stop-control kbd { display:none; }
     #player-card .wave-track-level { width:min(100%,136px); }
   }
-  @container playback-pane (max-width:225px) {
-    #player-card #player-deck .transport { gap:3px; }
-    #player-card:not([data-tools-open=true]) #player-deck #pause-playback { width:25px; }
-    #player-card:not([data-tools-open=true]) #player-deck:not(:has(#weeks-section.hidden)) #loop { padding-inline:4px; font-size:11px; gap:0; }
-    #player-card:not([data-tools-open=true]) #player-deck:not(:has(#weeks-section.hidden)) #loop::after { min-width:0; margin-left:3px; padding-left:3px; }
-    #player-card .player-main .track-skip { width:22px; }
-  }
-  /* A wide strip beside a video call can have room for more buttons on
-     one line without having room for additional rows. */
+  /* Keep secondary controls folded beside a video call in a short window. */
   @media (max-height:370px) {
-    @container playback-pane (min-width:497px) {
-      /* In a low, wide window the volume and rate share the left wing.
-         This keeps the week controls level with the primary transport. */
-      #player-card:not([data-tools-open=true]) #player-deck .volume-control { grid-area:1/1; justify-self:end; }
-      #player-card:not([data-tools-open=true]) #player-deck .transport-tools { grid-area:1/3; justify-content:flex-end; }
-      #player-card:not([data-tools-open=true]) #player-deck #pause-playback { width:30px; padding:0; gap:0; }
-      #player-card:not([data-tools-open=true]) #pause-playback span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-    }
     #player-card:not([data-tools-open=true]) .player-main :is(.fade-monitor,.player-footer,.week-range-tools,.warmup-queue-controls),
     #player-card:not([data-tools-open=true]) #player-deck .transport-tools :is(#seek-start,#seek-end,#restart),
     #player-card:not([data-tools-open=true]):not(.wave-trim-active) .playback-meta :is(.wave-track-level,#wave-trim-open) { display:none; }
@@ -337,17 +257,6 @@
     color:var(--album-on-accent,#281b20);
     box-shadow:inset 0 1px rgb(255 255 255 / 26%),0 2px 5px rgb(0 0 0 / 20%);
   }
-  .compact-session #player-card #pause-playback,
-  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop {
-    border-radius:999px; background:color-mix(in srgb,var(--deck-ink) 7%,transparent);
-    color:var(--deck-ink); box-shadow:inset 0 0 0 1px var(--deck-line);
-  }
-  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop { border-color:transparent; }
-  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop[aria-pressed=true] {
-    background:var(--deck-tint); color:var(--deck-ink);
-    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--deck-accent) 47%,transparent);
-  }
-  .compact-session #player-card #player-deck:not(:has(#weeks-section.hidden)) #loop[aria-pressed=true]::after { color:var(--deck-accent); }
   .compact-session #player-card #player-deck .speed-control .segmented {
     position:relative; isolation:isolate; border-radius:10px; background:var(--deck-well);
     box-shadow:inset 0 0 0 1px var(--deck-line);

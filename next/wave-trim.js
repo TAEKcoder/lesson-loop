@@ -103,7 +103,7 @@ export function createWaveTrim({wave,toolbar,onOpen,onSave,onChange,onError}) {
       task.ready=true;
       card.classList.add('wave-trim-active');open.setAttribute('aria-expanded','true');
       layer.hidden=form.hidden=false;
-      for (const node of card.querySelectorAll('#seek,#stop-marker-layer,#add-stop-marker,#edit-week-stop,.transport')) {
+      for (const node of card.querySelectorAll('#seek,#stop-marker-layer,#add-stop-marker,#edit-week-stop,.transport,#loop')) {
         inactive.set(node,node.inert);node.inert=true;
       }
       assign(valid?stored.start:0,valid?Math.min(draftEnd,duration):duration);

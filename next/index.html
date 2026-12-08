@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.58">
+<html lang="ko" data-release="1.7.59">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="desktop-layout.css">
 <link rel="stylesheet" href="desktop-weeks.css">
 <link rel="stylesheet" href="desktop-tools.css">
+<link rel="stylesheet" href="playback-controls.css">
 <link rel="stylesheet" href="guided-tour.css">
 </head>
 <body>
@@ -57,7 +58,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.58</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.59</span></div>
 </div>
 </div></div>
 </aside>
@@ -120,7 +121,8 @@
   <div class="shortcut-feedback" id="shortcut-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
   <span class="clock-caption">현재 재생 시간 <strong id="current-rate">1배속</strong></span>
 </div><div class="playback-clock" role="timer" aria-label="현재 재생 시간" aria-live="off"><span id="current-time">00:00</span><span class="time-total"><span aria-hidden="true">/</span><span id="duration">--:--</span></span></div><div class="week-range-tools"><span class="range-summary" id="range-summary">연습 구간 00:00 – 00:30</span><button type="button" id="add-stop-marker" class="week-stop-control add-stop-marker" aria-label="현재 위치에 정지 마커 추가" aria-keyshortcuts="M" title="현재 위치에 마커 추가 (M) · 재생 중에는 이 지점부터 페이드아웃한 뒤 주차 시작점으로 돌아갑니다."><span class="marker-glyph" aria-hidden="true"></span>마커 추가 <kbd>M</kbd></button><button id="edit-week-stop" class="week-stop-control" type="button" aria-haspopup="dialog" aria-controls="modal"><span class="week-stop-symbol" aria-hidden="true"></span>자동 정지 <span id="week-stop-summary">꺼짐</span></button></div></div>
-<div class="transport"><div class="transport-side speed-control">
+<div class="transport">
+<div class="playback-strip"><div class="transport-side speed-control">
   <div class="segmented" role="group" aria-label="재생 속도">
     <button type="button" data-rate="1" class="active" aria-pressed="true" aria-label="1배속, 원래 속도" title="1배속 · 원래 속도">1×</button>
     <button type="button" data-rate="0.8" aria-pressed="false" aria-label="0.8배속, 느린 연습" title="0.8배속 · 느린 연습">0.8×</button>
@@ -129,12 +131,12 @@
 <button type="button" class="track-skip" id="previous-track" title="이전 곡" aria-label="이전 곡" disabled><svg aria-hidden="true"><use href="#i-skip-prev"/></svg></button>
 <button type="button" class="play-button" id="play" aria-keyshortcuts="Space" aria-label="페이드 재생" disabled><svg aria-hidden="true"><use href="#i-play"/></svg><span>재생</span></button>
 <button type="button" class="track-skip" id="next-track" title="다음 곡" aria-label="다음 곡" disabled><svg aria-hidden="true"><use href="#i-skip-next"/></svg></button></div>
-<div class="transport-tools" role="group" aria-label="구간 이동과 재생 옵션">
-<button type="button" id="seek-start" title="구간 시작으로 이동" aria-label="구간 시작으로 이동" disabled><svg aria-hidden="true"><use href="#i-cue-start"/></svg><span>시작점</span></button>
 <button type="button" id="pause-playback" title="현재 위치에 일시정지" aria-label="현재 위치에 일시정지" disabled><svg aria-hidden="true"><use href="#i-pause"/></svg><span>일시정지</span></button>
+</div>
+<div class="transport-tools" role="group" aria-label="구간 이동">
+<button type="button" id="seek-start" title="구간 시작으로 이동" aria-label="구간 시작으로 이동" disabled><svg aria-hidden="true"><use href="#i-cue-start"/></svg><span>시작점</span></button>
 <button type="button" id="seek-end" title="구간 끝으로 이동" aria-label="구간 끝으로 이동" disabled><svg aria-hidden="true"><use href="#i-cue-end"/></svg><span>끝점</span></button>
 <button type="button" class="rewind-button" id="restart" title="선택한 주차 시작부터 재생 (R)" aria-label="주차 시작부터 재생" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>다시 재생</span></button>
-<button type="button" class="loop-button" id="loop" title="주차만 재생 (L)" aria-label="주차만 재생" aria-pressed="false"><svg aria-hidden="true"><use href="#i-cue-end"/></svg><span>주차만 재생</span></button>
 </div></div>
 </div>
 <section id="sound-mixer" aria-labelledby="sound-mixer-title">
@@ -149,7 +151,7 @@
 </section></div>
 <section class="warmup-queue-controls hidden" id="warmup-queue-controls" aria-label="준비운동 연속 재생">
 <div class="warmup-queue-heading"><span class="queue-caption">준비운동 연속 재생</span><span class="queue-next-preview"><span>다음</span><span id="warmup-next-label" aria-live="polite">다음 곡 없음</span></span></div>
-<div class="warmup-queue-actions"><div class="queue-modes" role="group" aria-label="재생목록 재생 방식"><button type="button" class="queue-toggle" id="warmup-auto-next" aria-pressed="true"><span class="queue-toggle-mark" aria-hidden="true"></span><span>다음 곡 자동재생</span></button><button type="button" class="queue-toggle" id="warmup-list-repeat" aria-pressed="false"><svg aria-hidden="true"><use href="#i-loop"/></svg><span>목록 반복</span></button></div></div>
+<div class="warmup-queue-actions"><div class="queue-modes" role="group" aria-label="재생목록 재생 방식"><button type="button" class="queue-toggle" id="loop" title="한 곡 반복 (L)" aria-label="한 곡 반복" aria-pressed="false"><svg aria-hidden="true"><use href="#i-loop"/></svg><span>한 곡 반복</span></button><button type="button" class="queue-toggle" id="warmup-auto-next" aria-pressed="true"><span class="queue-toggle-mark" aria-hidden="true"></span><span>다음 곡 자동재생</span></button><button type="button" class="queue-toggle" id="warmup-list-repeat" aria-pressed="false"><svg aria-hidden="true"><use href="#i-loop"/></svg><span>목록 반복</span></button></div></div>
 </section>
 <div class="player-footer"><span class="keyboard-hint"><kbd>Space</kbd> 재생 / 정지</span><span class="loop-note" id="loop-note"><svg><use href="#i-cue-end"/></svg> 곡 끝까지 재생</span></div>
 </div>
@@ -225,7 +227,7 @@
 .lesson-practice {container:lesson-practice / inline-size;box-sizing:border-box;--pr-text:var(--album-text,var(--text,#f6f4f7));--pr-muted:var(--album-muted,var(--muted,#b9b5bf));--pr-accent:var(--album-accent,var(--accent,#f198aa));--pr-edge:color-mix(in srgb,var(--pr-text) 20%,transparent);color:var(--pr-text);width:100%;min-width:0;display:grid;gap:5px;margin:3px 0 8px}
 #player-card #loop[hidden],.lesson-practice[hidden],.lesson-practice [hidden] {display:none!important}
 @media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
- #player-card .mixer-deck-content:has(#lesson-practice:not([hidden])) {grid-template-areas:"time status" "wave wave" "practice practice" "edit edit" "play play";grid-template-rows:repeat(5,auto)}
+ #player-card .mixer-deck-content:has(#lesson-practice:not([hidden])) {grid-template-areas:"time status" "wave wave" "edit edit" "play play" "practice practice";grid-template-rows:repeat(5,auto)}
  #lesson-practice {grid-area:practice}
 }
 @media (max-width:1100px), (max-height:500px) and (max-width:1440px) {
@@ -233,14 +235,8 @@
  #player-card:has(#lesson-practice:not([hidden])) .player-main .week-range-tools {grid-area:8/1/9/-1}
 }
 #mini-lesson-practice {grid-area:practice;margin:0}
-.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song audio" "clock audio" "wave wave" "practice practice" "transport transport"}
-@media(max-width:365px){.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song song" "clock audio" "wave audio" "practice practice" "transport transport"}}
-@media(max-height:420px) {
- .mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song audio" "clock audio" "wave wave" "transport transport" "practice practice"}
-}
-@media(max-height:420px) and (max-width:365px) {
- .mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song song" "clock audio" "wave audio" "transport transport" "practice practice"}
-}
+.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song audio" "clock audio" "wave wave" "transport transport" "practice practice"}
+@media(max-width:365px){.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song song" "clock audio" "wave audio" "transport transport" "practice practice"}}
 @media(max-width:290px){.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song" "clock" "wave" "transport" "practice" "audio"}}
 .lesson-practice .practice-controls,.lesson-practice .practice-modes {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
 .lesson-practice .practice-modes {padding:2px;gap:1px;border-radius:9px;border:1px solid var(--pr-edge);background:color-mix(in srgb,var(--pr-text) 4%,transparent)}
@@ -407,26 +403,29 @@ main.warmup #mini-context option {color:var(--text)}
 #mini-wave-seek:disabled {cursor:default}
 #mini-waveform:focus-within {outline:2px solid var(--accent)}
 .transport {
-  --play-size:40px;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
-  grid-template-areas:"rates playback options";gap:4px;min-width:0;
+  --play-size:44px;display:grid;align-items:center;justify-content:center;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"rates playback options";
+  justify-self:center;width:min(100%,345px);min-width:0;gap:6px;
 }
-.mini-playback,.mini-options,.mini-mode-actions {display:flex;align-items:center;gap:4px;min-width:0}
+.mini-playback,.mini-mode-actions {display:flex;align-items:center;gap:4px;min-width:0}
 .mini-mode-actions {flex-wrap:wrap}
 .mini-playback {grid-area:playback;justify-self:center}
-.mini-options {grid-area:options;justify-self:end}
-.rates {grid-area:rates;justify-self:start;position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;width:74px;gap:0;padding:2px;border-radius:10px;background:color-mix(in srgb,var(--bg) 84%,transparent);box-shadow:inset 0 0 0 1px var(--edge)}
+#mini-pause {grid-area:options;justify-self:start}
+.rates {grid-area:rates;justify-self:end;position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;width:84px;gap:0;padding:2px;border-radius:10px;background:color-mix(in srgb,var(--bg) 84%,transparent);box-shadow:inset 0 0 0 1px var(--edge)}
 .rates::before {content:"";position:absolute;z-index:-1;inset:2px auto 2px 2px;width:calc(50% - 2px);border-radius:8px;opacity:0;
   background:color-mix(in srgb,var(--text) 88%,var(--accent));box-shadow:var(--inset),0 1px 4px #0004;pointer-events:none}
 .rates:has([aria-pressed=true])::before {opacity:1}
 .rates:has([data-mini-rate="0.8"][aria-pressed=true])::before {transform:translateX(100%)}
-.rates button,.rates button:enabled:hover {min-width:0;min-height:27px;padding-inline:0;border:0;background:transparent;color:var(--dim)}
+.rates button,.rates button:enabled:hover {min-width:0;min-height:28px;padding-inline:0;border:0;background:transparent;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
 .rates button[aria-pressed=true],.rates button[aria-pressed=true]:enabled:hover {color:var(--on-accent);font-weight:750}
 #mini-play,.edit-actions button[type=submit] {border-color:transparent;background:linear-gradient(to bottom,color-mix(in srgb,var(--text) 14%,var(--accent)),var(--accent));color:var(--on-accent);box-shadow:var(--inset),0 2px 5px #0003}
 #mini-play {display:grid;place-items:center;width:var(--play-size);height:var(--play-size);min-height:0;padding:0;border:0;border-radius:50%}
 #mini-play svg {display:block;width:24px;height:24px}
-#mini-previous,#mini-next,#mini-pause {width:30px;min-height:30px;padding:0;border-radius:50%}
-#mini-previous,#mini-next {color:var(--text);background:transparent;border-color:transparent}
-#mini-play span,#mini-pause span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#mini-previous,#mini-next {width:32px;min-height:32px;padding:0;border-radius:50%;color:var(--text);background:transparent;border-color:transparent}
+#mini-previous:disabled,#mini-next:disabled {opacity:.3}
+#mini-pause {min-height:32px;padding:3px 8px;gap:5px}
+#mini-pause svg {width:13px;height:13px}
+#mini-play span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #mini-play:enabled:hover {color:var(--on-accent)}
 #mini-play:not(.stops) rect,#mini-play.stops path {display:none}
 #mini-tools-panel {border:1px solid var(--edge);border-radius:13px;box-shadow:var(--inset),0 10px 36px #0006;
@@ -492,7 +491,7 @@ main.warmup #mini-context option {color:var(--text)}
   .mini-deck {grid-template-areas:"song song" "clock audio" "wave audio" "transport transport"}
   #mini-time {font-size:clamp(26px,9vw,33px)}
 }
-@media (max-height:260px) {
+@media (max-height:310px) {
   .mini-strip {height:34px}
   .mini-stage {margin-block:3px;min-height:0}
   .mini-deck {padding-block:4px;row-gap:4px}
@@ -500,6 +499,9 @@ main.warmup #mini-context option {color:var(--text)}
   [data-mini-week] {height:37px}
   .mini-channel {grid-template-rows:auto 32px auto;gap:3px}
   .mini-channels {padding-block:4px}
+}
+@media (min-width:366px) and (max-height:310px) {
+  #mini-time {font-size:clamp(38px,9vw,46px)}
 }
 @media (max-width:290px) {
   .mini-deck {grid-template-columns:minmax(0,1fr);grid-template-areas:"song" "clock" "wave" "transport" "audio"}
@@ -532,13 +534,10 @@ main.warmup #mini-context option {color:var(--text)}
   #mini-tools-panel:not([hidden]) {animation:mini-surface-in 155ms cubic-bezier(.2,.7,.25,1) both}
   @keyframes mini-surface-in {from{opacity:0;transform:translateY(-3px) scale(.985)}to{opacity:1;transform:none}}
 }
-@container mini-deck (min-width:420px) {
-  .transport {--play-size:44px}
-}
-@container mini-deck (max-width:354px) {
-  .transport {grid-template-columns:auto 1fr;grid-template-areas:"playback playback" "rates options"}
-  .rates {width:68px}
-  #mini-pause {width:26px;min-height:26px}
+@container mini-deck (max-width:303px) {
+  .transport {--play-size:40px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"playback playback" "rates options";gap:4px 8px}
+  .rates {width:min(78px,100%)}
+  #mini-pause {max-width:100%;padding-inline:5px;gap:4px}
 }
 @media (max-width:480px) {
   .mini-word {display:none}
@@ -554,7 +553,6 @@ main.warmup #mini-context option {color:var(--text)}
   .mini-stage {grid-template-columns:102px minmax(0,1fr)}
   .mini-deck {padding-inline:4px}
   .mini-clock {flex-wrap:wrap}
-  .mini-options {flex-wrap:wrap;justify-content:end}
 }
 @media (forced-colors:active) {
   .mini-strip,.mini-stage,.mini-rail,.rates,#mini-tools-panel,#mini-week-editor {background:Canvas;border-color:CanvasText}
@@ -617,14 +615,12 @@ main.warmup #mini-context option {color:var(--text)}
         <section id="mini-lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
         <div class="transport" role="group" aria-label="재생 조작">
           <div class="rates" role="group" aria-label="배속 선택"><button type="button" data-mini-rate="1">1×</button><button type="button" data-mini-rate="0.8">0.8×</button></div>
-          <div class="mini-playback">
-            <button id="mini-previous" type="button" aria-label="이전 곡" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h2v14H4zm15 0L8 12l11 7z"/></svg></button>
+          <div class="mini-playback" role="group" aria-label="곡 재생">
+            <button id="mini-previous" type="button" aria-label="이전 곡" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h2v14H4zm15 0L8 12l11 7z"/></svg></button>
             <button id="mini-play" type="button" aria-keyshortcuts="Space"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8Z"/><rect x="5" y="5" width="14" height="14" rx="2.3"/></svg><span>재생</span></button>
-            <button id="mini-next" type="button" aria-label="다음 곡" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 5h2v14h-2zM5 5v14l11-7z"/></svg></button>
+            <button id="mini-next" type="button" aria-label="다음 곡" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 5h2v14h-2zM5 5v14l11-7z"/></svg></button>
           </div>
-          <div class="mini-options">
-            <button id="mini-pause" type="button" aria-label="현재 위치에 일시정지" title="현재 위치에 일시정지"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="4"/></svg><span>일시정지</span></button>
-          </div>
+          <button id="mini-pause" type="button" aria-label="현재 위치에 일시정지" title="현재 위치에 일시정지"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="4"/></svg><span>일시정지</span></button>
         </div>
       </section>
     </section>
@@ -652,5 +648,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.58"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.59"></script>
 </body></html>

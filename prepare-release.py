@@ -1,7 +1,7 @@
 from pathlib import Path
 import shutil
 ROOT=Path(__file__).resolve().parent
-VERSION='1.7.58'
+VERSION='1.7.59'
 source=ROOT/'next'
 target=ROOT/'dist'/'releases'/VERSION
 target.mkdir(parents=True,exist_ok=True)

@@ -97,8 +97,7 @@ export function bindDesktopTools(doc, isWarmup) {
   doc.addEventListener('scroll',e=>{if(open&&!panel.contains(e.target))place();},true);
   return {
     isOpen:()=>open,close:()=>dismiss(),
-    update(warm,showSkip){
-      card.toggleAttribute('data-show-song-skip',showSkip);
+    update(warm){
       const text=warm?'곡 도구':'수업 도구';
       if(trigger.lastElementChild.textContent!==text)trigger.lastElementChild.textContent=text;
       if(open) sync();

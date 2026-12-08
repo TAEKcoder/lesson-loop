@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.58';
+import AudioEngine from './audio-engine.js?v=1.7.59';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -761,7 +761,7 @@ function renderEmptyPlayer(){
 function renderQueueControls(){
  // Import/restore finalizers refresh this shared row after clearing their busy flags.
  practiceUI.sync();
- desktopTools.update(isWarmup(),Boolean(isWarmup()||adjacentTrack(-1)||adjacentTrack(1)));
+ desktopTools.update(isWarmup());
  const navBlocked=sourceSwitching || restoring || isImporting || !!practiceSelection || !!warmupQueue?.busy || engine.rateChanging ||
    ['stopping','pausing','positioning','loading'].includes(engine.state);
  for(const [id,direction,label] of [['previous-track',-1,'이전 곡'],['next-track',1,'다음 곡']]){
