@@ -180,10 +180,14 @@
 }
 .compact-session .sidebar-navigation[inert] {display:none}
 .compact-session .sidebar-navigation .sidebar-links {display:block;overflow:visible}
-.compact-session .sidebar-navigation .teacher-list {display:grid;grid-template-columns:1fr;max-height:none;margin:6px 0;overflow:visible}
+.compact-session .sidebar-navigation :is(.teacher-list,.class-day-entries) {
+  display:grid;grid-template-columns:minmax(0,1fr);
+}
+.compact-session .sidebar-navigation .teacher-list {max-height:none;margin:6px 0;overflow:visible}
 .compact-session .sidebar-navigation .sidebar-label,.compact-session .sidebar-navigation .local-note,.compact-session .sidebar-navigation .sidebar-foot {display:none}
-.compact-session .sidebar-navigation .teacher-button {display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) auto;min-height:40px;align-items:center;padding:5px 8px}
-.compact-session .sidebar-navigation .teacher-info {display:grid}
+.compact-session .sidebar-navigation .teacher-button {display:grid;width:100%;min-width:0;grid-template-columns:auto minmax(0,1fr) 26px;min-height:40px;align-items:center;padding:5px 8px}
+.compact-session .sidebar-navigation .teacher-info {display:grid;min-width:0;overflow-wrap:anywhere}
+.compact-session .teacher-entry:is(.active,:hover,:focus-within) .teacher-button > svg {visibility:hidden}
 .compact-session .sidebar-navigation .teacher-info small {display:block}
 .compact-session .sidebar-navigation .add-teacher {position:static;display:block;width:100%;margin:6px 0}
 .compact-session .sidebar-navigation .sidebar-bottom {display:flex;flex-wrap:wrap;gap:4px;padding:6px 0 0}

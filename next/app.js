@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.63';
+import AudioEngine from './audio-engine.js?v=1.7.64';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -35,13 +35,6 @@ import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles, sameSourceRecording, setTrackSource } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackSettings, getAudio, putAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
-// The shared panel sits above the lesson waveform or beside the warmup player.
-const weekRail=$('weeks-section').parentElement, playerMain=$('player-deck').querySelector('.player-main');
-const lessonWaveform=$('waveform-wrap');
-function placeWeekRail(warmup){
- if(warmup && playerMain.previousElementSibling!==weekRail)playerMain.before(weekRail);
- else if(!warmup && lessonWaveform.previousElementSibling!==weekRail)lessonWaveform.before(weekRail);
-}
 const desktopTools=bindDesktopTools(document,()=>isWarmup());
 const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
@@ -465,7 +458,6 @@ function render(){
   $('back-to-class').textContent=label;
   $('back-to-class').title=target?target.name+' 선생님 수업으로 돌아가기':'수업할 선생님 선택';
   $('weeks-section').classList.toggle('hidden',isWarmup());
-  placeWeekRail(isWarmup());
   $('track-title').textContent=song?.title||(isWarmup()?'준비운동곡을 추가하세요':'새로운 수업을 준비하세요');
   $('compact-class-owner').textContent=isWarmup()?'':t.name+' 선생님 · ';
   $('track-artist-name').textContent=song ? (song.artist || '아티스트 미등록') : (isWarmup()?'원하는 순서로 이어서 재생하세요':'음원을 추가하고 주차별 구간을 설정해 보세요');

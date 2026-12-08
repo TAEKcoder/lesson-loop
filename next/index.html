@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.63">
+<html lang="ko" data-release="1.7.64">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -58,7 +58,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.63</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.64</span></div>
 </div>
 </div></div>
 </aside>
@@ -100,6 +100,16 @@
   <input id="player-audio-file" type="file" multiple accept="audio/*,.mp3,.wav,.wave,.flac,.m4a,.aac,.ogg,.opus,.aiff,.aif,.webm" hidden>
 </div>
 <div class="player-layout" id="player-deck">
+<div class="player-weeksrail"><section class="weeks-section" id="weeks-section" aria-label="주차별 연습 구간">
+  <header class="section-heading"><h2>주차별 구간 <span>4 WEEKS</span></h2>
+    <section id="lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
+  </header>
+  <div class="week-grid" id="week-grid"></div>
+</section>
+<section id="compact-warmup-rail" aria-labelledby="compact-warmup-heading" hidden>
+  <header><h2 id="compact-warmup-heading">재생목록</h2><button id="compact-warmup-manage" type="button" aria-haspopup="dialog" aria-controls="playlist-dialog" aria-label="준비운동 재생목록 관리" title="준비운동 재생목록 관리"><svg aria-hidden="true"><use href="#i-settings"/></svg></button></header>
+  <div id="compact-warmup-list" role="group" aria-label="준비운동곡 선택"></div>
+</section></div>
 <div class="player-main">
 <div class="player-top"><div class="record-art" id="record-art"><div class="vinyl" aria-hidden="true"><span>ll.</span></div><img class="album-cover" alt="" decoding="async"><button type="button" id="refresh-cover" aria-label="앨범 커버 새로고침" title="앨범 커버 새로고침" disabled><svg aria-hidden="true"><use href="#i-reset"/></svg><span>커버 새로고침</span></button></div><div class="song-heading"><div class="track-toolbar" id="track-toolbar"><div class="mini-label" id="track-label">CLASS TRACK</div><button type="button" class="open-playlist" id="open-playlist" aria-haspopup="dialog" aria-controls="playlist-dialog"><svg aria-hidden="true"><use href="#i-list"/></svg>곡 목록</button><button type="button" class="open-playlist" id="edit-teacher" aria-haspopup="dialog" aria-controls="class-manager"><svg aria-hidden="true"><use href="#i-settings"/></svg> 수업 관리</button><button type="button" class="open-playlist hidden" id="back-to-class">수업 선택</button><button type="button" class="open-playlist" id="open-mini-player" title="항상 위 미니 플레이어 열기" hidden><svg aria-hidden="true"><use href="#i-mini-window"/></svg><span>미니 플레이어</span></button><button type="button" class="open-playlist" id="review-cover" aria-haspopup="dialog" aria-controls="cover-review" disabled>곡 정보 확인</button><button type="button" id="desktop-tools-toggle" class="open-playlist" aria-expanded="false" aria-controls="desktop-tools-panel"><svg aria-hidden="true"><use href="#i-settings"/></svg><span>수업 도구</span></button></div><h2 id="track-title">Midnight Steps</h2><p id="track-artist"><span id="compact-class-owner"></span><span id="track-artist-name">Loop Lab</span></p><div class="quality-row"><span class="quality-badge" id="quality-badge">원본 음원</span><span id="file-meta">음원을 연결해 주세요</span><span id="output-mode-badge" class="quality-badge hidden">Safari 호환</span><span id="output-gain-badge" class="output-gain-badge hidden"></span></div></div><div class="song-actions" id="song-actions"><button id="connect-audio" class="file-button"><svg><use href="#i-upload"/></svg><span id="connect-label">음원 연결</span></button></div>
 <div id="compact-mixer-dock"><button type="button" id="open-sound-mixer" aria-controls="sound-mixer" aria-expanded="false" aria-label="음향 상세 보기" title="음향 상세 보기"><span aria-hidden="true">↗</span></button></div></div>
@@ -114,16 +124,6 @@
   <div class="shortcut-feedback" id="shortcut-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
   <span class="clock-caption">현재 재생 시간 <strong id="current-rate">1배속</strong></span>
 </div><div class="playback-clock" role="timer" aria-label="현재 재생 시간" aria-live="off"><span id="current-time">00:00</span><span class="time-total"><span aria-hidden="true">/</span><span id="duration">--:--</span></span></div><div class="week-range-tools"><span class="range-summary" id="range-summary">연습 구간 00:00 – 00:30</span><button type="button" id="add-stop-marker" class="week-stop-control add-stop-marker" aria-label="현재 위치에 정지 마커 추가" aria-keyshortcuts="M" title="현재 위치에 마커 추가 (M) · 재생 중에는 이 지점부터 페이드아웃한 뒤 주차 시작점으로 돌아갑니다."><span class="marker-glyph" aria-hidden="true"></span>마커 추가 <kbd>M</kbd></button><button id="edit-week-stop" class="week-stop-control" type="button" aria-haspopup="dialog" aria-controls="modal"><span class="week-stop-symbol" aria-hidden="true"></span>자동 정지 <span id="week-stop-summary">꺼짐</span></button></div></div>
-<div class="player-weeksrail"><section class="weeks-section" id="weeks-section" aria-label="주차별 연습 구간">
-  <header class="section-heading"><h2>주차별 구간 <span>4 WEEKS</span></h2>
-    <section id="lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
-  </header>
-  <div class="week-grid" id="week-grid"></div>
-</section>
-<section id="compact-warmup-rail" aria-labelledby="compact-warmup-heading" hidden>
-  <header><h2 id="compact-warmup-heading">재생목록</h2><button id="compact-warmup-manage" type="button" aria-haspopup="dialog" aria-controls="playlist-dialog" aria-label="준비운동 재생목록 관리" title="준비운동 재생목록 관리"><svg aria-hidden="true"><use href="#i-settings"/></svg></button></header>
-  <div id="compact-warmup-list" role="group" aria-label="준비운동곡 선택"></div>
-</section></div>
 <div class="waveform-wrap" id="waveform-wrap"><canvas id="waveform" aria-hidden="true"></canvas><div class="waveform-empty" id="waveform-empty"><svg><use href="#i-music"/></svg><span>수업 음원을 연결하면 파형이 표시돼요</span></div><input type="range" id="seek" min="0" max="100" step="0.01" value="0" aria-label="재생 위치" disabled><div id="stop-marker-layer" class="stop-marker-layer" role="group" aria-label="선택한 주차의 정지 마커"></div><div class="loop-labels" aria-hidden="true"><span id="wave-start"></span><span id="wave-end"></span></div></div>
 <div class="transport">
 <div class="playback-strip"><div class="transport-side speed-control">
@@ -630,5 +630,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.63"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.64"></script>
 </body></html>
