@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.61">
+<html lang="ko" data-release="1.7.62">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -58,7 +58,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.61</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.62</span></div>
 </div>
 </div></div>
 </aside>
@@ -111,7 +111,6 @@
 
 </div>
 <div class="waveform-wrap" id="waveform-wrap"><canvas id="waveform" aria-hidden="true"></canvas><div class="waveform-empty" id="waveform-empty"><svg><use href="#i-music"/></svg><span>수업 음원을 연결하면 파형이 표시돼요</span></div><input type="range" id="seek" min="0" max="100" step="0.01" value="0" aria-label="재생 위치" disabled><div id="stop-marker-layer" class="stop-marker-layer" role="group" aria-label="선택한 주차의 정지 마커"></div><div class="loop-labels" aria-hidden="true"><span id="wave-start"></span><span id="wave-end"></span></div></div>
-<section id="lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
 <div class="timeline-labels"><div class="clock-caption-slot">
   <div class="shortcut-feedback" id="shortcut-feedback" role="status" aria-live="polite" aria-atomic="true"></div>
   <span class="clock-caption">현재 재생 시간 <strong id="current-rate">1배속</strong></span>
@@ -150,7 +149,12 @@
 </section>
 <div class="player-footer"><span class="keyboard-hint"><kbd>Space</kbd> 재생 / 정지</span><span class="loop-note" id="loop-note"><svg><use href="#i-cue-end"/></svg> 곡 끝까지 재생</span></div>
 </div>
-<div class="player-weeksrail"><section class="weeks-section" id="weeks-section" aria-label="주차별 연습 구간"><div class="section-heading"><div><h2>주차별 구간 <span>4 WEEKS</span></h2></div></div><div class="week-grid" id="week-grid"></div></section>
+<div class="player-weeksrail"><section class="weeks-section" id="weeks-section" aria-label="주차별 연습 구간">
+  <header class="section-heading"><h2>주차별 구간 <span>4 WEEKS</span></h2>
+    <section id="lesson-practice" class="lesson-practice" aria-label="수업 연습 방식" hidden></section>
+  </header>
+  <div class="week-grid" id="week-grid"></div>
+</section>
 <section id="compact-warmup-rail" aria-labelledby="compact-warmup-heading" hidden>
   <header><h2 id="compact-warmup-heading">재생목록</h2><button id="compact-warmup-manage" type="button" aria-haspopup="dialog" aria-controls="playlist-dialog" aria-label="준비운동 재생목록 관리" title="준비운동 재생목록 관리"><svg aria-hidden="true"><use href="#i-settings"/></svg></button></header>
   <div id="compact-warmup-list" role="group" aria-label="준비운동곡 선택"></div>
@@ -226,14 +230,6 @@
 <style>
 .lesson-practice {container:lesson-practice / inline-size;box-sizing:border-box;--pr-text:var(--album-text,var(--text,#f6f4f7));--pr-muted:var(--album-muted,var(--muted,#b9b5bf));--pr-accent:var(--album-accent,var(--accent,#f198aa));--pr-edge:color-mix(in srgb,var(--pr-text) 20%,transparent);color:var(--pr-text);width:100%;min-width:0;display:grid;gap:5px;margin:3px 0 8px}
 #player-card #loop[hidden],.lesson-practice[hidden],.lesson-practice [hidden] {display:none!important}
-@media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
- #player-card .mixer-deck-content:has(#lesson-practice:not([hidden])) {grid-template-areas:"time status" "wave wave" "edit edit" "play play" "practice practice";grid-template-rows:repeat(5,auto)}
- #lesson-practice {grid-area:practice}
-}
-@media (max-width:1100px), (max-height:500px) and (max-width:1440px) {
- #lesson-practice {grid-area:7/1/8/-1;margin:2px 0}
- #player-card:has(#lesson-practice:not([hidden])) .player-main .week-range-tools {grid-area:8/1/9/-1}
-}
 #mini-lesson-practice {grid-area:practice;margin:0}
 .mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song audio" "clock audio" "wave wave" "transport transport" "practice practice"}
 @media(max-width:365px){.mini-deck:has(#mini-lesson-practice:not([hidden])) {grid-template-areas:"song song" "clock audio" "wave audio" "transport transport" "practice practice"}}
@@ -257,7 +253,7 @@
  <button type="button" data-practice-mode="normal" aria-pressed="true" title="구간 끝에서 멈추고 선택한 주차의 시작점으로 돌아갑니다">주차만 재생</button>
  <button type="button" data-practice-mode="review" aria-pressed="false" title="선택한 주차 끝까지 한 번 재생하고 1주차 시작점으로 돌아갑니다">1주차부터 복습</button>
  <button type="button" data-practice-mode="free" aria-pressed="false">자유 재생</button>
-</div><output data-practice-range aria-live="off"></output></div>
+</div></div>
 </template>
 <template id="mini-player-template">
   <style>
@@ -634,5 +630,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.61"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.62"></script>
 </body></html>

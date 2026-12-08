@@ -462,7 +462,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
         .map(([source,slider,output]) => [owner.getElementById(source),el(slider),el(output)]),
       cueNote:el('mini-cue-note'),feedbackUntil:0};
     if (practice) view.practice = createLessonPractice({...practice, onError:notify, host:el('mini-lesson-practice'),
-      template:owner.getElementById('lesson-practice-template')});
+      template:owner.getElementById('lesson-practice-template'), showRange:true});
     view.art = el('mini-art');
     view.trackCopy = view.song.closest('.track-copy');
     view.reveals = new Map();

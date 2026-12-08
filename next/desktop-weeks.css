@@ -6,6 +6,21 @@
   min-width:0;max-height:none;overflow:visible;scrollbar-gutter:auto;
   border:0;border-top:1px solid var(--album-line,var(--hairline));
 }
+/* The lesson modes and week cards share a heading in the main window. */
+#weeks-section > .section-heading {
+  display:flex;flex-flow:row wrap;align-items:center;justify-content:flex-start;gap:6px 14px;
+}
+#weeks-section #lesson-practice {
+  container-type:normal;width:auto;max-width:100%;margin:0;
+}
+#lesson-practice .practice-modes {max-width:100%;}
+#lesson-practice .practice-modes button {min-height:32px;padding-inline:10px;white-space:nowrap;}
+#player-card:has(#weeks-section:not(.hidden)) .player-footer {display:none;}
+@container lesson-weeks (max-width:360px) {
+  #weeks-section #lesson-practice {flex:1 0 100%;}
+  #lesson-practice .practice-modes {flex:1;}
+  #lesson-practice .practice-modes button {flex:1 1 auto;padding-inline:5px;}
+}
 @media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
   #player-card #player-deck > .player-weeksrail {
     padding:12px var(--edge) 16px;margin:0;background:transparent;

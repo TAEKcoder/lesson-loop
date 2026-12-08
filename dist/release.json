@@ -1,5 +1,5 @@
 {
-  "version": "1.7.61",
-  "url": "/releases/1.7.61/index.html",
-  "summary": "본창의 주차 카드를 플레이어 맨 아래로 옮겼습니다."
+  "version": "1.7.62",
+  "url": "/releases/1.7.62/index.html",
+  "summary": "수업 재생 방식 버튼을 주차 카드 위에 모으고 중복된 시간 범위와 정지 안내를 뺐습니다."
 }

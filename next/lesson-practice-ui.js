@@ -1,6 +1,6 @@
 import {formatWeekField} from './material-import-dialog.js';
 
-export function createLessonPractice({host, template, read, onMode, onError}) {
+export function createLessonPractice({host, template, read, onMode, onError, showRange = false}) {
   const doc = host.ownerDocument;
   const content = doc.importNode((template || doc.getElementById('lesson-practice-template')).content, true);
   // An inert template's cloned style can fail to load in a separate window.
@@ -8,7 +8,12 @@ export function createLessonPractice({host, template, read, onMode, onError}) {
   style.textContent = originalStyle.textContent; originalStyle.replaceWith(style);
   host.append(content);
   const modes = host.querySelectorAll('[data-practice-mode]');
-  const selectedRange = host.querySelector('[data-practice-range]');
+  const selectedRange = showRange ? doc.createElement('output') : null;
+  if (selectedRange) {
+    selectedRange.dataset.practiceRange = '';
+    selectedRange.setAttribute('aria-live', 'off');
+    host.querySelector('.practice-controls').append(selectedRange);
+  }
   let busy = false;
 
   function sync() {
@@ -19,6 +24,7 @@ export function createLessonPractice({host, template, read, onMode, onError}) {
       button.disabled = state.disabled || busy;
       button.setAttribute('aria-pressed', String(button.dataset.practiceMode === state.mode));
     }
+    if (!selectedRange) return;
     const {range} = state;
     let label = '';
     if (state.mode === 'free') label = '수동 정지';
