@@ -110,7 +110,7 @@ test('suspension drops an active or pending room so resuming a classroom tab can
   const events=new EventTarget(),ctx=silentContext();
   ctx.addEventListener=events.addEventListener.bind(events); ctx.removeEventListener=events.removeEventListener.bind(events);
   let resumes=0;ctx.resume=async()=>{resumes++;};
-  const wet=createStopReverb({getContext:()=>ctx});await wet.prepare(await encodeFloat32Wave(music()));
+  const wet=createStopReverb({contextFactory:()=>ctx});await wet.prepare(await encodeFloat32Wave(music()));
   ctx.state='interrupted';assert.equal(await wet.start({position:.5,gain:1}),false);
   assert.equal(resumes,1);assert.equal(ctx.sources.length,0);
   ctx.state='running';assert.equal(await wet.start({position:.5,gain:1}),true);

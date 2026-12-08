@@ -154,7 +154,8 @@ export function createStopReverb({contextFactory=newContext,getContext=()=>null,
     try {
       const ctx=context();
       if (ctx.state==='closed') return false;
-      if ((ctx.state==='suspended' || ctx.state==='interrupted') && typeof ctx.startRendering!=='function') ctx.resume()?.catch?.(()=>{});
+      // Playback owns the shared context and awaits its resume before moving the playhead.
+      if (ctx===owned && (ctx.state==='suspended' || ctx.state==='interrupted') && typeof ctx.startRendering!=='function') ctx.resume()?.catch?.(()=>{});
       return true;
     } catch {return false;}
   }
