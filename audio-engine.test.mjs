@@ -59,7 +59,7 @@ function setup(options = {}) {
   const revoked = [];
   const createdBlobs = [];
   const engine = new AudioEngine({ audio, prepareAudio: options.prepareAudio || (blob => ({ blob, mode: 'native', precise: true })), audioFactory: () => { const next = new FakeAudio(); next.readyState = 0; next.autoMetadata = options.autoMetadata !== false; next.metadataReadyState = options.replacementReadyState ?? 4; next.asyncSeek = engine.audio.asyncSeek; next.playPositions = playPositions; elements.push(next); return next; }, contextFactory: () => context,
-    outputMode: options.outputMode, nativeNow: options.nativeNow,
+    outputMode: options.outputMode, nativeNow: options.nativeNow, stopReverbFactory: options.stopReverbFactory,
     requestAnimationFrame: () => ++id, cancelAnimationFrame() {},
     setTimeout: (fn, ms) => { jobs.set(++id, { fn, ms }); return id; },
     clearTimeout: timer => jobs.delete(timer),
@@ -72,6 +72,115 @@ function setup(options = {}) {
   };
   return { engine, get audio() { return engine.audio; }, context, get gain() { return gains[0].gain; }, gains, calls, jobs, loaded, run, revoked, elements, sources, playPositions, createdBlobs };
 }
+
+function reverbProbe() {
+  return { prepared:[],starts:[],unlocks:0,cancels:0,active:false,disposed:false,
+    prepare(blob, options) { this.prepared.push({blob,...options}); return Promise.resolve(true); },
+    unlock() { this.unlocks++; return true; },
+    start(input) { this.starts.push(input);this.active=true;return Promise.resolve(true); },
+    cancel() { this.cancels++;this.active=false; },
+    dispose() { this.disposed=true;this.active=false; },
+  };
+}
+
+test('manual reverb is opt-in and uses actual pre-fade source position, rate and output level', async () => {
+  for (const outputMode of ['webaudio','native']) {
+    let now=0;
+    const wet=reverbProbe(),backing=new Blob(['prepared-wave']);
+    const s=setup({outputMode,nativeNow:()=>now,stopReverbFactory:()=>wet,
+      prepareAudio:()=>({blob:backing,mode:'decoded-pcm',precise:true})});
+    await s.loaded();
+    assert.equal(wet.prepared.at(-1).blob,backing);
+    assert.equal(wet.prepared.at(-1).duration,180);
+    assert.equal(wet.prepared.at(-1).native,outputMode==='native');
+    s.engine.setRate(.8);s.engine.setTrackVolume(.5);s.engine.setFade(.5);
+    s.engine.setPlaybackRange(2,40,{fadeTailLimit:80});
+    await s.engine.play();
+    assert.ok(wet.unlocks>0,'a normal play gesture unlocks later marker tails without creating one');
+    assert.equal(wet.starts.length,0);
+    now=1000;s.context.currentTime=1;s.audio.currentTime=12.25;
+    const stopped=s.engine.stop(5,{reverb:true});
+    assert.equal(wet.starts.length,1,'tail scheduling happens before asynchronous fade completion');
+    const input=wet.starts[0];
+    assert.equal(input.position,12.25);assert.equal(input.rate,.8);assert.equal(input.fadeSeconds,.5);
+    assert.ok(Math.abs(input.gain-.425)<1e-9);
+    assert.equal(input.sourceStart,2);assert.equal(input.sourceLimit,80);
+    if(outputMode==='native'){
+      assert.equal(input.sourceNode,undefined);
+      assert.equal(s.sources.length,0,'the Safari dry media never enters a Web Audio source');
+    }else assert.equal(input.sourceNode,s.sources[0]);
+    now=1500;s.context.currentTime=1.5;s.run(500);
+    assert.equal(await stopped,true);
+    assert.equal(s.audio.currentTime,5);assert.equal(s.engine.state,'stopped');
+    assert.equal(wet.active,true,'a silent decoder re-cue does not truncate the already scheduled decay');
+    assert.equal(s.audio.playbackRate,.8);assert.equal(s.audio.preservesPitch,true);
+    s.engine.dispose();
+  }
+});
+
+test('ordinary stops, temporary pauses and non-opt-in automatic boundaries remain dry', async () => {
+  const wet=reverbProbe(),s=setup({stopReverbFactory:()=>wet});
+  await s.loaded();s.engine.setFade(0);
+  await s.engine.play();await s.engine.stop(10);
+  await s.engine.play();await s.engine.pause();
+  s.engine.setPlaybackRange(0,4,{fadeTailLimit:8,fadeOutSeconds:0});
+  await s.engine.play();s.audio.currentTime=4;s.audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(s.engine.state,'segment-ended');
+  assert.equal(wet.starts.length,0);
+  assert.equal('stopReverb' in s.engine.playbackRange,false,'default range snapshots keep their prior shape');
+  s.engine.dispose();
+});
+
+test('explicit marker reverb survives the segmentend re-cue and retains exact transport timing', async () => {
+  const wet=reverbProbe(),s=setup({stopReverbFactory:()=>wet});
+  await s.loaded();
+  s.engine.setPlaybackRange(2,4,{fadeTailLimit:8,fadeOutSeconds:.5,stopReverb:true});
+  await s.engine.play();s.context.currentTime=1;s.audio.currentTime=4;
+  let recued;
+  s.engine.on('segmentend',()=>{recued=s.engine.stop(2);});
+  s.audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(wet.starts.length,1);assert.equal(wet.starts[0].position,4);
+  assert.equal(wet.starts[0].fadeSeconds,.5);
+  s.context.currentTime=1.5;s.audio.currentTime=4.5;s.run(500);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await recued,true);assert.equal(s.audio.currentTime,2);
+  assert.equal(wet.active,true,'automatic re-cue only moves the silent source');
+  assert.equal(wet.starts.length,1,'re-cue cannot manufacture a second room response');
+  s.engine.dispose();
+});
+
+test('new transport actions and channel mute immediately cancel residual reverb', async () => {
+  const actions={
+    play:s=>s.engine.play(),pause:s=>s.engine.pause(),seek:s=>s.engine.seek(8),
+    prepare:s=>s.engine.preparePosition(8),load:s=>s.loaded(),
+    master:s=>s.engine.setVolume(0),track:s=>s.engine.setTrackVolume(0),
+    mute:s=>{s.audio.muted=true;s.audio.dispatchEvent(new Event('volumechange'));},
+    stop:s=>s.engine.stop(4),range:s=>s.engine.setPlaybackRange(0,10),
+    loop:s=>s.engine.setLoop(0,10,true),dispose:s=>s.engine.dispose(),
+  };
+  for(const [name,action] of Object.entries(actions)){
+    const wet=reverbProbe(),s=setup({stopReverbFactory:()=>wet});
+    await s.loaded();s.engine.setFade(0);await s.engine.play();
+    s.audio.currentTime=12;await s.engine.stop(4,{reverb:true});
+    assert.equal(wet.active,true,name+' begins with a pending decay');
+    const result=action(s);
+    assert.equal(wet.active,false,name+' must cancel before any await');
+    await result;s.engine.dispose();
+  }
+});
+
+test('muted master, muted track and inaudible playback cannot excite a reverb tail', async () => {
+  for(const muted of ['master','track','element']){
+    const wet=reverbProbe(),s=setup({stopReverbFactory:()=>wet});
+    await s.loaded();s.engine.setFade(0);
+    if(muted==='master')s.engine.setVolume(0);
+    if(muted==='track')s.engine.setTrackVolume(0);
+    await s.engine.play();if(muted==='element')s.audio.muted=true;
+    await s.engine.stop(0,{reverb:true});
+    assert.equal(wet.starts.length,0,muted);
+    s.engine.dispose();
+  }
+});
 
 test('track volume feeds a separate gain through decoder changes and does not reschedule the master fade', async () => {
   const s = setup();

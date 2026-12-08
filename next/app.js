@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.55';
+import AudioEngine from './audio-engine.js?v=1.7.56';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -628,7 +628,7 @@ function renderControls(){
  const pendingPlay=openingSong || (previewingSelection?continuing:engine.queuedPlay);
  $('play').querySelector('use').setAttribute('href',playing||pendingPlay?'#i-stop':'#i-play');
  $('play').querySelector('span').textContent=pendingPlay?'재생 취소':playing?'정지':stopping?'시작점부터 재생':'재생';
- $('play').title=pendingPlay?'대기 중인 재생 취소 (Space)':playing?'볼륨을 서서히 줄이고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(displayPosition())}에서 볼륨을 서서히 올리며 재생 (Space)`;
+ $('play').title=pendingPlay?'대기 중인 재생 취소 (Space)':playing?'짧은 잔향과 함께 정지하고 시작점으로 돌아가기 (Space)':stopping?'페이드 정지 완료 후 시작점부터 재생':`${timeText(displayPosition())}에서 볼륨을 서서히 올리며 재생 (Space)`;
  $('play').setAttribute('aria-label',pendingPlay?'대기 중인 재생 취소':playing?'페이드 정지':stopping?'정지 후 시작점부터 재생':'페이드 재생');
  $('play').setAttribute('aria-description','Space 키로도 재생하거나 정지할 수 있습니다.');
  $('player-card').classList.toggle('is-playing',!previewingSelection&&engine.isPlaying);
@@ -802,6 +802,7 @@ function applyLoop(){
  const options={fadeOutSeconds:library.settings.fade};
  let bounds=full;
  const marker=deferredMarker?null:currentLessonStop();
+ if(marker!==null)options.stopReverb=true;
  if(lessonPracticeActive() || weekOnlyEnabled() || marker!==null){
    bounds={start:p.start,end:marker??p.end};
    options.fadeTailLimit=full.end;
@@ -872,7 +873,7 @@ function prefetchWarmup(){
  if(homeOpen||!warmupQueue||!isWarmup()||!library.settings.warmupAutoNext||!track())return;
  warmupQueue.prepareNext(track().id).then(()=>{if(isWarmup()){renderWarmups();renderQueueControls();}}).catch(()=>{});
 }
-function stopPlayback(){
+function stopPlayback(options){
  if(practiceSelection){practiceSelection.resumeAfter=false;practiceSelection.manualStop=true;}
  const cancelAdvance=lessonResumeAt===switching || warmupQueue?.busy;
  lessonResumeAt=null;
@@ -880,7 +881,7 @@ function stopPlayback(){
  // The source loader already pauses and cues the new song. Cancel only its
  // pending play so another pause cannot interrupt preparing that position.
  if(sourceSwitching)return cancelAdvance?Promise.resolve(true):engine.pause();
- return engine.stop(week().start);
+ return engine.stop(week().start,options);
 }
 function adjacentTrack(direction){
  const selected=track();
@@ -1338,7 +1339,7 @@ function captureMarker(){
  teacher().weekOnly=false;
  // Arming the captured source time starts its tail on this pass. Segment completion cues the week.
  saveMarkerChange().catch(fail);
- if(starting && engine.state==='starting')engine.stop(week().start).catch(fail);
+ if(starting && engine.state==='starting')engine.stop(week().start,{reverb:true}).catch(fail);
  toast(stopClock(seconds)+' 마커 추가'+(live?' · 주차 시작점으로 돌아갑니다.':''));
 }
 function markerContext(button){
@@ -2105,7 +2106,7 @@ function showSettings(){
    <button type="button" class="secondary-button" id="settings-mp3-download" aria-haspopup="dialog" aria-controls="youtube-import-dialog">링크로 MP3 다운로드</button>
   </div>
  </section>`;
- showModal('재생 설정 · 백업',`${downloadSection}<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생은 시작점에서 볼륨만 서서히 커집니다. 정지는 볼륨이 서서히 작아진 뒤 선택한 주차의 시작점으로 돌아갑니다. 준비운동곡은 다듬은 시작점으로 돌아갑니다. 정지 중 재생을 누르면 시작점으로 이동한 뒤 다시 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div>${musicOutputSection}${auxSection}<div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
+ showModal('재생 설정 · 백업',`${downloadSection}<div class="settings-section"><h3>부드러운 시작과 정지</h3><div class="setting-line"><label for="fade-setting">페이드 인·아웃 길이</label><select id="fade-setting">${[.3,.5,1,1.5,2,3,5].map(n=>`<option value="${n}" ${library.settings.fade===n?'selected':''}>${n.toFixed(1)}초</option>`).join('')}</select></div><p class="modal-note">재생하면 시작점에서 음량이 서서히 커집니다. 정지하면 설정한 시간만큼 원음이 줄어들고, 마지막 소리가 짧게 울립니다. 다시 재생하면 선택한 구간의 시작점에서 시작합니다.</p></div><div class="settings-section"><h3>음량 보정</h3><div class="setting-line"><label for="output-gain-setting">다른 플레이어와 음량 맞추기</label><select id="output-gain-setting">${[0,1,2,3].map(db=>`<option value="${db}" ${nativeOutput&&db>0?'disabled':''} ${library.settings.outputGainDb===db?'selected':''}>${db===0?'원음 (0 dB)':`+${db} dB`}</option>`).join('')}</select></div><p class="modal-note">${nativeOutput?'Safari 호환 재생은 브라우저 기본 출력을 사용합니다. 음량은 플레이어 볼륨으로 조절하고, 추가 증폭은 사용하지 않습니다.':'두 플레이어의 볼륨이 100%여도 크기가 다르게 들리면 조금씩 올려 맞추세요. 보정을 켜면 큰 소리의 피크를 제한합니다. 기본값은 원음이며, 음소거는 그대로 유지됩니다.'}</p></div>${musicOutputSection}${auxSection}<div class="settings-section"><h3>음원 일괄 연결</h3><p class="modal-note">수업 음원을 여러 개 선택하세요. 등록된 파일 이름과 같으면 해당 선생님 수업에 자동으로 연결됩니다.</p><button class="secondary-button" id="bulk-connect">${icon('upload')} 음원 여러 개 연결</button></div><div class="settings-section"><h3>내 수업 백업</h3><p class="modal-note">현재 브라우저에 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 백업해 주세요.</p><div class="button-row"><button class="secondary-button" id="export-settings">${icon('file')} 설정만 백업</button><button class="secondary-button" id="export-all">${icon('music')} 음원 포함 백업</button><button class="secondary-button" id="import-backup">${icon('upload')} 백업 불러오기</button></div><div id="backup-progress" class="backup-progress" role="status"></div></div><div class="note-box">음원은 원본 그대로 보관하고, 음질을 떨어뜨리는 압축 변환 없이 재생합니다. WAV·FLAC도 브라우저가 지원하면 연결할 수 있어요. 실제 출력 해상도는 브라우저·운영체제·오디오 장치 설정에 따르며, MP3를 고해상도로 변환하지는 않습니다.</div>`,'MAKE IT YOURS');
  const releaseMusic=monitorMusicOutput($('modal'),()=>engine);
  const auxMeter=monitorAuxOutput($('modal'),auxStandby);
  disposeOutputMeters=()=>{releaseMusic();auxMeter.dispose();};
@@ -2165,7 +2166,7 @@ function showGuidedHelp(){
        guideStep('#teacher-list .teacher-entry.active .teacher-edit','수업 수정하기','선생님 이름 오른쪽 위의 연필을 누르면 수업 관리가 열려요. 음원과 곡 정보, 주차별 시간을 고칠 수 있어요.'));
    }
    steps.push(
-     guideStep('#play','재생하고 멈추기',warm?'누르면 곡을 재생하고, 다시 누르면 페이드아웃하며 곡의 시작점으로 돌아가요.':'클릭이나 Space로 재생하고 정지해요. 정지하면 볼륨이 서서히 줄어든 뒤 선택한 구간의 시작점으로 돌아가요.'),
+     guideStep('#play','재생하고 멈추기',warm?'누르면 곡을 재생하고, 다시 누르면 마지막 소리가 짧게 울리고 곡의 시작점으로 돌아가요.':'클릭이나 Space로 재생하고 정지해요. 정지하면 음량이 줄면서 마지막 소리가 짧게 울리고, 선택한 구간의 시작점으로 돌아가요.'),
      guideStep('.playback-clock','재생 시간 보기','큰 숫자는 현재 재생 위치예요. 곁에 곡 전체 길이가 표시돼요.'),
      guideStep('.speed-control .segmented','연습 속도 바꾸기','1×는 원래 속도, 0.8×는 음정을 유지한 느린 속도예요. Tab 키로도 바꿀 수 있어요.'));
    if($('empty-upload-panel').hidden)steps.push(guideStep('#sound-mixer, #open-sound-mixer','음향 조절하기','↑·↓ 키는 지금 곡의 음량을 5%p씩 바꾸고 저장해요. 모든 곡의 음량을 함께 바꾸려면 전체 음량 바를 직접 움직이세요. 페이드는 재생과 정지에 맞춰 움직여요.'));
@@ -2499,7 +2500,7 @@ async function togglePlayback(){
  if($('play').disabled)return;
  if(engine.queuedPlay){engine.cancelQueuedPlay();return;}
  if(engine.state==='playing'||engine.state==='starting'||engine.rateChanging||warmupQueue.busy||lessonResumeAt===switching)
-   await stopPlayback();
+   await stopPlayback({reverb:true});
  else await engine.play();
 }
 $('play').onclick=()=>togglePlayback().catch(fail);
