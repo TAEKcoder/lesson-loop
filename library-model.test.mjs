@@ -9,6 +9,22 @@ const legacy = () => ({version:1,selectedTeacher:'teacher',selectedTrack:'song',
 const backup = library => ({type:'lessonloop-backup',version:1,library,audio:[]});
 const audio = id => ({id,data:'data:audio/mpeg;base64,YXVkaW8=',type:'audio/mpeg',name:'음원.mp3'});
 
+test('absolute practice cuts round-trip in both backup forms even beyond a temporary trim',()=>{
+  const lib=legacy(), song=lib.teachers[0].tracks[0];
+  song.weeks[0].practiceCuts=[3.3,6.25];song.weeks[0].stopEnabled=false;song.trim={start:5,end:20};
+  for(const audioEntries of [[],[audio('song')]]){
+    const b=JSON.parse(JSON.stringify({...backup(lib),audio:audioEntries}));
+    const restored=normalizeLibrary(validateBackup(b).library);
+    assert.deepEqual(restored.teachers[0].tracks[0].weeks[0].practiceCuts,[3.3,6.25]);
+  }
+  for(const invalid of [[],[0],[10],[1,1],[2,1],[1,1.05],[9.95],['1'],[1,2,3],{},null]){
+    song.weeks[0].practiceCuts=invalid;assert.throws(()=>validateBackup(backup(lib)),/파트/);
+  }
+  delete song.weeks[0].practiceCuts;assert.doesNotThrow(()=>validateBackup(backup(lib)));
+  song.weeks[0].practiceCuts=[2,8];song.weeks[0].start=3;
+  normalizeLibrary(lib);assert.deepEqual(song.weeks[0].practiceCuts,[8]);
+});
+
 test('source credits follow each recording through settings and full backups', () => {
   const original = legacy();
   Object.assign(original.teachers[0].tracks[0], {sourceCredit:'작곡가 · CC BY', sourceUrl:'https://artist.example/work', recordingId:'studio'});

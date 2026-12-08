@@ -12,7 +12,7 @@ export function formatWeekField(seconds) {
   return formatTime(Math.floor(ms / 1000)) + (fraction ? '.' + fraction : '');
 }
 
-function parseWeekTime(text) {
+export function parseWeekTime(text) {
   const value = text.trim();
   if (/^\d{3,}$/.test(value)) return parseTime(value.slice(0,-2) + ':' + value.slice(-2));
   return parseTime(value);

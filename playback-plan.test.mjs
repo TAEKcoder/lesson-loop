@@ -1,8 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDuration } from './next/playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, lessonPracticeParts, nextWarmup, rangesBeyondDuration } from './next/playback-plan.js';
 
 const song = () => ({id:'song',trim:{start:2,end:88},weeks:[{start:0,end:20},{start:20,end:40},{start:40,end:60},{start:60,end:null}]});
+
+test('review plays one continuous source range across overlapping weeks and gaps, then clips to trim',()=>{
+ const s={weeks:[{start:4,end:12},{start:9,end:20},{start:30,end:40},{start:42,end:null}]};
+ const bounds=(i,mode)=>{const p=effectiveLessonPracticeRange(s,i,50,mode);assert.equal(p.valid,true);return [p.start,p.end];};
+ assert.deepEqual(bounds(1,'normal'),[9,20]);assert.deepEqual(bounds(1,'review'),[4,20]);
+ assert.deepEqual(bounds(2,'review'),[4,40]);assert.deepEqual(bounds(3,'review'),[4,50]);
+ s.trim={start:16,end:25};
+ assert.deepEqual(bounds(2,'review'),[16,25]);
+ assert.equal(effectiveLessonPracticeRange(s,2,50,'normal').reason,'outside-trim');
+ assert.equal(effectiveLessonPracticeRange(s,0,50,'review').reason,'outside-trim');
+ s.weeks[0].end=90;assert.equal(effectiveLessonPracticeRange(s,1,50,'review').valid,false);
+ assert.equal(effectiveLessonPracticeRange(s,1,50,'normal').valid,true);
+});
+
+test('parts prioritize saved absolute cuts, then interior stop markers, then even halves; stops are independent',()=>{
+ const s={weeks:[{start:10,end:20,stopMarkers:[20,16,14,10,17],stopAt:16,stopEnabled:false}]};
+ const bounds=()=>lessonPracticeParts(s,0,30).map(p=>[p.start,p.end]);
+ assert.deepEqual(bounds(),[[10,14],[14,16],[16,20]]);
+ assert.equal(effectiveLessonStop(s,0,30),null);
+ const w=s.weeks[0];w.practiceCuts=[13.125,18.8];w.stopEnabled=true;
+ assert.deepEqual(bounds(),[[10,13.125],[13.125,18.8],[18.8,20]]);
+ assert.equal(effectiveLessonStop(s,0,30),16);
+ assert.equal(effectiveLessonPracticeRange(s,0,30,'part',1).end,18.8);
+ s.trim={start:15,end:19.11};
+ assert.deepEqual(bounds(),[[15,18.8],[18.8,19.11]]);assert.deepEqual(w.practiceCuts,[13.125,18.8]);
+ assert.equal(effectiveLessonPracticeRange(s,0,30,'part',2).valid,false);
+ delete s.trim;delete w.practiceCuts;delete w.stopMarkers;
+ assert.deepEqual(bounds(),[[10,16],[16,20]]);
+ delete w.stopAt;assert.deepEqual(bounds(),[[10,15],[15,20]]);
+ w.end=10.2;assert.deepEqual(bounds(),[[10,10.1],[10.1,10.2]]);
+ w.end=10.19;assert.deepEqual(bounds(),[]);assert.equal(effectiveLessonPracticeRange(s,0,30,'part').valid,false);
+ assert.equal(effectiveLessonPracticeRange(s,0,30).valid,true);
+});
 
 test('trimmed playback uses absolute original timestamps and explicitly reports clipped lesson edges',()=>{
  const track=song(),originalWeeks=structuredClone(track.weeks);

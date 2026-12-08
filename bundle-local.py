@@ -99,10 +99,11 @@ modules = [
     scoped_module('image-ocr.js', ['recognizeLessonImages']),
     scoped_module('youtube-import.js', ['createYouTubeImport']),
     scoped_module('material-import-store.js', ['commitMaterialImport']),
-    scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks','enableWeekTimeShortcuts','formatWeekField']),
+    scoped_module('material-import-dialog.js', ['openMaterialImport','readManualWeeks','enableWeekTimeShortcuts','formatWeekField','parseWeekTime']),
+    scoped_module('lesson-practice-ui.js', ['createLessonPractice']),
     scoped_module('class-home.js', ['createClassHome']),
     scoped_module('class-management.js', ['openClassManager']),
-    'const { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDuration } = (() => {\n' + inline_module('playback-plan.js') + '\nreturn { effectivePlaybackRange, effectiveLessonStop, nextWarmup, rangesBeyondDuration }; })();',
+    scoped_module('playback-plan.js', ['effectivePlaybackRange','effectiveLessonStop','effectiveLessonPracticeRange','lessonPracticeParts','usablePracticeCuts','nextWarmup','rangesBeyondDuration']),
     'const { analyzeSilence } = (() => {\n' + inline_module('silence-analysis.js') + '\nreturn { analyzeSilence }; })();',
     'const { WarmupQueue } = (() => {\n' + inline_module('warmup-controller.js') + '\nreturn { WarmupQueue }; })();',
 ]

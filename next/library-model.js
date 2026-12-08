@@ -1,4 +1,5 @@
 import { reconcileWeekMarkers, validWeekMarkers } from './week-markers.js';
+import { usablePracticeCuts } from './playback-plan.js';
 import { trackFileTitle, coverFileIdentity } from './track-identity.js';
 import { validManualCover } from './manual-cover.js';
 
@@ -152,6 +153,13 @@ export function normalizeLibrary(library) {
 /** A retained stop belongs to a playable position in this week of the original file. */
 export function reconcileWeekStops(song) {
   reconcileWeekMarkers(song);
+  for (const week of song.weeks || []) {
+    if (!week || !Object.hasOwn(week, 'practiceCuts')) continue;
+    // Trim is non-destructive. Only a change to the original week's limits retires its cuts.
+    const cuts = usablePracticeCuts(week.practiceCuts, week.start, week.end ?? Infinity);
+    if (cuts.length) week.practiceCuts = cuts;
+    else delete week.practiceCuts;
+  }
 }
 
 /** Shared warmup songs participate in the same original-blob backup as lesson songs. */
@@ -264,6 +272,9 @@ export function validateBackup(value) {
         throw new Error('백업의 주차 구간을 확인해 주세요.');
       }
       if (!validWeekMarkers(week)) throw new Error('백업의 주차별 자동 정지 시간을 확인해 주세요.');
+      if (week.practiceCuts !== undefined && (!Array.isArray(week.practiceCuts) || !week.practiceCuts.length ||
+          usablePracticeCuts(week.practiceCuts, week.start, week.end ?? Infinity).length !== week.practiceCuts.length))
+        throw new Error('백업의 주차별 파트 경계를 확인해 주세요.');
     }
   };
   for (const teacher of value.library.teachers) {

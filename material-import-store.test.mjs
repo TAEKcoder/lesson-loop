@@ -22,6 +22,35 @@ function existingLibrary() {
 
 const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
 
+test('a practice edit writes just its week, retains markers, and weekly time changes reconcile only retired cuts',()=>{
+  const lib=existingLibrary(), song=lib.teachers[0].tracks[0], media=new Map();
+  song.weeks[0].stopMarkers=[8];song.weeks[0].stopAt=8;song.weeks[0].stopEnabled=false;
+  const edit={teacherId:'tue',trackId:'track',practiceIndex:0,practiceCuts:[2.75,15]};
+  const result=mergeMaterialRows(lib,[edit],media);
+  assert.deepEqual([...result.touched],['track']);assert.deepEqual(result.audio,[]);
+  assert.deepEqual(song.weeks[0],{start:0,end:20,stopMarkers:[8],stopAt:8,stopEnabled:false,practiceCuts:[2.75,15]});
+  mergeMaterialRows(lib,[{...chosen,weeks:[{start:4,end:18},null,null,{start:54,end:78}]}],media);
+  assert.deepEqual(song.weeks[0].practiceCuts,[15]);assert.deepEqual(song.weeks[0].stopMarkers,[8]);
+  assert.equal(song.weeks[3].practiceCuts,undefined);
+  for(const points of [[],[4],[18],[3,6],[7,6],[7,7.02],[8,9,10],{},'10']){
+    assert.throws(()=>mergeMaterialRows(lib,[{...edit,practiceCuts:points}],media),/경계/);
+    assert.deepEqual(song.weeks[0].practiceCuts,[15]);
+  }
+  assert.throws(()=>mergeMaterialRows(lib,[{...edit,practiceIndex:4}],media),/주차/);
+  const wrong={warmup:true,trackId:'warm',practiceIndex:0,practiceCuts:[6]};
+  assert.throws(()=>mergeMaterialRows(lib,[wrong],media),/주차/);
+  mergeMaterialRows(lib,[{...edit,practiceCuts:null}],media);assert.equal(song.weeks[0].practiceCuts,undefined);
+  assert.deepEqual(song.weeks[0].stopMarkers,[8]);
+});
+
+test('explicitly resetting lesson ranges while replacing audio drops previous cuts and markers in the file transaction',()=>{
+  const lib=existingLibrary(), song=lib.teachers[0].tracks[0];
+  Object.assign(song.weeks[0],{practiceCuts:[6],stopMarkers:[9],stopAt:9,stopEnabled:true});
+  const file=new File(['other'],'replacement.wav');
+  mergeMaterialRows(lib,[{...chosen,file,resetLessonRanges:true}],new Map([[file,{duration:100,audioInfo:{}}]]));
+  assert.deepEqual(song.weeks,Array.from({length:4},()=>({start:0,end:null})));
+});
+
 test('the file and its credit commit together, survive a relink and clear on ordinary replacement', () => {
   const library = existingLibrary(), song=library.teachers[0].tracks[0];
   const file = new File(['audio'],'리듬.wav');

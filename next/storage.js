@@ -92,7 +92,7 @@ export function withStoredWeekRecords(library, stored) {
   });
   return {...library, teachers};
 }
-// File imports and source edits commit atomically in the material transaction.
+// File imports, source edits and week bounds/cuts commit atomically in the material transaction.
 // A later playback-settings save from an older window must keep those values.
 export function withStoredTrackSettings(library, stored, editedTrackId) {
   if (!stored) return library;
@@ -108,6 +108,21 @@ export function withStoredTrackSettings(library, stored, editedTrackId) {
       if (copy === song) copy = {...song};
       if (latest[key] === undefined) delete copy[key];
       else copy[key] = latest[key];
+    }
+    if (Array.isArray(song.weeks) && Array.isArray(latest.weeks)) {
+      const weeks = song.weeks.map((week, i) => {
+        const saved = latest.weeks[i];
+        if (!week || !saved) return week;
+        // A marker or playback save from an older tab may know different week bounds.
+        if (week.start !== saved.start || week.end !== saved.end) return saved;
+        const a = week.practiceCuts, b = saved.practiceCuts;
+        if (a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, n) => v === b[n]))) return week;
+        const merged = {...week};
+        if (b === undefined) delete merged.practiceCuts;
+        else merged.practiceCuts = b;
+        return merged;
+      });
+      if (weeks.some((week, i) => week !== song.weeks[i])) copy = {...copy, weeks};
     }
     return copy;
   }

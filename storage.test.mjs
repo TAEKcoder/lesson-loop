@@ -74,6 +74,19 @@ test('a volume or ordinary save keeps the latest local attribution and cannot re
   assert.equal(draft.teachers[0].tracks[0].sourceCredit,'old');
 });
 
+test('stale saves cannot discard or revive another week’s practice edits, and a marker change is independent',async()=>{
+  const {withStoredTrackSettings}=await import('./next/storage.js');
+  const saved={teachers:[{id:'t',tracks:[{id:'s',weeks:[{start:0,end:12,practiceCuts:[4,6]}, {start:12,end:18}]}]}]};
+  const draft=structuredClone(saved), old=draft.teachers[0].tracks[0].weeks;
+  delete old[0].practiceCuts;old[0].stopAt=7;old[0].stopEnabled=true;old[1].practiceCuts=[14];
+  let merged=withStoredTrackSettings(draft,saved,'s').teachers[0].tracks[0].weeks;
+  assert.deepEqual(merged[0],{start:0,end:12,practiceCuts:[4,6],stopAt:7,stopEnabled:true});
+  assert.deepEqual(merged[1],{start:12,end:18});assert.deepEqual(old[1].practiceCuts,[14]);
+  saved.teachers[0].tracks[0].weeks[0]={start:6,end:20,practiceCuts:[15]};
+  merged=withStoredTrackSettings(draft,saved).teachers[0].tracks[0].weeks;
+  assert.deepEqual(merged[0],{start:6,end:20,practiceCuts:[15]});
+});
+
 test('quota errors leave the existing library intact without retrying the audio write', async () => {
   const {writeOriginalAudio}=await import('./next/storage.js?original-quota');
   const failure=new DOMException('Quota exceeded','QuotaExceededError');
