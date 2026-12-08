@@ -851,6 +851,11 @@ async function loadCurrent(options={}){
   engine.setTrackVolume(getTrackVolumePercent(song)/100);
   await engine.load(blob,entry?{prepared:entry.prepared}:{});if(request!==switching)return;
   song.duration=engine.duration;
+  if(lessonPracticeMode()==='part'){
+   const parts=lessonPracticeParts(song,library.selectedWeek,engine.duration);
+   if(parts.length)lessonPractice.partIndex=Math.min(lessonPractice.partIndex,parts.length-1);
+   else resetLessonPractice();
+  }
   const p=plannedRange();
   // An out-of-range saved week can still be corrected using the connected waveform.
   const fileRange=p.valid?p:effectivePlaybackRange(song,'warmup',0,engine.duration);
@@ -2248,7 +2253,7 @@ async function importBackup(file){
     }
     restoring=true;await saveChain.catch(()=>{});await restoreLibrary(nextLibrary,blobs);warmupQueue.invalidate();library=nextLibrary;restoring=false;
     applySettings();await loadCurrent();render();closeModal();toast('수업과 구간을 불러왔습니다.');
-   }catch(error){restoring=false;fail(error);if($('restore-confirm'))$('restore-confirm').disabled=false;}
+   }catch(error){restoring=false;renderQueueControls();miniPlayer.sync();fail(error);if($('restore-confirm'))$('restore-confirm').disabled=false;}
   };
  }catch(error){fail(error instanceof SyntaxError?new Error('백업 파일을 읽을 수 없습니다.'):error);}
 }
