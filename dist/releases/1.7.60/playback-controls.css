@@ -1,0 +1,138 @@
+/* The transport measures its own space, after the week rail and mixer. */
+#player-card #player-deck .mixer-deck-content .transport {
+  container: playback-controls / inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+}
+#player-deck .playback-strip {
+  --primary-size: 56px;
+  --skip-size: 38px;
+  --rate-width: 108px;
+  --control-height: 35px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "rate play pause";
+  align-items: center;
+  column-gap: clamp(8px, 3cqi, 22px);
+  margin-inline: auto;
+  width: 100%;
+}
+#player-card #player-deck .playback-strip .speed-control {
+  grid-area: rate;
+  justify-self: end;
+  width: var(--rate-width);
+  max-width: 100%;
+  margin: 0;
+}
+#player-card #player-deck .playback-strip .segmented {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--album-bg,var(--bg)) 76%, transparent);
+  box-shadow: inset 0 0 0 1px var(--album-line,var(--hairline));
+}
+#player-card #player-deck .playback-strip [data-rate] {
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 2px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (forced-colors:none) {
+  #player-card #player-deck .playback-strip [data-rate] {
+    background: transparent;
+    color: var(--album-muted,var(--muted));
+    box-shadow: none;
+  }
+  /* The compact player already animates a thumb behind the selected speed. */
+  #player-card #player-deck .playback-strip [data-rate][aria-pressed=true] {
+    color: var(--album-bg,var(--bg));
+    font-weight: 750;
+  }
+  .app-shell:not(.compact-session) #player-card #player-deck .playback-strip [data-rate][aria-pressed=true] {
+    background: color-mix(in srgb, var(--album-text,var(--text)) 89%, var(--album-accent,var(--accent)));
+  }
+}
+#player-card #player-deck .playback-strip .transport-main {
+  grid-area: play;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: auto;
+  margin: 0;
+}
+#player-card #player-deck .playback-strip #play {
+  width: var(--primary-size);
+  height: var(--primary-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+#player-card #player-deck .playback-strip .track-skip {
+  display: grid;
+  width: var(--skip-size);
+  height: var(--skip-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  place-items: center;
+}
+#player-card .playback-strip .track-skip svg { width: 18px; height: 18px; }
+#player-card #pause-playback {
+  grid-area: pause;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--control-height);
+  padding: 0 9px;
+  border: 1px solid var(--album-line,var(--hairline));
+  border-radius: 9px;
+  background: var(--album-button,var(--theme-button));
+  color: var(--album-text,var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#player-card #pause-playback svg { width: 13px; height: 13px; }
+#player-card #pause-playback:disabled { opacity: .46; }
+#player-card #player-deck .transport > .transport-tools {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+@container playback-controls (max-width: 410px) {
+  #player-deck .playback-strip {
+    --primary-size: 42px;
+    --skip-size: 30px;
+    --rate-width: 84px;
+    --control-height: 30px;
+    column-gap: 7px;
+  }
+  #player-card #player-deck .playback-strip .track-skip svg { width: 15px; height: 15px; }
+}
+@container playback-controls (max-width: 283px) {
+  #player-deck .playback-strip {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "play play" "rate pause";
+    gap: 3px 8px;
+  }
+}
+@media (pointer:coarse) {
+  #player-deck .playback-strip { --control-height: 42px; --skip-size: 40px; --primary-size: 46px; }
+}
+@media (forced-colors:active) {
+  #player-deck .playback-strip [data-rate][aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -3px; }
+}

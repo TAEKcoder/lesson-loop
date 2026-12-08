@@ -561,8 +561,8 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     });
     bindPlaybackSpace(win, onPlaybackSpace || (() => play.click()), () => miniWindow === win && !editingControls());
     bindLessonShortcuts(win, {
-      available: event => miniWindow === win && !doc.activeElement?.matches?.('[data-practice-end]') && !editingControls() && !read().blocked && (event.key === 'Tab' ? !channelFocused(event) : !read().warmup),
-      volumeAvailable: () => miniWindow === win && !doc.activeElement?.matches?.('[data-practice-end]') && !editingControls() && !read().blocked,
+      available: event => miniWindow === win && !editingControls() && !read().blocked && (event.key === 'Tab' ? !channelFocused(event) : !read().warmup),
+      volumeAvailable: () => miniWindow === win && !editingControls() && !read().blocked,
       volumeTarget: () => read().trackId, finishVolume: finishTrackVolume,
       selectWeek: index => weeks[index]?.click(),
       toggleRate: () => rates.find(target => target.getAttribute('aria-pressed') !== 'true')?.click(),

@@ -17,20 +17,21 @@ test('review plays one continuous source range across overlapping weeks and gaps
  assert.equal(effectiveLessonPracticeRange(s,1,50,'normal').valid,true);
 });
 
-test('the repeat end belongs to the selected week and review; free playback retains its nominal range',()=>{
+test('old practice endpoints do not shorten week or review, even before the trim or an open-ended week',()=>{
  const s=song(), week=s.weeks[1];Object.assign(week,{practiceEnd:34,practiceCuts:[22,24,30,36],practiceDisabledCuts:[24]});
  const saved=structuredClone(week);
  const bounds=(i,mode)=>{const r=effectiveLessonPracticeRange(s,i,100,mode);return [r.start,r.end];};
- assert.deepEqual(bounds(1,'normal'),[20,34]);assert.deepEqual(bounds(1,'free'),[20,40]);
- assert.deepEqual(bounds(1,'review'),[2,34]);assert.deepEqual(bounds(2,'review'),[2,60]);
+ assert.deepEqual(bounds(1,'normal'),[20,40]);assert.deepEqual(bounds(1,'free'),[20,40]);
+ assert.deepEqual(bounds(1,'review'),[2,40]);assert.deepEqual(bounds(2,'review'),[2,60]);
  s.trim={start:25,end:32};assert.deepEqual(bounds(1,'normal'),[25,32]);
  assert.deepEqual(bounds(1,'review'),[25,32]);
- s.trim={start:35,end:38};assert.deepEqual(bounds(1,'normal'),[null,null]);assert.deepEqual(bounds(1,'review'),[null,null]);
+ s.trim={start:35,end:38};assert.deepEqual(bounds(1,'normal'),[35,38]);assert.deepEqual(bounds(1,'review'),[35,38]);
  assert.deepEqual(bounds(1,'free'),[35,38]);
  assert.deepEqual(week,saved,'planning never deletes or rewrites existing saved data');
- delete s.trim;delete week.practiceEnd;
- assert.deepEqual(bounds(1,'normal'),[20,40]);
- assert.deepEqual(bounds(1,'review'),[0,40]);
+ delete s.trim;
+ s.weeks[3].practiceEnd=75;
+ assert.deepEqual(bounds(3,'normal'),[60,100]);
+ assert.deepEqual(bounds(3,'review'),[0,100]);
 });
 
 test('only week, review and free modes can select a range; legacy cuts never change those ranges',()=>{

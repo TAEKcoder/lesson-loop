@@ -26,12 +26,10 @@ test('absolute practice cuts round-trip in both backup forms even beyond a tempo
     week.practiceDisabledCuts=invalid;assert.throws(()=>validateBackup(backup(lib)),/마커/);
   }
   delete week.practiceDisabledCuts;week.practiceCuts=[];assert.doesNotThrow(()=>validateBackup(backup(lib)));
-  for(const invalid of [0,.05,10.1,NaN,null,'6']){
-    week.practiceEnd=invalid;assert.throws(()=>validateBackup(backup(lib)),/끝점/);
-  }
-  delete week.practiceEnd;delete week.practiceCuts;assert.doesNotThrow(()=>validateBackup(backup(lib)));
   Object.assign(week,{start:3,practiceCuts:[2,8],practiceDisabledCuts:[2,8],practiceEnd:2.5});
-  normalizeLibrary(lib);assert.deepEqual(week.practiceCuts,[8]);assert.deepEqual(week.practiceDisabledCuts,[8]);assert.equal(week.practiceEnd,undefined);
+  normalizeLibrary(lib);assert.deepEqual(week.practiceCuts,[8]);assert.deepEqual(week.practiceDisabledCuts,[8]);
+  assert.equal(week.practiceEnd,2.5,'legacy endpoint metadata survives a week edit');
+  assert.doesNotThrow(()=>validateBackup(backup(lib)),'a legacy endpoint outside the week cannot block restore');
 });
 
 test('source credits follow each recording through settings and full backups', () => {

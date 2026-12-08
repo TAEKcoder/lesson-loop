@@ -1,5 +1,5 @@
 import { reconcileWeekMarkers, validWeekMarkers } from './week-markers.js';
-import { usablePracticeCuts, fitsPracticeEnd } from './playback-plan.js';
+import { usablePracticeCuts } from './playback-plan.js';
 import { trackFileTitle, coverFileIdentity } from './track-identity.js';
 import { validManualCover } from './manual-cover.js';
 
@@ -157,7 +157,6 @@ export function reconcileWeekStops(song) {
     if (!week) continue;
     // Trim is non-destructive. Only a change to the original week's limits retires its cuts.
     const end = week.end ?? Infinity;
-    if (week.practiceEnd !== undefined && !fitsPracticeEnd(week.practiceEnd, week.start, end)) delete week.practiceEnd;
     if (Array.isArray(week.practiceCuts)) week.practiceCuts = usablePracticeCuts(week.practiceCuts, week.start, end);
     else delete week.practiceCuts;
     if (week.practiceDisabledCuts !== undefined) {
@@ -279,9 +278,6 @@ export function validateBackup(value) {
         throw new Error('백업의 주차 구간을 확인해 주세요.');
       }
       if (!validWeekMarkers(week)) throw new Error('백업의 주차별 자동 정지 시간을 확인해 주세요.');
-      const end = week.end ?? Infinity;
-      if (week.practiceEnd !== undefined && !fitsPracticeEnd(week.practiceEnd, week.start, end))
-        throw new Error('백업의 주차별 반복 끝점을 확인해 주세요.');
       if (week.practiceCuts !== undefined && (!Array.isArray(week.practiceCuts) ||
           usablePracticeCuts(week.practiceCuts, week.start, week.end ?? Infinity).length !== week.practiceCuts.length))
         throw new Error('백업의 주차별 파트 경계를 확인해 주세요.');

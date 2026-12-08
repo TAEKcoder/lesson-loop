@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-release="1.7.59">
+<html lang="ko" data-release="1.7.60">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#19191d">
 <title>Lesson Loop · 수업용 음악 플레이어</title>
@@ -58,7 +58,7 @@
 <div class="local-note"><span class="device-dot"></span><div>이 기기에 안전하게 저장<small>음원은 서버로 전송되지 않아요</small></div></div>
 <button class="sidebar-link" id="open-settings" aria-label="설정 · 백업" title="설정 · 백업"><svg><use href="#i-settings"/></svg>설정 · 백업</button>
 <button class="sidebar-link" id="open-help" aria-label="사용 가이드" title="사용 가이드"><svg><use href="#i-help"/></svg>사용 가이드 <span>?</span></button>
-<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.59</span></div>
+<button class="sidebar-link" id="apply-update" aria-label="업데이트" aria-describedby="update-status" title="업데이트"><svg><use href="#i-reset"/></svg>업데이트</button><div id="update-status" role="status" style="font-size:12px;color:#a6b59b;padding:0 12px 8px">현재 버전 사용 중</div><div class="sidebar-foot">LESSON LOOP <span>v1.7.60</span></div>
 </div>
 </div></div>
 </aside>
@@ -244,22 +244,12 @@
 .lesson-practice .practice-modes button {color:var(--pr-muted);border:1px solid transparent}
 .lesson-practice button[aria-pressed=true] {background:var(--pr-accent);color:var(--album-on-accent,var(--on-accent,#251b1e));border-color:transparent}
 .lesson-practice button:disabled {opacity:.52;cursor:default}
-.lesson-practice :is(button,input):focus-visible {outline:2px solid var(--pr-accent);outline-offset:2px}
-.lesson-practice .practice-controls output,.lesson-practice .practice-end-row {font-size:12px;font-variant-numeric:tabular-nums}
-.lesson-practice .practice-controls output,.lesson-practice .practice-axis {color:var(--pr-muted)}
-.lesson-practice .practice-end-row {display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;align-items:center;gap:2px 8px}
-.lesson-practice [data-practice-end-value] {font-weight:700}
-.lesson-practice .practice-axis {display:flex;align-items:center;gap:5px;min-width:0;font-size:10px}
-.lesson-practice .practice-axis span {flex:none}
-.lesson-practice [data-practice-end] {box-sizing:border-box;display:block;min-width:0;flex:1;margin:0;height:20px;padding:0;accent-color:var(--pr-accent);cursor:ew-resize;direction:ltr;writing-mode:horizontal-tb}
+.lesson-practice button:focus-visible {outline:2px solid var(--pr-accent);outline-offset:2px}
+.lesson-practice .practice-controls output {color:var(--pr-muted);font-size:12px;font-variant-numeric:tabular-nums}
 @container lesson-practice (max-width:500px){
  .lesson-practice button {min-height:24px;font-size:11px;padding:3px 5px}
  .lesson-practice .practice-controls {gap:2px 5px}
- .lesson-practice .practice-controls output,.lesson-practice .practice-end-row {font-size:11px}
-}
-@container lesson-practice (max-width:310px){
- .lesson-practice .practice-end-row {grid-template-columns:1fr auto}
- .lesson-practice .practice-axis {grid-area:2/1/3/-1}
+ .lesson-practice .practice-controls output {font-size:11px}
 }
 @media(forced-colors:active){.lesson-practice button[aria-pressed=true] {outline:2px solid Highlight;outline-offset:-2px}}
 </style>
@@ -268,10 +258,6 @@
  <button type="button" data-practice-mode="review" aria-pressed="false" title="선택한 주차 끝까지 한 번 재생하고 1주차 시작점으로 돌아갑니다">1주차부터 복습</button>
  <button type="button" data-practice-mode="free" aria-pressed="false">자유 재생</button>
 </div><output data-practice-range aria-live="off"></output></div>
-<div class="practice-end-row"><label for="practice-end">구간 끝 <output data-practice-end-value for="practice-end" aria-live="off"></output></label>
- <div class="practice-axis"><span data-practice-start></span><input id="practice-end" data-practice-end type="range" step="any" aria-label="주차 구간 끝 위치"><span data-practice-limit></span></div>
- <button data-practice-end-reset type="button" title="원래 주차 끝으로 복원">원래 끝</button>
-</div>
 </template>
 <template id="mini-player-template">
   <style>
@@ -648,5 +634,5 @@ main.warmup #mini-context option {color:var(--text)}
     </form>
   </main>
 </template>
-<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.59"></script>
+<script type="module" src="/release-manager.js"></script><script type="module" src="app.js?v=1.7.60"></script>
 </body></html>

@@ -22,24 +22,15 @@ function existingLibrary() {
 
 const chosen = {teacherId:'tue',trackId:'track',title:'리듬'};
 
-test('editing a week repeat end preserves earlier part data and independent manual stops',()=>{
+test('editing the actual week end keeps existing legacy practice data and independent manual stops',()=>{
   const lib=existingLibrary(), song=lib.teachers[0].tracks[0], week=song.weeks[0];
-  song.recordingId='original';
-  Object.assign(week,{practiceCuts:[3,12],practiceDisabledCuts:[12],stopMarkers:[9],stopAt:9,stopEnabled:true});
+  Object.assign(week,{practiceEnd:16,practiceCuts:[3,12],practiceDisabledCuts:[12],stopMarkers:[9],stopAt:9,stopEnabled:true});
   const before=structuredClone(week);
-  const row={teacherId:'tue',trackId:song.id,expectedRecordingId:'original',practiceIndex:0};
-  const save=(fields)=>mergeMaterialRows(lib,[{...row,...fields}],new Map());
-  const result=save({practiceEnd:10});
+  const row={teacherId:'tue',trackId:song.id,weeks:[{start:0,end:15}]};
+  const result=mergeMaterialRows(lib,[row],new Map());
   assert.deepEqual([...result.touched],[song.id]);
   assert.deepEqual(result.audio,[]);
-  assert.deepEqual(week,{...before,practiceEnd:10});
-  assert.equal(song.weeks[1].practiceEnd,undefined);
-  for (const end of [.51,20.1,NaN]) assert.throws(()=>save({practiceEnd:end}),/끝점/);
-  assert.throws(()=>save({practiceEnd:8,practiceIndex:4}),/주차/);
-  assert.throws(()=>save({practiceEnd:8,expectedRecordingId:'replaced'}),/음원/);
-  assert.equal(week.practiceEnd,10);
-  save({practiceEnd:null});
-  assert.deepEqual(week,before);
+  assert.deepEqual(song.weeks[0],{...before,end:15});
 });
 
 test('explicitly resetting lesson ranges while replacing audio drops previous cuts and markers in the file transaction',()=>{

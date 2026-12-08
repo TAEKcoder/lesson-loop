@@ -55,25 +55,15 @@ export function usablePracticeCuts(cuts, start, end) {
   return usable;
 }
 
-export function fitsPracticeEnd(value, start, end) {
-  return Number.isFinite(value) && value - start >= MIN_RANGE - 1e-9 && value <= end + 1e-9;
-}
-
-/** Week and cumulative review honor the saved endpoint; free playback keeps the nominal week. */
+/** Review begins at the first week and ends at the selected week's own end. */
 export function effectiveLessonPracticeRange(song, index, duration, mode = 'normal') {
   if (!['normal', 'review', 'free'].includes(mode)) return invalid('invalid-mode', '재생 방식을 다시 선택해 주세요.');
   const week = effectivePlaybackRange(song, 'lesson', index, duration);
-  if (mode === 'free' || (!week.valid && week.reason !== 'outside-trim')) return week;
-  const saved = song.weeks[index];
-  const end = fitsPracticeEnd(saved.practiceEnd, saved.start, saved.end ?? duration) ? saved.practiceEnd : saved.end;
-  if (mode === 'normal') {
-    if (end === saved.end) return week;
-    return effectivePlaybackRange({...song, weeks:[{start:saved.start, end}]}, 'lesson', 0, duration);
-  }
+  if (mode !== 'review' || (!week.valid && week.reason !== 'outside-trim')) return week;
   // Intersect the continuous review span with the trim once. Its first or last week can be outside the trim.
   const first = readRange(song.weeks[0], duration);
   if (!first) return invalid('invalid-week', '1주차 시간을 확인해 주세요.');
-  const review = {start:first.start, end};
+  const review = {start:first.start, end:song.weeks[index].end};
   return effectivePlaybackRange({...song, weeks:[review]}, 'lesson', 0, duration);
 }
 

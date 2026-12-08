@@ -104,7 +104,7 @@ modules = [
     scoped_module('lesson-practice-ui.js', ['createLessonPractice']),
     scoped_module('class-home.js', ['createClassHome']),
     scoped_module('class-management.js', ['openClassManager']),
-    scoped_module('playback-plan.js', ['effectivePlaybackRange','effectiveLessonStop','effectiveLessonPracticeRange','fitsPracticeEnd','usablePracticeCuts','nextWarmup','rangesBeyondDuration']),
+    scoped_module('playback-plan.js', ['effectivePlaybackRange','effectiveLessonStop','effectiveLessonPracticeRange','usablePracticeCuts','nextWarmup','rangesBeyondDuration']),
     'const { analyzeSilence } = (() => {\n' + inline_module('silence-analysis.js') + '\nreturn { analyzeSilence }; })();',
     'const { WarmupQueue } = (() => {\n' + inline_module('warmup-controller.js') + '\nreturn { WarmupQueue }; })();',
 ]

@@ -1,23 +1,7 @@
 import { trackFileTitle, coverFileIdentity, matchedFilenameTags } from './track-identity.js';
 import { reconcileWeekStops, useFilenameTitles, rememberFileTeacher, readWeekRecords, validWeekRecord, mergeWeekRecordFields, sameSourceRecording, setTrackSource } from './library-model.js';
 import { openDB, writeOriginalAudio } from './storage.js';
-import { effectivePlaybackRange, fitsPracticeEnd } from './playback-plan.js';
 const recordingIds = new WeakMap();
-
-function editPracticeEnd(song, row) {
-  const i = row.practiceIndex;
-  if (row.warmup || !Number.isInteger(i) || i < 0 || i > 3 || !song.weeks?.[i])
-    throw new Error('편집할 주차를 다시 선택해 주세요.');
-  const week = song.weeks[i];
-  if (row.practiceEnd === null) {
-    delete week.practiceEnd;
-    return;
-  }
-  const range = effectivePlaybackRange(song, 'lesson', i, song.duration);
-  if (!range.valid || !fitsPracticeEnd(row.practiceEnd, range.start, range.end))
-    throw new Error('구간 끝점은 주차 시작보다 0.1초 이상 뒤인 주차 안의 시간으로 정해 주세요.');
-  week.practiceEnd = Math.min(row.practiceEnd, range.end);
-}
 
 /** Apply reviewed rows to a detached library snapshot, retaining all unrelated records and media. */
 export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false, classProfile} = {}) {
@@ -62,8 +46,7 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
     let song = row.trackId ? tracks.find(item => item.id === row.trackId) : null;
     // A single-week edit supplies only ranges. Read the current title inside the transaction.
     const rangesOnly = row.title === undefined && !row.file && !row.createNew && row.weeks?.length > 0;
-    const practiceEdit = row.practiceEnd !== undefined;
-    const title = (rangesOnly || practiceEdit ? song?.title : row.title)?.trim();
+    const title = (rangesOnly ? song?.title : row.title)?.trim();
     if (!title) throw new Error('곡 제목을 입력해 주세요.');
     // A second tab may have filled the empty slot while these files were being inspected.
     const occupied = row.fillIfEmpty === true && song?.hasAudio === true;
@@ -143,7 +126,6 @@ export function mergeMaterialRows(library, rows, media, {keepSavedRanges = false
         if (w.start>=song.duration || (w.end!==null && w.end>song.duration+.01)) throw new Error(`‘${title}’ ${i+1}주차 시간이 음원 길이를 넘습니다. 구간 또는 파일을 확인해 주세요.`);
       });
     }
-    if (practiceEdit) editPracticeEnd(song, row);
     if (!keepSavedRanges && song.duration && song.trim && (song.trim.start>=song.duration || (song.trim.end!==null && song.trim.end>song.duration+.01)))
       throw new Error(`‘${title}’의 기존 자르기 구간보다 음원이 짧습니다. 파일을 확인해 주세요.`);
     if (!row.warmup) reconcileWeekStops(song);

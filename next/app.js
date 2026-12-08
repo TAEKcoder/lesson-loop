@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.59';
+import AudioEngine from './audio-engine.js?v=1.7.60';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -259,7 +259,7 @@ const lessonPracticeActive = () => !isWarmup() && lessonPracticeMode()!=='free';
 const plannedRange = () => isWarmup()?effectivePlaybackRange(track(),'warmup',library.selectedWeek,sourceDuration()):
   effectiveLessonPracticeRange(track(),library.selectedWeek,sourceDuration(),lessonPracticeMode());
 const week = () => {const p=plannedRange();return p.valid?{start:p.start,end:p.end}:isWarmup()?{start:track()?.trim?.start||0,end:track()?.trim?.end??null}:track()?.weeks[library.selectedWeek]||{start:0,end:null};};
-// Practice follows the selected endpoint. Free playback can use a saved stop marker.
+// Practice stops at the selected week's end. Free playback can use a saved stop marker.
 // Moving an existing cue behind a running playhead can defer that edit until the next pass.
 let deferredMarker=false;
 let markerMenuTarget=null;
@@ -275,15 +275,13 @@ function selectLessonWeek(index){
  library.selectedWeek=index;
 }
 function readLessonPractice(){
- const song=lessonTrack(),duration=sourceDuration(song),weekIndex=library.selectedWeek;
- const weekRange=effectivePlaybackRange(song,'lesson',weekIndex,duration);
+ const song=lessonTrack();
  const ready=!!activeBlob && activeTrackId===song?.id && engine.duration>0;
  return {hidden:homeOpen||isWarmup()||!song,disabled:!ready||sourceSwitching||restoring||isImporting||
    !!practiceSelection||!!weekSelection||waveTrim.active||engine.rateChanging||engine.segmentEnding||
    ['loading','positioning','pausing','stopping','starting'].includes(engine.state),
-   trackId:song?.id,recordingId:song?.recordingId,weekIndex,weekRange,
-   weekEnd:song?.weeks?.[weekIndex]?.practiceEnd??null,mode:lessonPracticeMode(),
-   range:plannedRange()};
+   trackId:song?.id,recordingId:song?.recordingId,weekIndex:library.selectedWeek,
+   mode:lessonPracticeMode(),range:plannedRange()};
 }
 function practiceIsAvailable(){const state=readLessonPractice();return !state.hidden && !state.disabled;}
 function beginPracticeSelection(){
@@ -320,46 +318,7 @@ async function selectLessonPractice(mode){
    return positioned && practiceSelectionIsCurrent(job);
  }finally{finishPracticeSelection(job);}
 }
-function requireCurrentPracticeWeek(original){
- const current=readLessonPractice();
- if(!original || original.trackId!==current.trackId || original.recordingId!==current.recordingId ||
-    original.weekIndex!==current.weekIndex || !current.weekRange.valid ||
-    original.weekRange?.start!==current.weekRange.start || original.weekRange?.end!==current.weekRange.end)
-   throw new Error('수업 구간이 바뀌었어요. 구간 끝점을 다시 조절해 주세요.');
- return current;
-}
-async function saveLessonPracticeEnd(end,original){
- const current=requireCurrentPracticeWeek(original),range=current.weekRange;
- if(current.hidden || current.disabled)return false;
- if(end!==null && (!Number.isFinite(end)||end-range.start<.1-1e-9||end>range.end+1e-9))
-   throw new Error('주차 시작보다 0.1초 이상 뒤에서 주차 끝까지 종료점을 옮겨 주세요.');
- const job=beginPracticeSelection();
- job.resumeAfter=engine.isPlaying&&engine.state==='playing';
- let completed=false;
- try{
-   if(!await engine.pause()||!practiceSelectionIsCurrent(job))return false;
-   const pausedPosition=engine.currentTime;
-   await storeMaterials([{teacherId:teacher().id,trackId:job.trackId,practiceIndex:job.weekIndex,
-     expectedRecordingId:job.recordingId,practiceEnd:end}],new Map(),{keepSavedRanges:true});
-   if(!practiceSelectionIsCurrent(job))return false;
-   deferredMarker=false;applyLoop();
-   const range=plannedRange();
-   const resumePosition=job.resumeAfter && range.valid && pausedPosition>=range.start && pausedPosition<range.end ? pausedPosition:week().start;
-   let positioned=await engine.preparePosition(resumePosition);
-   if(positioned&&practiceSelectionIsCurrent(job)&&job.manualStop&&Math.abs(engine.currentTime-week().start)>.001)
-     positioned=await engine.preparePosition(week().start);
-   if(!practiceSelectionIsCurrent(job))return false;
-   render();toast('이 주차의 구간 끝점을 저장했습니다.');
-   completed=positioned;
-   return positioned;
- }finally{
-   const shouldResume=completed&&job.resumeAfter&&practiceSelectionIsCurrent(job);
-   finishPracticeSelection(job);
-   if(shouldResume)void engine.play().catch(fail);
- }
-}
-const lessonPracticeOptions={read:readLessonPractice,onMode:mode=>selectLessonPractice(mode),
- onWeekEnd:saveLessonPracticeEnd,
+const lessonPracticeOptions={read:readLessonPractice,onMode:selectLessonPractice,
  onError:error=>typeof error==='string'?toast(error,true):fail(error)};
 const practiceUI=createLessonPractice({host:$('lesson-practice'),...lessonPracticeOptions});
 function toast(message,error=false){ clearTimeout(toastTimer); $('toast').textContent=message; $('toast').className=`toast show${error?' error':''}`; toastTimer=setTimeout(()=>$('toast').classList.remove('show'),error?6500:3800); }
@@ -618,7 +577,7 @@ function renderControls(){
  waveTrim.sync(ready&&!sourceSwitching?track():null,ready?engine.duration:0);
  const busy=['loading','positioning'].includes(engine.state)||sourceSwitching||!!practiceSelection,stopping=!previewingSelection&&engine.state==='stopping';
  const openingSong=homePlayRequest?.navigation===navigationId;
- const continuing=lessonResumeAt===switching || Boolean(warmupQueue?.busy) || openingSong || practiceSelection?.resumeAfter===true;
+ const continuing=lessonResumeAt===switching || Boolean(warmupQueue?.busy) || openingSong;
  const playing=!previewingSelection&&(engine.state==='playing'||engine.state==='starting'||engine.rateChanging||continuing);
  document.querySelectorAll('[data-week]').forEach(b=>{const song=lessonTrack(),duration=sourceDuration(song),valid=!duration||effectivePlaybackRange(song,'lesson',Number(b.dataset.week),duration).valid;b.disabled=busy||!song||isWarmup()||!valid;});
  $('play').disabled=!continuing && (!ready||busy||!plannedRange().valid);
@@ -874,7 +833,6 @@ function prefetchWarmup(){
  warmupQueue.prepareNext(track().id).then(()=>{if(isWarmup()){renderWarmups();renderQueueControls();}}).catch(()=>{});
 }
 function stopPlayback(options){
- if(practiceSelection){practiceSelection.resumeAfter=false;practiceSelection.manualStop=true;}
  const cancelAdvance=lessonResumeAt===switching || warmupQueue?.busy;
  lessonResumeAt=null;
  warmupQueue?.cancel();
@@ -2170,14 +2128,13 @@ function showGuidedHelp(){
      guideStep('.playback-clock','재생 시간 보기','큰 숫자는 현재 재생 위치예요. 곁에 곡 전체 길이가 표시돼요.'),
      guideStep('.speed-control .segmented','연습 속도 바꾸기','1×는 원래 속도, 0.8×는 음정을 유지한 느린 속도예요. Tab 키로도 바꿀 수 있어요.'));
    if($('empty-upload-panel').hidden)steps.push(guideStep('#sound-mixer, #open-sound-mixer','음향 조절하기','↑·↓ 키는 지금 곡의 음량을 5%p씩 바꾸고 저장해요. 모든 곡의 음량을 함께 바꾸려면 전체 음량 바를 직접 움직이세요. 페이드는 재생과 정지에 맞춰 움직여요.'));
-   if(!warm)steps.push(guideStep('#lesson-practice [data-practice-end]','구간 끝 옮기기','끝 위치를 움직이면 이 주차의 구간 끝으로 저장돼요. ‘원래 끝’을 누르면 처음 설정한 주차 끝으로 돌아가요.'));
    if($('empty-upload-panel').hidden)steps.push(guideStep('#desktop-tools-toggle, #compact-tools','수업 도구 열기','도구를 열어 자주 쓰지 않는 조작을 확인하세요. 큰 화면에서는 구간 이동, 마커, 음원 관리를 한곳에서 할 수 있어요.'));
    if(warm)steps.push(guideStep('#compact-return-lesson, #back-to-class','수업으로 이동하기',returnTeacher()?'준비운동을 마치면 선생님 이름을 눌러 수업으로 돌아가세요.':'수업 선택을 누르고 이어서 수업할 선생님을 고르세요.'));
  }
  startGuidedTour({steps,trigger,onReference:showHelp});
 }
 function showHelp(){
- showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장하세요. 기본 ‘주차만 재생’은 구간 끝부터 약 2초에 걸쳐 멈추고 주차 시작점에서 기다립니다. ‘1주차부터 복습’은 1주차 시작부터 선택한 주차 끝까지 한 번 재생한 뒤 1주차 시작점에서 기다립니다. 구간 끝을 옮기면 이 주차의 종료점으로 저장됩니다.</div></li><li><div><strong>정지 마커는 자유 재생에서 사용하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 페이드 정지 후 시작점으로</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 ↔ 자유 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 곡 음량 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
+ showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장하세요. 기본 ‘주차만 재생’은 구간 끝부터 약 2초에 걸쳐 멈추고 주차 시작점에서 기다립니다. ‘1주차부터 복습’은 1주차 시작부터 선택한 주차 끝까지 한 번 재생한 뒤 1주차 시작점에서 기다립니다. 주차 카드의 연필을 눌러 시작과 끝 시간을 수정할 수 있어요.</div></li><li><div><strong>정지 마커는 자유 재생에서 사용하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 페이드 정지 후 시작점으로</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 ↔ 자유 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 곡 음량 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
  const restart=document.createElement('button');
  restart.type='button';restart.id='restart-guided-tour';restart.className='secondary-button';
  restart.textContent='단계별 안내 다시 보기';
@@ -2473,10 +2430,7 @@ $('stop-marker-menu').onfocusout=e=>{if(e.relatedTarget&&!$('stop-marker-menu').
 $('stop-marker-menu').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();closeMarkerMenu(true);}};
 
 async function togglePlayback(){
- if(practiceSelection){
-   practiceSelection.resumeAfter=false;practiceSelection.manualStop=true;
-   renderControls();return;
- }
+ if(practiceSelection)return;
  if(homePlayRequest && homePlayRequest.navigation!==navigationId)homePlayRequest=null;
  if(homePlayRequest){
    homePlayRequest=null;
@@ -2840,7 +2794,7 @@ if(window.ResizeObserver){
  new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
 }else window.addEventListener('resize',drawWaveform);
 bindLessonShortcuts(window,{
- available:event=>!(event.key==='Tab'&&desktopTools.isOpen())&&!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!practiceSelection&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline, [data-practice-end]')&&
+ available:event=>!(event.key==='Tab'&&desktopTools.isOpen())&&!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!practiceSelection&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Let focused ranges and other editors keep their own navigation, except the two channel faders.
  volumeAvailable:event=>{
@@ -2854,7 +2808,7 @@ bindLessonShortcuts(window,{
  toggleRate:()=>selectRate(library.settings.rate===1?.8:1,document.activeElement).catch(fail)
 });
 window.addEventListener('keydown',e=>{
- if(waveTrim.active||practiceSelection||mixerIsOpen()||e.target?.closest?.('.week-time-inline, [data-practice-end]'))return;
+ if(waveTrim.active||practiceSelection||mixerIsOpen()||e.target?.closest?.('.week-time-inline'))return;
  if(homeOpen||document.querySelector('dialog[open]')||!$('empty-upload-panel').hidden||markerMenuTarget||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||document.activeElement?.isContentEditable)return;
  const focus=document.activeElement;
  if((e.code==='KeyM'||e.key.toLowerCase()==='m') && (!/INPUT|TEXTAREA|SELECT/.test(focus?.tagName)||focus===$('seek'))){
