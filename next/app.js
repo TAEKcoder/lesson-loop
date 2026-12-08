@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.62';
+import AudioEngine from './audio-engine.js?v=1.7.63';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -35,11 +35,12 @@ import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles, sameSourceRecording, setTrackSource } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackSettings, getAudio, putAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
-// The same panel holds the lesson weeks below the deck or the warmup playlist beside it.
+// The shared panel sits above the lesson waveform or beside the warmup player.
 const weekRail=$('weeks-section').parentElement, playerMain=$('player-deck').querySelector('.player-main');
+const lessonWaveform=$('waveform-wrap');
 function placeWeekRail(warmup){
  if(warmup && playerMain.previousElementSibling!==weekRail)playerMain.before(weekRail);
- else if(!warmup && playerMain.nextElementSibling!==weekRail)playerMain.after(weekRail);
+ else if(!warmup && lessonWaveform.previousElementSibling!==weekRail)lessonWaveform.before(weekRail);
 }
 const desktopTools=bindDesktopTools(document,()=>isWarmup());
 const sampleDeckWaveform=createWaveformSampler();

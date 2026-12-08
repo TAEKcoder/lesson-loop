@@ -1,4 +1,4 @@
-/* A desktop deck keeps song information, playback and week selection in reading order.
+/* A desktop deck keeps song information, time, week selection and waveform in reading order.
    The compact deck and the separate mini window have their own layouts. */
 @media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
   #player-card {
@@ -39,8 +39,8 @@
   #player-card .mixer-layout #sound-mixer {margin:0 0 16px;--mixer-travel:clamp(85px,13vh,129px);}
   #player-card .mixer-deck-content {
     display:grid;grid-template-columns:minmax(0,1fr) auto;
-    grid-template-areas:"time status" "wave wave" "edit edit" "play play";
-    grid-template-rows:auto auto auto auto;align-items:center;
+    grid-template-areas:"time status" "weeks weeks" "wave wave" "edit edit" "play play";
+    align-items:center;
   }
   #player-card .mixer-deck-content .timeline-labels {
     grid-area:time;display:flex;flex-direction:column;align-items:flex-start;gap:3px;

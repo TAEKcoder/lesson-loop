@@ -1,10 +1,17 @@
-/* Lesson weeks follow the transport, footer and mixer at every main-window size. */
+/* In the lesson deck, the week cards share the waveform’s width. */
 #player-card #player-deck:has(#weeks-section:not(.hidden)) {
   display:flex;flex-direction:column;
 }
-#player-card #player-deck > .player-weeksrail:has(#weeks-section:not(.hidden)) {
-  min-width:0;max-height:none;overflow:visible;scrollbar-gutter:auto;
-  border:0;border-top:1px solid var(--album-line,var(--hairline));
+#player-card #player-deck .mixer-deck-content > .player-weeksrail {
+  container:lesson-weeks / inline-size;min-width:0;max-height:none;overflow:visible;scrollbar-gutter:auto;
+  margin:0;padding:0 0 10px;border:0;background:transparent;
+}
+#player-card #week-grid {grid-template-columns:repeat(4,minmax(0,1fr));}
+@container lesson-weeks (max-width:510px) {
+  #player-card #week-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@container lesson-weeks (max-width:236px) {
+  #player-card #week-grid {grid-template-columns:minmax(0,1fr);}
 }
 /* The lesson modes and week cards share a heading in the main window. */
 #weeks-section > .section-heading {
@@ -22,61 +29,61 @@
   #lesson-practice .practice-modes button {flex:1 1 auto;padding-inline:5px;}
 }
 @media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
-  #player-card #player-deck > .player-weeksrail {
-    padding:12px var(--edge) 16px;margin:0;background:transparent;
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail {
+    grid-area:weeks;
   }
-  #player-card #player-deck > .player-weeksrail .section-heading {margin:0 0 7px;}
-  #player-card #player-deck > .player-weeksrail .section-heading h2 {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .section-heading {margin:0 0 7px;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .section-heading h2 {
     margin:0;font-size:13px;line-height:1.25;letter-spacing:-.02em;
     color:var(--album-muted,var(--muted));font-weight:600;
   }
-  #player-card #player-deck > .player-weeksrail .section-heading h2 span {display:none;}
-  #player-card #player-deck > .player-weeksrail #week-grid {
-    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(5px,.65vw,11px);align-items:start;
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .section-heading h2 span {display:none;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail #week-grid {
+    display:grid;gap:clamp(5px,.65vw,11px);align-items:start;
   }
-  #player-card #player-deck > .player-weeksrail .week-entry {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-entry {
     --week-head-x:clamp(8px,.85vw,13px);--week-head-y:6px;
   }
-  #player-card #player-deck > .player-weeksrail .week-card {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card {
     display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:0;
     min-height:74px;height:74px;max-height:none;padding:7px var(--week-head-x) 10px;
     border:1px solid var(--album-line,var(--hairline));border-radius:10px;
     text-align:left;box-shadow:none;
   }
-  #player-card #player-deck > .player-weeksrail .week-card.active {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card.active {
     border-color:color-mix(in srgb,var(--album-accent,var(--accent)) 63%,transparent);
     box-shadow:inset 3px 0 var(--album-accent,var(--accent));
   }
-  #player-card #player-deck > .player-weeksrail .week-entry-heading {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-entry-heading {
     top:var(--week-head-y);left:var(--week-head-x);right:34px;gap:6px;justify-content:flex-start;
   }
-  #player-card #player-deck > .player-weeksrail .week-entry-heading .week-name {font-size:13px;line-height:20px;font-weight:630;}
-  #player-card #player-deck > .player-weeksrail .week-attendance-field {min-height:21px;height:21px;gap:1px;padding:0 3px;font-size:10px;}
-  #player-card #player-deck > .player-weeksrail .week-attendance-field input {font-size:12px;min-height:19px;padding:0;}
-  #player-card #player-deck > .player-weeksrail .week-edit-shortcut {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-entry-heading .week-name {font-size:13px;line-height:20px;font-weight:630;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-attendance-field {min-height:21px;height:21px;gap:1px;padding:0 3px;font-size:10px;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-attendance-field input {font-size:12px;min-height:19px;padding:0;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-edit-shortcut {
     top:3px;right:4px;bottom:auto;transform:none;width:28px;height:27px;min-height:0;padding:6px;
     border:0;border-radius:7px;color:var(--album-muted,var(--muted));background:transparent;
   }
-  #player-card #player-deck > .player-weeksrail .week-edit-shortcut:is(:hover:enabled,:focus-visible) {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-edit-shortcut:is(:hover:enabled,:focus-visible) {
     color:var(--album-text,var(--text));background:var(--album-hover,var(--theme-button));
   }
-  #player-card #player-deck > .player-weeksrail .week-card :is(.week-card-top,.week-heading-space,.week-card-bottom) {display:none;}
-  #player-card #player-deck > .player-weeksrail .week-card .week-times {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card :is(.week-card-top,.week-heading-space,.week-card-bottom) {display:none;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card .week-times {
     display:inline-flex;align-items:baseline;gap:.2em;white-space:nowrap;line-height:1.15;margin:0;
     text-align:left;font-size:clamp(17px,1.55vw,24px);font-weight:650;letter-spacing:-.045em;font-variant-numeric:tabular-nums;
   }
-  #player-card #player-deck > .player-weeksrail .week-card .week-times i {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card .week-times i {
     display:inline;flex:none;height:auto;font-size:.8em;line-height:inherit;margin:0;color:var(--album-muted,var(--muted));
   }
-  #player-card #player-deck > .player-weeksrail .week-entry.is-editing-time {padding:6px var(--week-head-x) 8px;border-radius:10px;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-entry.is-editing-time {padding:6px var(--week-head-x) 8px;border-radius:10px;}
   /* The edit form owns the same card. Its pencil and selection target stay out of the way. */
-  #player-card #player-deck > .player-weeksrail #week-grid .week-entry.is-editing-time > :is(.week-card,.week-edit-shortcut) {display:none;}
-  #player-card #player-deck > .player-weeksrail .week-card[data-range-warning] {height:auto;min-height:89px;}
-  #player-card #player-deck > .player-weeksrail .week-card[data-range-warning] .week-card-bottom {
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail #week-grid .week-entry.is-editing-time > :is(.week-card,.week-edit-shortcut) {display:none;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card[data-range-warning] {height:auto;min-height:89px;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card[data-range-warning] .week-card-bottom {
     display:block;margin:4px 0 0;font-size:11px;line-height:1.2;color:var(--album-muted,var(--muted));
   }
-  #player-card #player-deck > .player-weeksrail .week-card[data-range-warning] .week-card-bottom svg {display:none;}
+  #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card[data-range-warning] .week-card-bottom svg {display:none;}
   @media (forced-colors:active) {
-    #player-card #player-deck > .player-weeksrail .week-card.active {outline:2px solid Highlight;outline-offset:-2px;}
+    #player-card #player-deck .mixer-deck-content > .player-weeksrail .week-card.active {outline:2px solid Highlight;outline-offset:-2px;}
   }
 }

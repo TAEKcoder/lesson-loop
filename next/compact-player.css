@@ -12,18 +12,9 @@
   }
   #player-card .player-weeksrail .section-heading { margin:0 4px 4px; }
   #player-card .player-weeksrail .section-heading h2 { font-size:12px; line-height:1.4; }
-  #player-card #player-deck > .player-weeksrail:has(#weeks-section:not(.hidden)) {
-    container:lesson-weeks / inline-size;
-    padding:6px var(--edge) 8px;
-  }
+  #player-card .mixer-deck-content > .player-weeksrail {grid-area:3/1/4/-1;}
   #player-card .player-weeksrail #week-grid {
-    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-items:start;
-  }
-  @container lesson-weeks (max-width:480px) {
-    #player-card .player-weeksrail #week-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
-  }
-  @container lesson-weeks (max-width:236px) {
-    #player-card .player-weeksrail #week-grid {grid-template-columns:minmax(0,1fr);}
+    display:grid;gap:4px;align-items:start;
   }
   #player-card .week-entry { --week-head-x:5px; --week-head-y:3px; }
   #player-card .player-weeksrail .week-entry .week-card {
@@ -110,17 +101,17 @@
   #player-card .clock-caption-slot { grid-area:2/1/3/-1; align-self:end; justify-self:end; width:auto; min-height:0; height:0; position:relative; z-index:3; }
   #player-card .clock-caption-slot .clock-caption, #player-card #active-week-tag { display:none; }
   #player-card .shortcut-feedback[data-phase] { position:absolute; bottom:0; right:0; max-width:none; width:max-content; }
-  #player-card .player-main .playback-meta .wave-track-level { grid-area:3/1/4/2; max-width:100%; margin:2px 0 4px; }
-  #player-card .player-main #wave-trim-open { grid-area:3/2/4/-1; justify-self:end; margin:2px 0 4px; }
-  #player-card .player-main .waveform-wrap { grid-area:4/1/5/-1; height:clamp(27px,5.5vw,56px); margin:3px 0 5px; border-radius:5px; }
+  #player-card .player-main .playback-meta .wave-track-level { grid-area:4/1/5/2; max-width:100%; margin:2px 0 4px; }
+  #player-card .player-main #wave-trim-open { grid-area:4/2/5/-1; justify-self:end; margin:2px 0 4px; }
+  #player-card .player-main .waveform-wrap { grid-area:5/1/6/-1; height:clamp(27px,5.5vw,56px); margin:3px 0 5px; border-radius:5px; }
   #player-card.wave-trim-active .player-main .waveform-wrap { height:80px; }
-  #player-card .player-main #wave-trim-form { grid-area:5/1/6/-1; margin:3px 0; }
+  #player-card .player-main #wave-trim-form { grid-area:6/1/7/-1; margin:3px 0; }
   #player-card .player-main .week-range-tools {
-    grid-area:7/1/8/-1; justify-content:flex-start; flex-wrap:wrap; gap:4px 7px; margin:3px 0;
+    grid-area:8/1/9/-1; justify-content:flex-start; flex-wrap:wrap; gap:4px 7px; margin:3px 0;
   }
   #player-card .timeline-labels .range-summary { min-height:0; font-size:12px; }
   #player-card .week-range-tools .week-stop-control { min-height:27px; padding:2px 6px; font-size:11px; }
-  #player-card #player-deck .transport {grid-area:6/1/7/-1; min-width:0; padding:4px 0; margin:0;}
+  #player-card #player-deck .transport {grid-area:7/1/8/-1; min-width:0; padding:4px 0; margin:0;}
   #player-card #player-deck .transport-tools button { display:inline-flex; align-items:center; flex-flow:row nowrap; gap:3px; min-height:29px; padding:3px 6px; font-size:12px; }
   #player-card #player-deck .transport-tools button svg { width:13px; height:13px; }
   #player-card #player-deck .play-button {
@@ -130,9 +121,9 @@
   }
   #player-card #player-deck .play-button svg { width:21px; height:21px; margin:0; }
   #player-card .play-button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  #player-card .player-main .warmup-queue-controls { grid-area:8/1/9/-1; margin:5px 0; padding:7px; }
-  #player-card .player-main .fade-monitor { grid-area:9/1/10/-1; margin:5px 0; padding:7px 9px; }
-  #player-card .player-main .player-footer { grid-area:10/1/11/-1; flex-wrap:wrap; min-height:0; padding:5px 0 0; gap:4px; font-size:11px; }
+  #player-card .player-main .warmup-queue-controls { grid-area:9/1/10/-1; margin:5px 0; padding:7px; }
+  #player-card .player-main .fade-monitor { grid-area:10/1/11/-1; margin:5px 0; padding:7px 9px; }
+  #player-card .player-main .player-footer { grid-area:11/1/12/-1; flex-wrap:wrap; min-height:0; padding:5px 0 0; gap:4px; font-size:11px; }
 
   /* Tiers use the actual pane after the sidebars take their space. An open
      tools menu overrides these folds; an active trim editor always keeps its controls. */

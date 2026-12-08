@@ -73,7 +73,7 @@ export function createPlayerModeMotion(card) {
     return {
       rect, mainRect, deckRect: deck.getBoundingClientRect(), borderLeft: card.clientLeft, borderTop: card.clientTop,
       deckOpacity: deckStyle.opacity, deckFilter: deckStyle.filter,
-      railAtSide: Math.abs(panelRects[0].left - mainRect.left) > 8,
+      railAtSide: rail.parentElement === deck,
       fields: fields.map(({ anchorNode }) => anchorNode.getBoundingClientRect()),
       panels: panelRects.map((box, i) => ({ box, opacity: Number(getComputedStyle(panels[i]).opacity) })),
     };
