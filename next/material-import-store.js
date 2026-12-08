@@ -15,7 +15,7 @@ function editPracticeEnd(song, row) {
   }
   const range = effectivePlaybackRange(song, 'lesson', i, song.duration);
   if (!range.valid || !fitsPracticeEnd(row.practiceEnd, range.start, range.end))
-    throw new Error('반복 끝점은 주차 시작보다 0.1초 이상 뒤인 주차 안의 시간으로 정해 주세요.');
+    throw new Error('구간 끝점은 주차 시작보다 0.1초 이상 뒤인 주차 안의 시간으로 정해 주세요.');
   week.practiceEnd = Math.min(row.practiceEnd, range.end);
 }
 

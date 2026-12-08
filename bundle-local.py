@@ -66,7 +66,7 @@ modules = [
     inline_module('audio-source.js'),
     output_stage,
     inline_module('native-output.js'),
-    scoped_module('stop-reverb.js', ['createStopReverb']),
+    scoped_module('stop-reverb.js', ['createStopReverb','STOP_TOTAL_SECONDS','STOP_DRY_SECONDS']),
     inline_module('audio-engine.js'),
     inline_module('storage.js'),
     scoped_module('playback-shortcut.js', ['bindPlaybackSpace','bindLessonShortcuts','volumeStep']),

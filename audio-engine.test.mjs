@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AudioEngine } from './next/audio-engine.js';
+import { STOP_TOTAL_SECONDS, STOP_DRY_SECONDS } from './next/stop-reverb.js';
 
 class FakeAudio extends EventTarget {
   paused = true;
@@ -30,6 +31,7 @@ class FakeAudio extends EventTarget {
 
 function setup(options = {}) {
   const audio = new FakeAudio();
+  if (options.duration !== undefined) audio.duration = options.duration;
   const elements = [audio];
   const playPositions = audio.playPositions;
   const sources = [];
@@ -58,7 +60,7 @@ function setup(options = {}) {
   let urls = 0;
   const revoked = [];
   const createdBlobs = [];
-  const engine = new AudioEngine({ audio, prepareAudio: options.prepareAudio || (blob => ({ blob, mode: 'native', precise: true })), audioFactory: () => { const next = new FakeAudio(); next.readyState = 0; next.autoMetadata = options.autoMetadata !== false; next.metadataReadyState = options.replacementReadyState ?? 4; next.asyncSeek = engine.audio.asyncSeek; next.playPositions = playPositions; elements.push(next); return next; }, contextFactory: () => context,
+  const engine = new AudioEngine({ audio, prepareAudio: options.prepareAudio || (blob => ({ blob, mode: 'native', precise: true })), audioFactory: () => { const next = new FakeAudio(); if (options.duration !== undefined) next.duration = options.duration; next.readyState = 0; next.autoMetadata = options.autoMetadata !== false; next.metadataReadyState = options.replacementReadyState ?? 4; next.asyncSeek = engine.audio.asyncSeek; next.playPositions = playPositions; elements.push(next); return next; }, contextFactory: () => context,
     outputMode: options.outputMode, nativeNow: options.nativeNow, stopReverbFactory: options.stopReverbFactory,
     requestAnimationFrame: () => ++id, cancelAnimationFrame() {},
     setTimeout: (fn, ms) => { jobs.set(++id, { fn, ms }); return id; },
@@ -102,14 +104,17 @@ test('manual reverb is opt-in and uses actual pre-fade source position, rate and
     const stopped=s.engine.stop(5,{reverb:true});
     assert.equal(wet.starts.length,1,'tail scheduling happens before asynchronous fade completion');
     const input=wet.starts[0];
-    assert.equal(input.position,12.25);assert.equal(input.rate,.8);assert.equal(input.fadeSeconds,.5);
+    assert.equal(input.position,12.25);assert.equal(input.rate,.8);assert.equal(input.fadeSeconds,STOP_DRY_SECONDS);
     assert.ok(Math.abs(input.gain-.425)<1e-9);
     assert.equal(input.sourceStart,2);assert.equal(input.sourceLimit,80);
     if(outputMode==='native'){
       assert.equal(input.sourceNode,undefined);
       assert.equal(s.sources.length,0,'the Safari dry media never enters a Web Audio source');
     }else assert.equal(input.sourceNode,s.sources[0]);
-    now=1500;s.context.currentTime=1.5;s.run(500);
+    now=2250;s.context.currentTime=2.25;s.run(STOP_DRY_SECONDS*1000);
+    assert.equal(s.engine.state,'stopping');
+    assert.equal(s.audio.currentTime,12.25,'the anchor waits for the full room transition');
+    now=3000;s.context.currentTime=3;s.run(STOP_TOTAL_SECONDS*1000);
     assert.equal(await stopped,true);
     assert.equal(s.audio.currentTime,5);assert.equal(s.engine.state,'stopped');
     assert.equal(wet.active,true,'a silent decoder re-cue does not truncate the already scheduled decay');
@@ -140,8 +145,11 @@ test('explicit marker reverb survives the segmentend re-cue and retains exact tr
   s.engine.on('segmentend',()=>{recued=s.engine.stop(2);});
   s.audio.dispatchEvent(new Event('timeupdate'));
   assert.equal(wet.starts.length,1);assert.equal(wet.starts[0].position,4);
-  assert.equal(wet.starts[0].fadeSeconds,.5);
-  s.context.currentTime=1.5;s.audio.currentTime=4.5;s.run(500);
+  assert.equal(wet.starts[0].fadeSeconds,STOP_DRY_SECONDS);
+  s.context.currentTime=2.25;s.audio.currentTime=5.25;s.run(STOP_DRY_SECONDS*1000);
+  assert.equal(recued,undefined);
+  assert.equal(s.engine.segmentEnding,true);
+  s.context.currentTime=3;s.run(STOP_TOTAL_SECONDS*1000);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(await recued,true);assert.equal(s.audio.currentTime,2);
   assert.equal(wet.active,true,'automatic re-cue only moves the silent source');
@@ -161,11 +169,16 @@ test('new transport actions and channel mute immediately cancel residual reverb'
   for(const [name,action] of Object.entries(actions)){
     const wet=reverbProbe(),s=setup({stopReverbFactory:()=>wet});
     await s.loaded();s.engine.setFade(0);await s.engine.play();
-    s.audio.currentTime=12;await s.engine.stop(4,{reverb:true});
+    s.audio.currentTime=12;
+    const stopped=s.engine.stop(4,{reverb:true});
     assert.equal(wet.active,true,name+' begins with a pending decay');
+    if(name==='prepare'){
+      s.context.currentTime=STOP_TOTAL_SECONDS;s.run(STOP_TOTAL_SECONDS*1000);await stopped;
+    }
     const result=action(s);
     assert.equal(wet.active,false,name+' must cancel before any await');
-    await result;s.engine.dispose();
+    s.context.currentTime=STOP_TOTAL_SECONDS;s.run(STOP_TOTAL_SECONDS*1000);
+    await result;await stopped;s.engine.dispose();
   }
 });
 
@@ -176,10 +189,151 @@ test('muted master, muted track and inaudible playback cannot excite a reverb ta
     if(muted==='master')s.engine.setVolume(0);
     if(muted==='track')s.engine.setTrackVolume(0);
     await s.engine.play();if(muted==='element')s.audio.muted=true;
-    await s.engine.stop(0,{reverb:true});
+    const stopped=s.engine.stop(0,{reverb:true});
+    s.context.currentTime=STOP_TOTAL_SECONDS;s.run(STOP_TOTAL_SECONDS*1000);
+    await stopped;
     assert.equal(wet.starts.length,0,muted);
     s.engine.dispose();
   }
+});
+
+test('EOF callback order excites one room tail and re-cues only after two seconds without replay', async () => {
+  for (const outputMode of ['webaudio', 'native']) {
+    for (const order of ['timeupdate-ended', 'ended-only', 'pause-ended']) {
+      let now = 0;
+      const wet = reverbProbe();
+      const duration = 4.032;
+      const s = setup({ duration, outputMode, nativeNow: () => now, stopReverbFactory: () => wet });
+      await s.loaded();
+      s.engine.setFade(.1);
+      s.engine.setRate(.8);
+      s.engine.setPlaybackRange(.5, duration, { fadeTailLimit: duration, fadeOutSeconds: .1, stopReverb: true });
+      await s.engine.play();
+      const boundaryAt = (duration - .5) / .8;
+      now = boundaryAt * 1000;
+      s.context.currentTime = boundaryAt;
+      s.audio.currentTime = duration;
+      let recued, completed = 0;
+      s.engine.on('segmentend', () => { completed++; recued = s.engine.stop(.5); });
+      if (order === 'timeupdate-ended') {
+        // The observed WebKit MP3 order: ended=true before paused and before ended dispatch.
+        s.audio.ended = true;
+        s.audio.paused = false;
+        s.audio.dispatchEvent(new Event('timeupdate'));
+      } else if (order === 'pause-ended') {
+        s.audio.paused = true;
+        s.audio.ended = false;
+        s.audio.dispatchEvent(new Event('pause'));
+      }
+      s.audio.ended = true;
+      s.audio.paused = true;
+      s.audio.dispatchEvent(new Event('ended'));
+      assert.equal(wet.starts.length, 1, outputMode + ' ' + order);
+      assert.equal(wet.starts[0].position, duration);
+      assert.equal(wet.starts[0].sourceLimit, duration);
+      assert.equal(wet.starts[0].fadeSeconds, 0);
+      assert.equal(completed, 0);
+      now = (boundaryAt + 1.99) * 1000;
+      s.context.currentTime = boundaryAt + 1.99;
+      if (outputMode === 'native') s.engine.sampleNativeFade();
+      assert.equal(completed, 0, 'an ended element cannot shorten the room transition');
+      now = (boundaryAt + STOP_TOTAL_SECONDS) * 1000;
+      s.context.currentTime = boundaryAt + STOP_TOTAL_SECONDS;
+      if (outputMode === 'native') s.engine.sampleNativeFade();
+      else s.run(STOP_TOTAL_SECONDS * 1000);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(await recued, true);
+      assert.equal(completed, 1);
+      assert.equal(s.audio.currentTime, .5);
+      assert.equal(s.engine.duration, duration, 'the native EOF timing must not rewrite duration');
+      assert.equal(s.playPositions.length, 1, 're-cue never starts another pass');
+      assert.equal(s.audio.playbackRate, .8);
+      s.engine.dispose();
+    }
+  }
+});
+
+test('native dry fallback uses two seconds and keeps the chosen ending when backing later becomes ready', async () => {
+  let now = 0, ready = false;
+  const wet = reverbProbe();
+  wet.hasNativeBacking = () => ready;
+  const s = setup({ outputMode: 'native', nativeNow: () => now, stopReverbFactory: () => wet });
+  await s.loaded();
+  s.engine.setFade(.1);
+  s.engine.setPlaybackRange(2, 4, { fadeTailLimit: 10, fadeOutSeconds: .1, stopReverb: true });
+  await s.engine.play();
+  now = 2000;
+  s.audio.currentTime = 4;
+  s.audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(wet.starts[0].fadeSeconds, STOP_TOTAL_SECONDS);
+  ready = true;
+  now = 3300;
+  s.audio.currentTime = 5.3;
+  s.engine.sampleNativeFade();
+  assert.equal(s.audio.paused, false, 'late backing readiness cannot shorten the active dry fade');
+  now = 4000;
+  s.audio.currentTime = 6;
+  let recued;
+  s.engine.on('segmentend', () => { recued = s.engine.stop(2); });
+  s.engine.sampleNativeFade();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(await recued, true);
+  assert.equal(s.audio.currentTime, 2);
+  assert.equal(wet.starts.length, 1);
+  s.engine.dispose();
+});
+
+test('muted manual stops near trim still bound dry source time and retain the full transition deadline', async () => {
+  const wet = reverbProbe(), s = setup({ stopReverbFactory: () => wet });
+  await s.loaded();
+  s.engine.setVolume(0);
+  s.engine.setRate(.8);
+  s.engine.setPlaybackRange(2, 10, { fadeTailLimit: 10, stopReverb: true });
+  await s.engine.play();
+  s.context.currentTime = 10;
+  s.audio.currentTime = 9.95;
+  const stopped = s.engine.stop(2, { reverb: true });
+  assert.ok(Math.abs(s.engine._pendingPause.endAt - 10 - .05 / .8) < 1e-9);
+  s.context.currentTime = 10 + .05 / .8;
+  s.audio.currentTime = 10;
+  s.run(63);
+  assert.equal(s.audio.paused, true);
+  assert.equal(s.audio.currentTime, 10);
+  assert.equal(s.engine.state, 'stopping');
+  assert.equal(wet.starts.length, 0);
+  s.context.currentTime = 12;
+  s.run(STOP_TOTAL_SECONDS * 1000);
+  assert.equal(await stopped, true);
+  assert.equal(s.audio.currentTime, 2);
+  assert.equal(s.audio.muted, true);
+  s.engine.dispose();
+});
+
+test('manual stop during an automatic tail adopts its existing sound and deadline', async () => {
+  const wet = reverbProbe(), s = setup({ stopReverbFactory: () => wet });
+  await s.loaded();
+  s.engine.setFade(.1);
+  s.engine.setPlaybackRange(2, 4, { fadeTailLimit: 10, fadeOutSeconds: .1, stopReverb: true });
+  await s.engine.play();
+  s.context.currentTime = 2;
+  s.audio.currentTime = 4;
+  s.audio.dispatchEvent(new Event('timeupdate'));
+  s.context.currentTime = 2.4;
+  s.audio.currentTime = 4.4;
+  const stopped = s.engine.stop(2, { reverb: true });
+  assert.equal(s.engine.stop(2, { reverb: true }), stopped);
+  assert.equal(wet.starts.length, 1);
+  s.context.currentTime = 3.25;
+  s.audio.currentTime = 5.25;
+  s.run(STOP_DRY_SECONDS * 1000);
+  assert.equal(s.engine.state, 'stopping');
+  s.context.currentTime = 4;
+  s.run(STOP_TOTAL_SECONDS * 1000);
+  assert.equal(await stopped, true);
+  assert.equal(s.audio.currentTime, 2);
+  assert.equal(wet.starts.length, 1, 'a second stop never excites another phrase');
+  assert.equal(s.playPositions.length, 1);
+  s.engine.dispose();
 });
 
 test('track volume feeds a separate gain through decoder changes and does not reschedule the master fade', async () => {

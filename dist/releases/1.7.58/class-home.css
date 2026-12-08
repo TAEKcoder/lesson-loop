@@ -1,0 +1,122 @@
+#class-home[hidden],#player-card[hidden],.is-home .main-footer { display:none!important; }
+button.brand { text-align:left; }
+button.brand:focus-visible { border-radius:8px; }
+.class-home { container-type:inline-size; margin:0 0 38px; color:var(--text,#f4eff3); }
+.home-heading {
+ display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"intro add clock";
+ align-items:start; gap:10px 18px; margin:0 0 32px;
+}
+.home-intro { grid-area:intro; }
+#home-actions { grid-area:clock; justify-self:end; }
+#home-add-teacher { grid-area:add; justify-self:start; align-self:center; }
+@container (max-width:670px) {
+ .home-heading {
+  grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"intro clock" "add clock";
+  align-content:start; gap:8px 12px;
+ }
+ #home-add-teacher { align-self:start; }
+}
+.home-heading h1 { font-size:clamp(26px,3vw,43px); line-height:1.15; margin:0; letter-spacing:-.055em; font-weight:720; }
+.home-heading p { margin:9px 0 0; font-size:14px; line-height:1.5; color:#c5bcc7; }
+.home-heading button { display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; }
+.home-heading button svg { width:15px; height:15px; }
+.home-day+.home-day { margin-top:28px; }
+.home-day h2 { display:flex; align-items:center; gap:13px; margin:0 0 12px; font-size:16px; font-weight:630; }
+.home-day h2::after { content:""; height:1px; background:var(--hairline,#443d48); flex:1; }
+.home-classes { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr)); gap:12px; }
+.home-class { display:flex; flex-direction:column; min-width:0; border:1px solid #48404b; border-radius:14px; background:linear-gradient(150deg,#322d35,#27242b 72%); }
+.home-class.drop-target,#warmup-nav.drop-target,.teacher-button.drop-target { outline:2px dashed #f0aabf; outline-offset:-3px; }
+.home-class-open { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:19px 17px 15px; text-align:left; min-width:0; border-radius:14px 14px 0 0; }
+.home-class-open:hover,.home-song:hover { background-color:#ffffff0a; }
+.home-class-open span,.home-song-info { display:grid; min-width:0; gap:3px; }
+.home-class-open strong { font-size:19px; letter-spacing:-.035em; overflow-wrap:anywhere; }
+.home-class-open small,.home-song-info small,.home-unconnected { color:#c4bbc7; font-size:12px; }
+.home-class-open>svg { width:15px; height:15px; flex:none; color:#d1beca; }
+.home-class-songs { display:grid; margin:0 13px 12px; border-top:1px solid #ffffff10; }
+.home-unconnected { display:block; padding:13px 4px 2px; }
+.home-song { display:flex; gap:10px; align-items:center; text-align:left; min-width:0; padding:8px 4px; border-radius:6px; }
+.home-song-info strong,.home-song-info small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.home-song-info strong { font-size:14px; }
+.home-sleeve { width:37px; height:37px; display:grid; place-items:center; position:relative; overflow:hidden; flex:none; border:1px solid #ffffff12; border-radius:6px; background:#443943; color:#e8bdcd; }
+.home-sleeve svg { width:17px; height:17px; }
+.home-sleeve img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+@media(max-width:600px){
+ .home-heading { margin-bottom:22px; gap:8px; }
+ .home-heading p { font-size:13px; }
+ .home-heading button { min-height:36px; }
+ .home-classes { grid-template-columns:minmax(0,1fr); }
+ .home-class-open { padding:14px 15px 12px; }
+ .home-class-songs { margin:0 11px 8px; }
+}
+
+/* Keep the upload target across the panel, with separate rows for the clock, test track and controls. */
+#player-card .empty-upload-panel {
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto minmax(0,1fr) auto minmax(0,1fr) auto auto;
+ place-content:stretch;
+ justify-items:stretch;
+}
+#player-card .player-empty-drop {
+ position:relative;
+ inset:auto;
+ grid-area:1 / 1 / -1 / -1;
+ grid-template-rows:subgrid;
+ place-content:stretch;
+ align-items:center;
+ height:auto;
+ padding:0;
+}
+#empty-speaker-slot {
+ grid-area:1 / 1; justify-self:end; position:relative; z-index:1;
+ margin:clamp(12px,2vw,30px) clamp(12px,2vw,30px) 0;
+}
+#empty-speaker-slot:empty { display:none; }
+#player-card .empty-upload-title { grid-row:2; align-self:end; padding-inline:14px; }
+/* The title and test-track button stay together in the centre, clear of the bottom controls,
+   and the button sits above the full-card drop target. */
+#player-card .empty-test-track {
+ grid-area:3 / 1; justify-self:center; position:relative; z-index:1;
+ display:inline-flex; align-items:center; gap:7px; margin-top:clamp(10px,1.6vw,18px);
+ min-height:36px; padding:6px 16px; font-size:14px; font-weight:580; white-space:nowrap; color:#faf5f9;
+ background:rgba(31,27,33,.55); border:1px solid rgba(255,245,255,.24); border-radius:999px;
+}
+#player-card .empty-test-track:hover:not(:disabled) {
+ background:color-mix(in srgb,var(--accent) 22%,rgba(31,27,33,.7)); border-color:color-mix(in srgb,var(--accent) 60%,transparent);
+}
+#player-card .empty-test-track:disabled { opacity:.55; cursor:progress; }
+#player-card .empty-test-track svg { width:13px; height:13px; }
+#player-card .empty-upload-status:not(:empty) {
+ grid-area:5 / 1;
+ top:auto;
+ padding:0 14px 8px;
+}
+#player-card .empty-upload-status:empty { display:none; }
+#player-card .empty-player-actions {
+ position:relative;
+ inset:auto;
+ grid-area:6 / 1;
+ justify-content:flex-start;
+ padding:0 clamp(12px,2vw,14px) clamp(12px,2vw,14px);
+}
+#player-card .empty-player-actions #open-playlist { order:1; }
+#player-card .empty-player-actions #back-to-class { order:2; }
+
+/* Faded add buttons: a card closing each weekday and a full-width row below all days. */
+.home-add {
+ display:flex; align-items:center; justify-content:center; gap:7px; min-height:64px; padding:14px;
+ color:#d6cbd8; font-size:14px; border:1px dashed #5d5463; border-radius:14px; background:transparent;
+ opacity:.5; transition:opacity .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.home-add:hover,.home-add:focus-visible { opacity:1; background-color:#ffffff08; border-color:#8d7d92; }
+.home-add svg { width:15px; height:15px; flex:none; }
+.home-add-class { flex-wrap:wrap; width:100%; margin-top:28px; }
+.home-add-class small { color:#bdb2bf; font-size:12px; }
+
+#home-add-teacher.first-class-action {
+ background:var(--accent); color:var(--accent-ink,#21161b); border-color:transparent; font-weight:650;
+}
+.sample-class-label {
+ display:inline-block; vertical-align:middle; margin-left:.55em; padding:1px 5px;
+ border:1px solid currentColor; border-radius:5px; color:var(--muted,#b8acb8);
+ font-size:10px; font-weight:500; line-height:1.4; letter-spacing:0;
+}

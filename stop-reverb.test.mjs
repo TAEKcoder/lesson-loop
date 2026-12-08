@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createStopReverb} from './next/stop-reverb.js';
+import {createStopReverb,STOP_TOTAL_SECONDS,STOP_DRY_SECONDS} from './next/stop-reverb.js';
 import {encodeFloat32Wave} from './next/audio-source.js';
 
 function buffer(channels,frames,rate) {
@@ -14,7 +14,7 @@ function silentContext() {
   return {currentTime:0,state:'running',sampleRate:48000,destination:node(),sources,gains,impulses,
     createBuffer:buffer,
     createBufferSource(){
-      const voice={...node(),start(when,offset){this.startTime=when;this.offset=offset;},stop(){this.stopped=true;}};
+      const voice={...node(),start(when,offset,duration){this.startTime=when;this.offset=offset;this.duration=duration;},stop(){this.stopped=true;}};
       sources.push(voice);return voice;
     },
     createGain(){
@@ -42,8 +42,10 @@ test('native wet tail is made from a bounded section of original PCM and decays 
   assert.equal(await wet.start({position:.8,rate:.8,gain:.6,fadeSeconds:0}),true);
   const voice=ctx.sources[0],samples=voice.buffer.getChannelData(0),at=Math.round(voice.offset*voice.buffer.sampleRate);
   assert.ok(voice.offset>=.159 && voice.offset<=.161);
-  const early=rms(samples,at,at+1200),middle=rms(samples,at+2400,at+3600),late=rms(samples,at+10000,at+11200);
-  assert.ok(early>.01 && early>middle && middle>late*8,'a real decaying tail follows the dry cutoff');
+  const early=rms(samples,at,at+2400),middle=rms(samples,at+14400,at+16800),late=rms(samples,at+40800,at+43200);
+  assert.ok(early>.01 && early>middle*2 && middle>late*8 && late>1e-6,'a real decaying tail follows the dry cutoff');
+  assert.equal(voice.duration,STOP_TOTAL_SECONDS);
+  assert.deepEqual(ctx.gains.at(-1).gain.events.at(-1),[0,STOP_TOTAL_SECONDS]);
   assert.notDeepEqual(samples,voice.buffer.getChannelData(1));
   assert.ok(reads.every(([a,b])=>b-a<=48000*.161*4),'only a short PCM slice plus chunk headers is read');
   const gate=ctx.gains.at(-1).gain.events;
@@ -56,11 +58,11 @@ test('0.8× uses the correct future source cutoff and original-pitch samples, an
   const wave=await encodeFloat32Wave(data),spans=[];
   const wrapped={size:wave.size,slice(a,b){spans.push([a,b]);return wave.slice(a,b);}};
   await wet.prepare(wrapped);
-  assert.equal(await wet.start({position:.3,rate:.8,gain:1,fadeSeconds:.5,sourceLimit:.69,sourceStart:.6}),true);
+  assert.equal(await wet.start({position:.6,rate:.8,gain:1,fadeSeconds:STOP_DRY_SECONDS,sourceLimit:.69,sourceStart:.6}),true);
   const [a,b]=spans.at(-1);
   assert.ok(Math.abs((a-58)/(48000*4)-.6)<.0001);
   assert.ok(Math.abs((b-58)/(48000*4)-.69)<.0001,'source window ends at bounded playback position');
-  assert.ok(Math.abs(ctx.sources[0].startTime-(.39/.8-.09))<.0002);
+  assert.ok(Math.abs(ctx.sources[0].startTime-(.09/.8-.09))<.0002);
   assert.equal(ctx.sources[0].offset,0);
   data.getChannelData(0).fill(0);await wet.prepare(await encodeFloat32Wave(data));
   await wet.start({position:.7,rate:.8,gain:1,fadeSeconds:0});
@@ -72,9 +74,11 @@ test('replacing a track while its PCM slice is being read cannot start a stale t
   const ctx=silentContext(), wet=createStopReverb({getContext:()=>ctx}),wave=await encodeFloat32Wave(music());
   let resolveRead,delay=false;
   const wrapped={size:wave.size,slice(a,b){const section=wave.slice(a,b);return !delay ? section : {arrayBuffer:()=>new Promise(resolve=>{resolveRead=async()=>resolve(await section.arrayBuffer());})};}};
-  await wet.prepare(wrapped);delay=true;
+  assert.equal(wet.hasNativeBacking(),false);
+  await wet.prepare(wrapped);assert.equal(wet.hasNativeBacking(),true);delay=true;
   const starting=wet.start({position:.9,gain:1});
-  await wet.prepare(null);await resolveRead();
+  const switching=wet.prepare(null);assert.equal(wet.hasNativeBacking(),false);
+  await switching;await resolveRead();
   assert.equal(await starting,false);assert.equal(ctx.sources.length,0);wet.dispose();
 });
 
@@ -89,7 +93,7 @@ test('optional native compressed backing is local, duration/size limited and nev
   assert.deepEqual(calls,[]);
   assert.equal(await wet.prepare(encoded,{native:true,duration:1}),true);
   assert.equal(await wet.prepare(encoded,{native:true,duration:1}),true);
-  assert.deepEqual(calls,[100]);
+  assert.deepEqual(calls,[100]);assert.equal(wet.hasNativeBacking(),true);
   assert.equal(await wet.start({position:.6,gain:.5}),true);
   wet.dispose();assert.equal(await wet.start({position:.6,gain:1}),false);
 });
@@ -101,7 +105,8 @@ test('live Web Audio feed is wet-only at current rate, scheduled against the exi
   assert.equal(ctx.sources.length,0,'no second dry source');
   assert.equal(ctx.impulses[0].normalize,false);assert.equal(ctx.impulses[0].buffer.sampleRate,ctx.sampleRate);
   assert.ok(ctx.impulses[0].buffer.getChannelData(0).slice(0,500).every(x=>x===0));
-  assert.deepEqual(live.send.gain.events.at(-1),[0,.5]);
+  assert.deepEqual(live.send.gain.events.at(-1),[0,.16],'the new notes only enter the room early in the dry fade');
+  assert.deepEqual(ctx.gains.at(-1).gain.events.at(-1),[0,2]);
   wet.cancel();assert.ok(live.detached && ctx.impulses[0].disconnected);
   wet.dispose();
 });
@@ -117,4 +122,32 @@ test('suspension drops an active or pending room so resuming a classroom tab can
   ctx.state='suspended';events.dispatchEvent(new Event('statechange'));
   assert.ok(ctx.sources[0].stopped && ctx.sources[0].disconnected);
   ctx.state='closed';assert.equal(wet.unlock(),false);wet.dispose();
+});
+
+test('a watched original source can supply the real final samples at EOF and is forgotten on a source switch',async()=>{
+  const ctx=silentContext(),wet=createStopReverb({getContext:()=>ctx});
+  let reads=0,detached=false;
+  ctx.createAnalyser=()=>({connect(){},disconnect(){detached=true;},getFloatTimeDomainData(data){
+    reads++;for (let i=0;i<data.length;i++) data[i]=Math.sin(2*Math.PI*307*i/ctx.sampleRate)*.5;
+  }});
+  const external={context:ctx,connect(){},disconnect(){}};
+  assert.equal(wet.watch(external),true);
+  ctx.currentTime=.5;
+  assert.equal(await wet.start({position:5,sourceStart:1,sourceLimit:5,fadeSeconds:0,sourceNode:external}),true);
+  const voice=ctx.sources.at(-1);assert.equal(reads,1);assert.equal(voice.startTime,.5);
+  assert.ok(voice.offset>.15 && Math.abs(voice.duration-2)<.001);
+  assert.ok(rms(voice.buffer.getChannelData(0),35000,37000)>1e-5);
+  wet.cancel();wet.watch(null);
+  assert.ok(detached && voice.stopped);
+  assert.equal(await wet.start({position:5,sourceLimit:5,fadeSeconds:0,sourceNode:external}),false);
+  wet.dispose();
+});
+
+test('source samples after a trim end never excite the room',async()=>{
+  const ctx=silentContext(),wet=createStopReverb({getContext:()=>ctx}),pattern=music();
+  pattern.getChannelData(0).fill(0,0,Math.ceil(.3*48000));
+  await wet.prepare(await encodeFloat32Wave(pattern));
+  await wet.start({position:.29,sourceLimit:.3,fadeSeconds:STOP_DRY_SECONDS});
+  assert.ok(ctx.sources[0].buffer.getChannelData(0).every(x=>x===0));
+  wet.dispose();
 });

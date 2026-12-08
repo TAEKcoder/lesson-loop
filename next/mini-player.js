@@ -67,7 +67,7 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     const phase = owner.getElementById('fade-status').textContent;
     const text = phase + ' · ' + (source.getAttribute('aria-valuetext') || value + '%');
     if (view.envelope.getAttribute('aria-valuetext') !== text) view.envelope.setAttribute('aria-valuetext', text);
-    setText(view.soundContext, '페이드 ' + owner.getElementById('fade-shortcut').textContent + ' · ' + phase);
+    setText(view.soundContext, '시작 페이드 ' + owner.getElementById('fade-shortcut').textContent + ' · ' + phase);
   }
   // A regular popup can navigate to another page. Relinquish it like a closed window.
   function liveWindow() {

@@ -55,7 +55,7 @@ export function createLessonPractice({host, template, read, onMode, onWeekEnd, o
       button.disabled = blocked;
       button.setAttribute('aria-pressed',String(mode === state.mode));
     }
-    text(selectedRange, state.mode === 'free' ? '수동 정지' : validBounds(state.range) ? '반복 ' + rangeText(state.range) : '');
+    text(selectedRange, state.mode === 'free' ? '수동 정지' : validBounds(state.range) ? rangeText(state.range) : '');
     slider.disabled = blocked || !valid;
     if (!valid) {
       reset.disabled = true;

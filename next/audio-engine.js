@@ -1,7 +1,7 @@
 import { prepareAudioForPlayback } from './audio-source.js';
 import { OutputStage } from './output-stage.js';
 import { createNativeOutput, gainAtTime, shouldUseNativeOutput } from './native-output.js';
-import { createStopReverb } from './stop-reverb.js';
+import { createStopReverb, STOP_TOTAL_SECONDS, STOP_DRY_SECONDS } from './stop-reverb.js';
 
 /**
  * Original-file playback through HTMLAudioElement, with a Web Audio gain stage.
@@ -79,8 +79,11 @@ export class AudioEngine extends EventTarget {
       const active = this._nativeOutput.sampleActiveFade?.() ?? false;
       const pending = this._pendingPause;
       if (pending && this._context.currentTime >= pending.endAt) pending.finish();
+      const stopping = this._stopRequest;
+      if (stopping?.stopEndAt !== undefined && this._context.currentTime >= stopping.stopEndAt) stopping.finishBudget?.();
       const ending = this._rangeRequest;
-      if (ending && this.currentTime >= this._rangeStopTime()) this._finishPlaybackRange(ending);
+      if (ending?.stopEndAt !== undefined) ending.finish();
+      else if (ending && this.currentTime >= this._rangeStopTime()) this._finishPlaybackRange(ending);
       return active || approaching;
     } finally {
       this._samplingNativeFade = false;
@@ -288,6 +291,8 @@ export class AudioEngine extends EventTarget {
         if (playId !== this._playWaitId || action !== this._action || !this._intent || this._disposed) return false;
       }
       this._applyRate(this.audio);
+      this._watchStopReverb(null);
+      this._watchStopReverb(this._source);
       await this.audio.play();
       if (playId !== this._playWaitId || action !== this._action || !this._intent || this._disposed) return false;
       this._rangeWaiting = false;
@@ -326,6 +331,7 @@ export class AudioEngine extends EventTarget {
   /** Internal transport pause retains position and can reverse its fade. */
   pause() {
     this._cancelStopReverb();
+    this._watchStopReverb(null);
     this._cancelRateChange();
     this._cancelStop();
     this._cancelQueuedPlay();
@@ -398,6 +404,19 @@ export class AudioEngine extends EventTarget {
   stop(start = this._loop.enabled ? this._loop.start : this._playbackRange.enabled ? this._playbackRange.start : this._loop.start, options = {}) {
     const target = Number(start);
     if (this._disposed || !this._url || !this.duration || !Number.isFinite(target)) return Promise.resolve(false);
+    if (options.reverb === true && this._stopRequest?.stopEndAt !== undefined) {
+      this._stopRequest.target = Math.max(0, Math.min(target, this.duration));
+      return this._stopRequest.promise;
+    }
+    if (options.reverb === true && this._rangeRequest?.stopEndAt !== undefined) {
+      const ending = this._rangeRequest;
+      const request = this._newStopRequest(target);
+      request.fromRange = ending;
+      request.stopEndAt = ending.stopEndAt;
+      ending.manualStop = request;
+      this._setState('stopping');
+      return request.promise;
+    }
     // segmentend re-cues the silent source while its explicitly enabled marker tail decays.
     const markerRecue = options.reverb !== true && this._state === 'segment-ended' && !this.isPlaying &&
       this._stopReverbOrigin === 'marker' && this._stopReverbLoadId === this._loadId &&
@@ -406,27 +425,17 @@ export class AudioEngine extends EventTarget {
     this._cancelRateChange();
     this._cancelStop();
     this._cancelQueuedPlay();
-    const request = { loadId: this._loadId, target: Math.max(0, Math.min(target, this.duration)) };
-    request.promise = new Promise(resolve => { request.resolve = resolve; });
-    this._stopRequest = request;
+    const request = this._newStopRequest(target);
     const reverb = options.reverb === true ? this._captureStopReverb() : null;
+    const timed = options.reverb === true && this.isPlaying;
     if (reverb) this._unlockStopReverb();
-    const paused = this._pause('stopping');
+    const budget = timed ? this._stopBudget(request) : Promise.resolve(true);
+    const available = Math.max(0, (this._stopSourceLimit() - this.currentTime) / this._rate);
+    const paused = this._pause('stopping', timed ? Math.min(this._stopDrySeconds(), available) : this._fade);
     if (reverb) this._startStopReverb(reverb, Math.max(0, this._ramp.endAt - this._ramp.startAt), 'manual');
-    paused.then(async paused => {
-      if (!paused || this._stopRequest !== request || request.loadId !== this._loadId || this._disposed) return;
-      try {
-        await this._resetMediaAt(request.target);
-        if (this._stopRequest !== request || request.loadId !== this._loadId || this._disposed) return;
-        this._finishStop(request, true);
-        this._setState('stopped');
-        this._emit('timeupdate');
-      } catch (error) {
-        if (this._stopRequest !== request || this._disposed) return;
-        this._finishStop(request, false);
-        this._setState('error');
-        this._emitError(error);
-      }
+    Promise.all([paused, budget]).then(async ([paused, elapsed]) => {
+      if (!paused || !elapsed) return;
+      await this._completeStop(request);
     });
     return request.promise;
   }
@@ -435,6 +444,7 @@ export class AudioEngine extends EventTarget {
     const time = Number(seconds);
     if (!Number.isFinite(time) || !this._url || !this.duration) return false;
     this._cancelStopReverb();
+    this._watchStopReverb(null);
     const wasEnding = this._cancelRangeEnd();
     this._rangeDone = false;
     const range = this._playbackRange;
@@ -791,12 +801,19 @@ export class AudioEngine extends EventTarget {
       if (this._releaseRangeGain() && this._intent && this.isPlaying) this._rampTo(this._volume, .04, 1);
     });
     this._listen('playing', () => { this._rangeWaiting = false; this._schedulePlaybackRange(); });
-    this._listen('seeked', () => { this._loopSeeking = false; this._scheduleLoop(); this._schedulePlaybackRange(); this._emit('timeupdate'); });
+    this._listen('seeked', () => { this._watchStopReverb(this._source); this._loopSeeking = false; this._scheduleLoop(); this._schedulePlaybackRange(); this._emit('timeupdate'); });
     this._listen('ended', () => this._ended());
     this._listen('error', () => this._mediaError());
     this._listen('pause', () => {
+      // WebKit can queue pause before ended at the physical boundary.
+      if (this.audio.paused && this._intent && this._playbackRange.stopReverb === true && !this._loop.enabled &&
+          this.currentTime >= this._playbackRange.end) {
+        this._checkPlaybackRange(true);
+        this._rangeRequest?.finish?.();
+        return;
+      }
       // OS controls and media interruptions also need to update the UI.
-      if (this.audio.paused && this._intent && !this.audio.ended) {
+      if (this.audio.paused && this._intent && !this.audio.ended && !this._rangeRequest?.dryDone) {
         this._cancelStopReverb();
         this._cancelRangeEnd();
         this._action++;
@@ -809,6 +826,7 @@ export class AudioEngine extends EventTarget {
     });
   }
   _replaceAudio() {
+    this._watchStopReverb(null);
     this._mediaGeneration++;
     if (this._outputMode === 'native') {
       this._cancelMediaWait?.(); this._cancelSeekWait?.();
@@ -845,6 +863,7 @@ export class AudioEngine extends EventTarget {
     if (!this._context || !this._gain || this._source) return;
     this._source = this._context.createMediaElementSource(this.audio);
     this._source.connect(this._trackGain);
+    this._watchStopReverb(this._source);
   }
   _waitForMedia(audio, predicate, events) {
     if (predicate()) return Promise.resolve();
@@ -910,8 +929,12 @@ export class AudioEngine extends EventTarget {
     this._stopReverbOrigin = null;
     try { this._stopReverb?.cancel(); } catch {}
   }
-  _captureStopReverb() {
-    if (!this._stopReverb || !this._context || !this.isPlaying || this.audio.muted || this._outputMuted) return null;
+  _watchStopReverb(source) {
+    try { this._stopReverb?.watch?.(this._outputMode === 'webaudio' ? source || null : null); } catch {}
+  }
+  _captureStopReverb({allowEnded=false} = {}) {
+    const boundaryTail = allowEnded && (this.audio.ended || this.audio.paused) && this._intent;
+    if (!this._stopReverb || !this._context || (!this.isPlaying && !boundaryTail) || this.audio.muted || this._outputMuted) return null;
     const now = this._context.currentTime;
     const rangeLevel = this._scheduledRangeGain ? gainAtTime(this._scheduledRangeGain, now) : 1;
     const gain = this.visualState.masterGain * gainAtTime(this._trackEnvelope, now) * rangeLevel *
@@ -920,7 +943,7 @@ export class AudioEngine extends EventTarget {
     const range = this._playbackRange;
     return { position: this.currentTime, rate: this._rate, gain,
       sourceStart: range.enabled ? range.start : 0,
-      sourceLimit: range.enabled ? range.fadeTailLimit ?? range.end : this.duration,
+      sourceLimit: this._stopSourceLimit(),
       ...(this._outputMode === 'webaudio' && this._source ? { sourceNode: this._source } : {}) };
   }
   _startStopReverb(input, fadeSeconds, origin) {
@@ -929,12 +952,63 @@ export class AudioEngine extends EventTarget {
     this._stopReverbLoadId = this._loadId;
     try { Promise.resolve(this._stopReverb.start({ ...input, fadeSeconds })).catch(() => {}); } catch {}
   }
+  _stopSourceLimit() {
+    const range = this._playbackRange;
+    return Math.min(this.duration, range.enabled ? range.fadeTailLimit ?? range.end : this.duration);
+  }
+  _stopDrySeconds() {
+    if (this._outputMode === 'native' && (!this._stopReverb || this._stopReverb.hasNativeBacking?.() === false)) return STOP_TOTAL_SECONDS;
+    return STOP_DRY_SECONDS;
+  }
+  _newStopRequest(target) {
+    const request = { loadId: this._loadId, target: Math.max(0, Math.min(target, this.duration)) };
+    request.promise = new Promise(resolve => { request.resolve = resolve; });
+    this._stopRequest = request;
+    return request;
+  }
+  _stopBudget(request) {
+    request.stopEndAt = this._context.currentTime + STOP_TOTAL_SECONDS;
+    return new Promise(resolve => {
+      request.resolveBudget = resolve;
+      request.finishBudget = () => {
+        if (request.budgetDone) return;
+        request.budgetDone = true;
+        this._clearTimeout(request.budgetTimer);
+        resolve(this._stopRequest === request && !this._disposed && request.loadId === this._loadId);
+      };
+      request.budgetTimer = this._setTimeout(request.finishBudget, STOP_TOTAL_SECONDS * 1000);
+    });
+  }
+  async _completeStop(request) {
+    if (this._stopRequest !== request || request.loadId !== this._loadId || this._disposed) return;
+    try {
+      await this._resetMediaAt(request.target);
+      if (this._stopRequest !== request || request.loadId !== this._loadId || this._disposed) return;
+      this._finishStop(request, true);
+      this._setState('stopped');
+      this._emit('timeupdate');
+    } catch (error) {
+      if (this._stopRequest !== request || this._disposed) return;
+      this._finishStop(request, false);
+      this._setState('error');
+      this._emitError(error);
+    }
+  }
   _finishStop(request, completed) {
+    this._clearTimeout(request.budgetTimer);
+    if (!request.budgetDone) {
+      request.budgetDone = true;
+      request.resolveBudget?.(false);
+    }
     if (this._stopRequest === request) this._stopRequest = null;
     if (!completed) this._cancelQueuedPlay();
     request.resolve(completed);
   }
   _cancelStop() {
+    if (this._stopRequest?.fromRange && this._rangeRequest === this._stopRequest.fromRange) {
+      this._cancelRangeEnd();
+      return;
+    }
     if (this._stopRequest) this._finishStop(this._stopRequest, false);
   }
   _listen(type, callback) {
@@ -1055,8 +1129,13 @@ export class AudioEngine extends EventTarget {
     this._cancelTailRate();
     this._clearRangeTimer();
     const ending = this._releaseRangeGain() || Boolean(this._rangeRequest);
-    if (this._rangeRequest) this._clearTimeout(this._rangeRequest.timer);
+    const manual = this._rangeRequest?.manualStop;
+    if (this._rangeRequest) {
+      this._clearTimeout(this._rangeRequest.timer);
+      this._clearTimeout(this._rangeRequest.totalTimer);
+    }
     this._rangeRequest = null;
+    if (manual && this._stopRequest === manual) this._finishStop(manual, false);
     return ending;
   }
   // Transfer any attenuation already performed by the audio thread to the
@@ -1076,10 +1155,16 @@ export class AudioEngine extends EventTarget {
   }
   _rangeStopTime() {
     const range = this._playbackRange;
+    if (range.stopReverb === true) {
+      const active = this._rangeRequest;
+      if (active?.stopTime !== undefined && active.version === this._rangeVersion) return active.stopTime;
+      return Math.min(this._stopSourceLimit(), range.end + this._stopDrySeconds() * this._rate);
+    }
     return range.fadeTailLimit === undefined ? range.end : Math.min(range.fadeTailLimit, range.end + range.fadeOutSeconds * this._rate);
   }
   _rangeFadeStart() {
     const range = this._playbackRange;
+    if (range.stopReverb === true) return range.end;
     if (range.fadeTailLimit !== undefined) return range.end;
     return range.end - Math.min(range.fadeOutSeconds * this._rate, (range.end - range.start) / 2);
   }
@@ -1105,8 +1190,11 @@ export class AudioEngine extends EventTarget {
     }
     this._rangeTimer = this._setTimeout(() => { this._rangeTimer = null; this._checkPlaybackRange(); if (!this._rangeRequest) this._schedulePlaybackRange(); }, Math.max(4, remaining * 1000));
   }
-  _checkPlaybackRange() {
-    if (!this._rangeCanRun() || this._rangeRequest) return;
+  _checkPlaybackRange(allowEnded = false) {
+    const naturalEnd = allowEnded && (this.audio.ended || this.audio.paused) && this._playbackRange.stopReverb === true &&
+      this._playbackRange.enabled && !this._loop.enabled && !this._rangeDone && !this._disposed &&
+      !this._stopRequest && !this._rateRequest && this._intent;
+    if ((!this._rangeCanRun() && !naturalEnd) || this._rangeRequest) return;
     const position = this.currentTime, fadeStart = this._rangeFadeStart();
     if (position < fadeStart - 1e-9) return;
     const stopTime = this._rangeStopTime();
@@ -1115,9 +1203,23 @@ export class AudioEngine extends EventTarget {
     this._clearRangeTimer();
     this._releaseRangeGain();
     const seconds = Math.max(0, (stopTime - Math.max(position, fadeStart)) / this._rate);
-    const reverb = this._playbackRange.stopReverb === true ? this._captureStopReverb() : null;
+    const reverb = this._playbackRange.stopReverb === true ?
+      this._captureStopReverb({ allowEnded: allowEnded || this.audio.ended }) : null;
     this._rampTo(0, seconds);
     this._startStopReverb(reverb, seconds, 'marker');
+    if (this._playbackRange.stopReverb === true) {
+      request.stopEndAt = this._context.currentTime + STOP_TOTAL_SECONDS;
+      request.dryEndAt = this._context.currentTime + seconds;
+      request.stopTime = stopTime;
+      request.finish = () => this._finishReverbRange(request);
+      request.totalTimer = this._setTimeout(() => {
+        request.totalElapsed = true;
+        request.finish();
+      }, STOP_TOTAL_SECONDS * 1000);
+      this._emit('statechange');
+      request.finish();
+      return;
+    }
     this._emit('statechange');
     const finish = () => {
       if (this._rangeRequest !== request || request.loadId !== this._loadId || request.version !== this._rangeVersion || request.action !== this._action || !this._intent || this._disposed) return;
@@ -1130,6 +1232,10 @@ export class AudioEngine extends EventTarget {
   _finishPlaybackRange(request) {
     if (this._rangeDone || !this._playbackRange.enabled || this._loop.enabled || this._stopRequest || this._disposed) return;
     if (request && (this._rangeRequest !== request || request.loadId !== this._loadId || request.version !== this._rangeVersion || request.action !== this._action)) return;
+    if (request?.stopEndAt !== undefined && !request.ready) {
+      request.finish();
+      return;
+    }
     const range = this.playbackRange, loadId = this._loadId, stopTime = this._rangeStopTime();
     const nextRate = this._tailRate;
     this._tailRate = null;
@@ -1140,6 +1246,42 @@ export class AudioEngine extends EventTarget {
     if (nextRate) nextRate.resolve(this.setRate(nextRate.value));
     this._setState('segment-ended'); this._emit('timeupdate');
     this.dispatchEvent(new CustomEvent('segmentend', { detail: { ...this.snapshot, range, loadId, reason: 'playback-range' } }));
+  }
+  _finishReverbRange(request) {
+    if (this._rangeRequest !== request || request.loadId !== this._loadId || request.version !== this._rangeVersion ||
+        request.action !== this._action || !this._intent || this._disposed) return;
+    this._clearTimeout(request.timer);
+    const now = this._context.currentTime;
+    if (now >= request.stopEndAt - .001) request.totalElapsed = true;
+    if (!request.dryDone && (this.audio.ended || this.currentTime >= request.stopTime - .001 ||
+        now >= request.dryEndAt - .001 || request.totalElapsed)) {
+      request.dryDone = true;
+      this.audio.pause();
+      this._rampTo(0, 0);
+      this._stopTick();
+      if (this.currentTime > request.stopTime) {
+        try { this.audio.currentTime = request.stopTime; } catch {}
+      }
+      this._emit('statechange');
+    }
+    if (!request.totalElapsed) {
+      if (!request.dryDone) {
+        const dryRemaining = Math.min(request.dryEndAt - now, (request.stopTime - this.currentTime) / this._rate);
+        request.timer = this._setTimeout(request.finish, Math.max(4, dryRemaining * 1000));
+      }
+      return;
+    }
+    request.ready = true;
+    if (request.manualStop) {
+      const manual = request.manualStop;
+      request.manualStop = null;
+      delete manual.fromRange;
+      this._cancelRangeEnd();
+      this._rangeDone = true;
+      this._intent = false;
+      this._action++;
+      void this._completeStop(manual);
+    } else this._finishPlaybackRange(request);
   }
 
   _startTick() {
@@ -1183,7 +1325,10 @@ export class AudioEngine extends EventTarget {
     if (!this.audio.ended || this._disposed) return;
     this._cancelRateChange();
     if (this._playbackRange.enabled && !this._loop.enabled && !this._stopRequest && (this._intent || this._rangeRequest || this._rangeDone)) {
-      if (!this._rangeDone) this._finishPlaybackRange(this._rangeRequest);
+      if (!this._rangeDone && this._playbackRange.stopReverb === true) {
+        if (!this._rangeRequest) this._checkPlaybackRange(true);
+        this._rangeRequest?.finish?.();
+      } else if (!this._rangeDone) this._finishPlaybackRange(this._rangeRequest);
       return;
     }
     if (this._stopRequest) {

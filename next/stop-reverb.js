@@ -1,7 +1,12 @@
 // The room is excited only by samples from the current song. Native media stays on its original dry path.
+export const STOP_TOTAL_SECONDS = 2;
+export const STOP_DRY_SECONDS = 1.25;
+
 const roomRate = 24000;
 const seedSeconds = .16;
-const decaySeconds = .67;
+// The wet and dry parts overlap. Feeding the room ends near the stop gesture,
+// so no late syllable or beat is reintroduced as the dry level falls.
+const decaySeconds = STOP_TOTAL_SECONDS;
 const wetLevel = .23;
 const maxCompressed = 48 * 1024 * 1024;
 const maxDecoded = 48 * 1024 * 1024;
@@ -53,7 +58,7 @@ function sampleAt(view,at,format) {
 function roomResponse(input, side) {
   const lengths = (side ? [353,617,787,991] : [317,557,739,953]);
   const lines = lengths.map(length=>new Float32Array(length));
-  const feedback = lengths.map(length=>Math.pow(.001,length/(roomRate*.58)));
+  const feedback = lengths.map(length=>Math.pow(.001,length/(roomRate*1.95)));
   const head=[0,0,0,0], damped=[0,0,0,0], mix=[0,0,0,0];
   const frames = input.length + Math.ceil(roomRate*decaySeconds);
   const out = new Float32Array(frames);
@@ -114,7 +119,40 @@ const decodeLocal = encoded => {
 
 export function createStopReverb({contextFactory=newContext,getContext=()=>null,decode=decodeLocal}={}) {
   let owned=null, asset=null, voice=null, generation=0, disposed=false, impulse=null;
-  let decodeQueue=Promise.resolve();
+  let decodeQueue=Promise.resolve(), watched=null;
+  function watch(node) {
+    if (watched && watched.source===node) return true;
+    if (watched) {
+      try {watched.source.disconnect(watched.analyser);} catch {}
+      watched.analyser.disconnect();watched.sink.disconnect();watched=null;
+    }
+    if (!node || disposed || typeof node.context?.createAnalyser!=='function') return false;
+    const ctx=node.context;
+    let analyser, sink;
+    try {
+      // A permanently silent branch keeps only the most recent ~0.2s for an original
+      // compressed source that reaches EOF before a live send can open.
+      analyser=ctx.createAnalyser();
+      analyser.fftSize=Math.max(32,Math.min(32768,2**Math.ceil(Math.log2(ctx.sampleRate*.24))));
+      sink=ctx.createGain();sink.gain.value=0;
+      node.connect(analyser);analyser.connect(sink);sink.connect(ctx.destination);
+      watched={source:node,analyser,sink,since:ctx.currentTime};return true;
+    } catch {
+      if (analyser) {try {node.disconnect(analyser);} catch {} analyser.disconnect();}
+      sink?.disconnect();return false;
+    }
+  }
+  function readHistory(ctx, position, rate, sourceStart, sourceLimit, valid) {
+    if (!watched || watched.source.context!==ctx) return null;
+    const {analyser,since}=watched, samples=new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    const duration=samples.length/ctx.sampleRate;
+    // Ignore samples following a trim if a media event arrived a little later.
+    const end=duration-Math.max(0,position-sourceLimit)/rate;
+    const start=Math.max(0,duration-(ctx.currentTime-since),end-(Math.min(position,sourceLimit)-sourceStart)/rate);
+    const decoded={sampleRate:ctx.sampleRate,length:samples.length,numberOfChannels:1,getChannelData:()=>samples};
+    return makeWetBuffer(ctx,{decoded},end,start,valid);
+  }
   const context = () => getContext() || (owned ||= contextFactory());
   function cancel() {
     generation++;
@@ -149,6 +187,9 @@ export function createStopReverb({contextFactory=newContext,getContext=()=>null,
     }
     return item.decoding;
   }
+  function hasNativeBacking() {
+    return !disposed && Boolean(asset?.wave || asset?.decoded);
+  }
   function unlock() {
     if (disposed) return false;
     try {
@@ -167,9 +208,17 @@ export function createStopReverb({contextFactory=newContext,getContext=()=>null,
     const id=generation, item=asset, ctx=context(), now=ctx.currentTime, wall=performance.now();
     const fade=bounded(fadeSeconds,0,Math.max(0,(sourceLimit-position)/rate));
     const offline=typeof ctx.startRendering==='function';
-    const cutoff=now+fade, valid=()=>!disposed && generation===id && (offline || ctx.state==='running');
+    const sendSeconds=Math.min(seedSeconds,fade), cutoff=now+sendSeconds, deadline=now+STOP_TOTAL_SECONDS;
+    const valid=()=>!disposed && generation===id && (offline || ctx.state==='running');
     const onStateChange=()=>{if (!offline && ctx.state!=='running' && id===generation) cancel();};
     const nodes=[];
+    function setWetEnvelope(param,when) {
+      const peak=Math.min(gain,2)*wetLevel;
+      param.setValueAtTime(0,when);
+      param.linearRampToValueAtTime(peak,when+.007);
+      param.setValueAtTime(peak,deadline-.16);
+      param.linearRampToValueAtTime(0,deadline);
+    }
     let source=null, send=null, external=null, level=null, cleanupTimer;
     function close() {
       clearTimeout(cleanupTimer);
@@ -203,32 +252,35 @@ export function createStopReverb({contextFactory=newContext,getContext=()=>null,
         external=sourceNode; send=ctx.createGain();
         const reverb=ctx.createConvolver(); level=ctx.createGain();
         nodes.push(send,reverb,level); reverb.normalize=false;reverb.buffer=impulse.buffer;
-        const onset=Math.max(now,cutoff-seedSeconds);
+        const onset=now;
         send.gain.setValueAtTime(0,now);send.gain.setValueAtTime(0,onset);
         send.gain.linearRampToValueAtTime(1,onset+.008);send.gain.setValueAtTime(1,cutoff-.006);
         send.gain.linearRampToValueAtTime(0,cutoff);
-        level.gain.value=Math.min(gain,2)*wetLevel;
+        setWetEnvelope(level.gain,now);
         external.connect(send);send.connect(reverb);reverb.connect(level);level.connect(ctx.destination);
         const active={close};voice=active;
         if (!offline) ctx.addEventListener?.('statechange',onStateChange);
-        cleanupTimer=setTimeout(()=>{if (voice===active) {voice=null;close();}},(fade+decaySeconds+.12)*1000);
+        cleanupTimer=setTimeout(()=>{if (voice===active) {voice=null;close();}},(STOP_TOTAL_SECONDS+.12)*1000);
         return true;
       }
-      if (!item) return false;
-      const wet=await makeWetBuffer(ctx,item,Math.min(sourceLimit,position+fade*rate),Math.max(0,sourceStart),valid);
+      const backed=!!(item?.wave || item?.decoded);
+      const wet=await (backed
+        ? makeWetBuffer(ctx,item,Math.min(sourceLimit,position+sendSeconds*rate),Math.max(0,sourceStart),valid)
+        : readHistory(ctx,position,rate,sourceStart,sourceLimit,valid));
       if (!wet || !valid()) return false;
-      const target=cutoff-wet.history;
+      // At EOF only the already-developed reflections are heard. Never replay the dry ending.
+      const target=(backed ? cutoff : now)-wet.history;
       const time=Math.max(ctx.currentTime,target), offset=Math.max(0,time-target);
       // Do not emit a delayed sample after a suspended tab resumes or after a slow disk read.
-      if (performance.now()-wall>1000*(Math.max(0,fade-wet.history)+.14) || offset>=wet.buffer.duration) return false;
+      if (performance.now()-wall>160 || offset>=wet.buffer.duration || time+.007>=deadline-.16) return false;
       source=ctx.createBufferSource(); level=ctx.createGain();nodes.push(source,level);
       source.buffer=wet.buffer;
-      level.gain.setValueAtTime(0,time);level.gain.linearRampToValueAtTime(Math.min(gain,2)*wetLevel,time+.007);
+      setWetEnvelope(level.gain,time);
       source.connect(level);level.connect(ctx.destination);
       const active={close};voice=active;
       if (!offline) ctx.addEventListener?.('statechange',onStateChange);
       source.onended=()=>{if (voice===active) {voice=null;close();}};
-      source.start(time,offset);
+      source.start(time,offset,Math.min(wet.buffer.duration-offset,deadline-time));
       return true;
     } catch {
       close(); if (valid()) voice=null;
@@ -236,8 +288,8 @@ export function createStopReverb({contextFactory=newContext,getContext=()=>null,
     }
   }
   function dispose() {
-    disposed=true; cancel();asset=null;impulse=null;
+    disposed=true; cancel();watch(null);asset=null;impulse=null;
     if (owned) {try {owned.close()?.catch?.(()=>{});} catch {} owned=null;}
   }
-  return {prepare,unlock,start,cancel,dispose};
+  return {prepare,hasNativeBacking,watch,unlock,start,cancel,dispose};
 }
