@@ -38,15 +38,18 @@
   }
   #player-card .mixer-layout #sound-mixer {margin:0 0 16px;--mixer-travel:clamp(85px,13vh,129px);}
   #player-card .mixer-deck-content {
-    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);
     grid-template-areas:"time status" "wave wave" "edit edit" "play play";
     align-items:center;
   }
   #player-card .mixer-deck-content .timeline-labels {
     grid-area:time;display:flex;flex-direction:column;align-items:flex-start;gap:3px;
-    min-width:0;margin:0 0 10px;text-align:left;
+    align-self:start;min-width:0;margin:0 0 10px;text-align:left;
   }
-  #player-card .clock-caption-slot {width:auto;min-height:20px;place-items:start;}
+  /* The caption and shortcut feedback share one line above the timer. */
+  #player-card .clock-caption-slot {width:100%;min-height:max(28px,1.75rem);place-items:center start;}
+  #player-card .clock-caption-slot .shortcut-readout {flex-wrap:nowrap;white-space:nowrap;}
+  #player-card .clock-caption-slot .shortcut-detail {overflow:hidden;text-overflow:ellipsis;}
   #player-card .clock-caption-slot .clock-caption {font-size:12px;line-height:1.4;}
   #player-card .clock-caption #current-rate {padding:2px 5px;font-size:11px;}
   #player-card .timeline-labels .playback-clock {margin:0;line-height:1;font-variant-numeric:tabular-nums;}

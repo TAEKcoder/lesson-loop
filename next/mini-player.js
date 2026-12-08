@@ -239,7 +239,11 @@ export function createMiniPlayer({button, template, read, clock, renderWallClock
     syncWeekFields(state);
     view.practice?.sync();
     setText(view.range, state.range);
-    setText(view.state, owner.getElementById('playback-state').textContent);
+    const status = owner.getElementById('playback-state').textContent;
+    if (view.state.textContent !== status) {
+      view.state.textContent = view.state.title = status;
+      view.state.scrollTop = 0;
+    }
     setText(view.duration, owner.getElementById('duration').textContent);
     view.main.classList.toggle('warmup', state.warmup);
     const legacyMarker = owner.getElementById('add-stop-marker');

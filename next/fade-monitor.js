@@ -1,7 +1,7 @@
 /** The cap and the illuminated rail follow the transport's linear gain envelope. */
-export function createFadeMonitor(monitor) {
+export function createFadeMonitor(monitor, label = monitor.querySelector('#fade-status')) {
   const cap=monitor.querySelector('.fade-fader-carriage'),fill=monitor.querySelector('#fade-fill');
-  const number=monitor.querySelector('#fade-value'),label=monitor.querySelector('#fade-status');
+  const number=monitor.querySelector('#fade-value');
   const motionPreference=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   let ramp=null, animations=[];
 

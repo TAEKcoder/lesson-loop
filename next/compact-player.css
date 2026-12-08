@@ -187,13 +187,14 @@
   bottom:max(4px,env(safe-area-inset-bottom)); max-width:calc(100vw - 12px);
   padding:3px 10px; border-radius:12px; font-size:12px; line-height:16px; overflow-wrap:anywhere;
 }
+/* Shortcut confirmations temporarily use the playback status's space. */
+.compact-session #player-card .player-main:has(.shortcut-feedback[data-phase]) #playback-state { visibility:hidden; }
 @container playback-pane (max-width:496px) {
   .compact-session #player-card .clock-caption-slot { align-self:center; }
   .compact-session #player-card .shortcut-feedback[data-phase] { top:50%; bottom:auto; translate:0 -50%; }
   .compact-session #player-card .shortcut-readout { gap:4px; padding:2px 5px; font-size:12px; line-height:16px; }
   .compact-session #player-card .shortcut-readout strong { font-size:12px; }
   .compact-session #player-card .shortcut-readout .shortcut-phase { font-size:10px; }
-  .compact-session #player-card .player-main:has(.shortcut-feedback[data-phase]) #playback-state { visibility:hidden; }
 }
 @container playback-pane (max-width:324px) {
   /* The selected range stays visible in the week rail. Keep the live-region
@@ -202,8 +203,10 @@
     position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
   }
 }
-@container playback-pane (max-width:225px) {
+@container playback-pane (max-width:260px) {
   .compact-session #player-card .timeline-labels:has(.shortcut-feedback[data-phase]) .time-total { visibility:hidden; }
+}
+@container playback-pane (max-width:225px) {
   .compact-session #player-card .shortcut-readout { max-width:calc(100cqw - 105px); justify-content:start; }
 }
 @media (forced-colors:none) {

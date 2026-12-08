@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.65';
+import AudioEngine from './audio-engine.js?v=1.7.66';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -123,7 +123,7 @@ const modeMotion=createPlayerModeMotion($('player-card'));
 const showShortcut=createShortcutFeedback($('shortcut-feedback'));
 let shortcutRevision=0,rateChoice=0,weekSelection=null;
 function clearShortcut(){++shortcutRevision;showShortcut('');}
-const paintFadeMonitor=createFadeMonitor($('fade-monitor'));
+const paintFadeMonitor=createFadeMonitor($('fade-monitor'),$('fade-status'));
 const coverLinkEditor=createCoverLinkEditor($('cover-review'),saveManualCover);
 const albumCover=createAlbumCoverDisplay($('record-art'),readAlbumArt,findOnlineCover,drawWaveform,updateCoverReview);
 let homeOpen=true,homeNeedsLoad=true,homeStop=Promise.resolve(),navigationId=0;
