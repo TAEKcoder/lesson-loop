@@ -23,7 +23,7 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.60';
+import AudioEngine from './audio-engine.js?v=1.7.61';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
@@ -35,25 +35,12 @@ import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
 import { readWeekRecords, parseWeekRecord, mergeWeekRecordFields, normalizeLibrary, allLibraryTracks, getTrackVolumePercent, validateBackup, reconcileWeekStops, updateFilenameTitle, repairFilenameTitles, sameSourceRecording, setTrackSource } from './library-model.js';
 import { pendingRepeatKey, readLibrary, saveLibrary, withStoredWeekRecords, withStoredTrackSettings, getAudio, putAudio, deleteAudio, restoreLibrary, parseTime, formatTime, inspectAudio, hasDetailedWaveform, makeWaveform } from './storage.js';
 const $ = (id) => document.getElementById(id);
-// Share the four original week cards (including a partially edited time) across window sizes.
-const wideWeeks=window.matchMedia('(min-width:1101px) and (min-height:501px), (min-width:1441px)');
-function placeWeekStrip(){
- const deck=$('player-deck'),rail=$('weeks-section').parentElement;
- const main=deck.querySelector('.player-main'),divider=main.querySelector('.player-divider');
- const wide=wideWeeks.matches&&!$('player-card').classList.contains('is-empty-player')&&!$('weeks-section').classList.contains('hidden');
- const host=wide?main:deck, before=wide?divider.nextElementSibling:main;
- if(rail.parentElement===host)return;
- const field=rail.contains(document.activeElement)?document.activeElement:null;
- const cursor=typeof field?.selectionStart==='number' ? [field.selectionStart,field.selectionEnd,field.selectionDirection] : null;
- const draft=field?.matches('.week-time-inline input') ? field.value : null;
- host.insertBefore(rail,before);
- if(field?.isConnected){
-   if(draft!==null)field.value=draft;
-   field.focus({preventScroll:true});
-   if(cursor)field.setSelectionRange(...cursor);
- }
+// The same panel holds the lesson weeks below the deck or the warmup playlist beside it.
+const weekRail=$('weeks-section').parentElement, playerMain=$('player-deck').querySelector('.player-main');
+function placeWeekRail(warmup){
+ if(warmup && playerMain.previousElementSibling!==weekRail)playerMain.before(weekRail);
+ else if(!warmup && playerMain.nextElementSibling!==weekRail)playerMain.after(weekRail);
 }
-wideWeeks.addEventListener('change',placeWeekStrip);
 const desktopTools=bindDesktopTools(document,()=>isWarmup());
 const sampleDeckWaveform=createWaveformSampler();
 const waveVolume=$('wave-track-volume');
@@ -477,6 +464,7 @@ function render(){
   $('back-to-class').textContent=label;
   $('back-to-class').title=target?target.name+' 선생님 수업으로 돌아가기':'수업할 선생님 선택';
   $('weeks-section').classList.toggle('hidden',isWarmup());
+  placeWeekRail(isWarmup());
   $('track-title').textContent=song?.title||(isWarmup()?'준비운동곡을 추가하세요':'새로운 수업을 준비하세요');
   $('compact-class-owner').textContent=isWarmup()?'':t.name+' 선생님 · ';
   $('track-artist-name').textContent=song ? (song.artist || '아티스트 미등록') : (isWarmup()?'원하는 순서로 이어서 재생하세요':'음원을 추가하고 주차별 구간을 설정해 보세요');
@@ -703,7 +691,6 @@ function renderEmptyPlayer(){
  const card=$('player-card'),deck=$('player-deck');
  card.classList.toggle('is-empty-player',empty);
  if(empty)desktopTools.close();
- placeWeekStrip();
  $('lesson-record-week').hidden=!empty||isWarmup();
  $('empty-record-count-field').hidden=!empty||isWarmup();
  $('lesson-record-heading').textContent=empty?'수업 기록':`${library.selectedWeek+1}주차 수업 기록`;

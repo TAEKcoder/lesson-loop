@@ -1,11 +1,10 @@
-/* In a shared-screen window, weeks and the transport keep their places.
-   Secondary controls return in their usual places as the playback pane grows. */
+/* Compact main window. The warmup playlist sits beside the transport. */
 @media (max-width:1100px), (max-height:500px) and (max-width:1440px) {
   #player-deck {
     --compact-rail:clamp(116px,22vw,180px);
     --edge:clamp(8px,2.6vw,23px);
   }
-  #player-card:not(.is-empty-player) #player-deck.player-layout:has(#weeks-section) {
+  #player-card:not(.is-empty-player) #player-deck.player-layout:has(#weeks-section.hidden) {
     grid-template-columns:var(--compact-rail) minmax(0,1fr);
   }
   #player-card #player-deck .player-weeksrail {
@@ -13,7 +12,19 @@
   }
   #player-card .player-weeksrail .section-heading { margin:0 4px 4px; }
   #player-card .player-weeksrail .section-heading h2 { font-size:12px; line-height:1.4; }
-  #player-card .player-weeksrail .week-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:3px; }
+  #player-card #player-deck > .player-weeksrail:has(#weeks-section:not(.hidden)) {
+    container:lesson-weeks / inline-size;
+    padding:6px var(--edge) 8px;
+  }
+  #player-card .player-weeksrail #week-grid {
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-items:start;
+  }
+  @container lesson-weeks (max-width:480px) {
+    #player-card .player-weeksrail #week-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  }
+  @container lesson-weeks (max-width:236px) {
+    #player-card .player-weeksrail #week-grid {grid-template-columns:minmax(0,1fr);}
+  }
   #player-card .week-entry { --week-head-x:5px; --week-head-y:3px; }
   #player-card .player-weeksrail .week-entry .week-card {
     display:grid; align-content:center; justify-content:stretch; gap:1px; height:auto;

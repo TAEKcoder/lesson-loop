@@ -8,7 +8,7 @@
 - Original user music stays in IndexedDB or local backup files. Never include it in published assets. QA fixtures and pages must be outside the deployable `dist/` before packaging.
 - Every playback fix must cover real source timing, not only playhead UI and mocks. Preserve native 0.8x pitch and the requested rate across decoder resets.
 
-- Layout preference: preserve the original outer teacher-sidebar and main-content layout. Place week buttons only inside the player card's left grid column, rather than introducing a global week rail or moving the teacher sidebar.
+- Layout preference: preserve the original outer teacher-sidebar and main-content layout. Keep the main window’s week cards at the bottom of the lesson player. The separate mini player keeps its own week layout.
 - Loudness correction is opt-in and defaults to 0 dB. Do not equate a UI100% value with another app's internal output gain, and do not raise the user's current volume automatically.
 
 - Fade visuals represent the transport envelope and follow the audio context clock. Keep them display-only; do not add fake audio signal levels or alter the audio path for animation. Keep a separate visible mute indication.

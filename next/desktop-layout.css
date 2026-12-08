@@ -1,4 +1,4 @@
-/* A desktop deck keeps song information, week selection and playback in reading order.
+/* A desktop deck keeps song information, playback and week selection in reading order.
    The compact deck and the separate mini window have their own layouts. */
 @media (min-width:1101px) and (min-height:501px), (min-width:1441px) {
   #player-card {

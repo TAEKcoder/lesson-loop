@@ -1,0 +1,328 @@
+/* Compact main window. The warmup playlist sits beside the transport. */
+@media (max-width:1100px), (max-height:500px) and (max-width:1440px) {
+  #player-deck {
+    --compact-rail:clamp(116px,22vw,180px);
+    --edge:clamp(8px,2.6vw,23px);
+  }
+  #player-card:not(.is-empty-player) #player-deck.player-layout:has(#weeks-section.hidden) {
+    grid-template-columns:var(--compact-rail) minmax(0,1fr);
+  }
+  #player-card #player-deck .player-weeksrail {
+    display:block; padding:8px clamp(4px,.8vw,9px); scrollbar-gutter:auto;
+  }
+  #player-card .player-weeksrail .section-heading { margin:0 4px 4px; }
+  #player-card .player-weeksrail .section-heading h2 { font-size:12px; line-height:1.4; }
+  #player-card #player-deck > .player-weeksrail:has(#weeks-section:not(.hidden)) {
+    container:lesson-weeks / inline-size;
+    padding:6px var(--edge) 8px;
+  }
+  #player-card .player-weeksrail #week-grid {
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-items:start;
+  }
+  @container lesson-weeks (max-width:480px) {
+    #player-card .player-weeksrail #week-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  }
+  @container lesson-weeks (max-width:236px) {
+    #player-card .player-weeksrail #week-grid {grid-template-columns:minmax(0,1fr);}
+  }
+  #player-card .week-entry { --week-head-x:5px; --week-head-y:3px; }
+  #player-card .player-weeksrail .week-entry .week-card {
+    display:grid; align-content:center; justify-content:stretch; gap:1px; height:auto;
+    min-height:clamp(50px,6.8vh,61px); padding:3px var(--week-head-x); border-radius:7px;
+    background:transparent;
+  }
+  #player-card .player-weeksrail .week-entry .week-card.active {
+    background:var(--album-selected,rgba(214,129,153,.16));
+  }
+  #player-card .player-weeksrail .week-entry :is(.week-card-top,.week-card-bottom) { display:none; }
+  #player-card .week-heading-space { height:23px; }
+  #player-card .week-entry-heading {
+    top:calc(50% - 25px); left:var(--week-head-x); right:auto; justify-content:flex-start; gap:3px;
+  }
+  #player-card .week-entry-heading .week-name { font-size:12px; line-height:16px; }
+  #player-card .week-attendance-field { min-height:24px; border-radius:4px; gap:1px; padding:0 2px; font-size:11px; }
+  #player-card .week-attendance-field input { width:3ch; min-height:22px; padding:0; font-size:12px; line-height:15px; }
+  #player-card .player-weeksrail .week-card .week-times {
+    display:flex; align-items:baseline; flex-wrap:nowrap; justify-content:flex-start; gap:1px;
+    margin:0; font-size:clamp(11px,1.8vw,15px); line-height:1.24; letter-spacing:-.035em; white-space:nowrap;
+  }
+  #player-card:not(.is-empty-player) .player-weeksrail .week-times i { display:inline; height:auto; margin:0; font-size:inherit; line-height:inherit; }
+  #player-card .week-entry .week-edit-shortcut {
+    top:0; bottom:auto; right:0; width:28px; height:26px; min-width:0; min-height:0;
+    padding:6px; border:0; border-radius:5px; transform:none;
+  }
+  #player-card .week-entry:not(:has(.week-card.active)):not(:hover):not(:focus-within) .week-edit-shortcut { opacity:.58; }
+  #player-card .week-entry.is-editing-time { gap:3px; padding:3px var(--week-head-x) 5px; border-radius:9px; }
+  #player-card .week-time-inline { gap:5px; }
+  #player-card .week-time-inline input { height:26px; font-size:13px; }
+  #player-card .week-time-actions button { min-height:25px; }
+
+  #player-card:not(.is-empty-player) #player-deck .player-main {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; align-items:center;
+    min-width:0; padding:8px var(--edge);
+  }
+  #player-card:not(.is-empty-player) .player-main .player-top {
+    grid-area:1/1/2/-1; display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto;
+    grid-template-areas:"sleeve title" "sleeve artist"; align-items:center;
+    gap:0 9px; min-height:0; height:auto; margin:0; padding:0;
+  }
+  #player-card:not(.is-empty-player) .player-top .record-art { --sleeve:clamp(38px,5.8vw,62px); grid-area:sleeve; align-self:center; margin:0; }
+  #player-card:not(.is-empty-player) .player-top .song-heading { display:contents; }
+  #player-card:not(.is-empty-player) .song-heading #track-title,
+  #player-card:not(.is-empty-player) .song-heading #track-artist {
+    min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block;
+    width:auto; max-width:100%; line-height:1.2;
+  }
+  #player-card:not(.is-empty-player) .song-heading #track-title { grid-area:title; align-self:end; font-size:clamp(17px,3.35vw,30px); }
+  #player-card:not(.is-empty-player) .song-heading #track-artist { grid-area:artist; align-self:start; font-size:clamp(11px,1.8vw,15px); }
+  #player-card #compact-class-owner, #player-card .player-main .player-divider, #player-card .track-toolbar .mini-label { display:none; }
+  #player-card .record-art #refresh-cover { font-size:11px; min-height:22px; bottom:-5px; left:0; }
+  #player-card:not([data-tools-open=true]) .record-art #refresh-cover { display:none; }
+  #player-card:not(.is-empty-player) .player-top .song-actions,
+  #player-card:not(.is-empty-player) .player-top .quality-row,
+  #player-card:not(.is-empty-player) .player-top .track-toolbar { display:none; }
+  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .track-toolbar {
+    grid-area:3/1/4/-1; display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:6px 0 2px;
+  }
+  #player-card .track-toolbar .open-playlist { min-height:30px; padding:3px 7px; font-size:12px; }
+  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .quality-row { display:flex; flex-wrap:wrap; grid-area:4/1/5/-1; margin:5px 0; }
+  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading #file-meta { display:inline; }
+  #player-card[data-tools-open=true]:not(.is-empty-player) .player-top .song-actions { display:flex; grid-area:5/1/6/-1; margin:4px 0; justify-self:start; }
+  #player-deck #speaker-status { display:flex; align-items:center; max-width:100%; width:fit-content; border-radius:8px; }
+  #player-deck .speaker-clock { gap:1px; padding:4px 6px; }
+  #player-deck .speaker-clock-label { font-size:10px; }
+  #player-deck #current-clock { font-size:22px; }
+  #player-deck #aux-standby-toggle { min-height:36px; padding:3px 6px; gap:4px; width:auto; border-radius:7px; }
+  #player-deck .aux-standby-copy { line-height:1.2; font-size:11px; }
+  #player-deck :is(#aux-standby-countdown,#aux-standby-last) { font-size:10px; }
+
+  #player-card:not(.is-empty-player) .player-main :is(.timeline-labels,.playback-meta) { display:contents; }
+  #player-card .player-main .playback-clock {
+    grid-area:2/1/3/2; justify-self:start; align-self:baseline;
+    display:flex; flex-flow:row nowrap; align-items:baseline; gap:4px; margin:6px 0 3px; line-height:1;
+  }
+  #player-card .player-main .playback-clock #current-time { font-size:clamp(39px,13.7cqw,77px); line-height:1; }
+  #player-card .player-main .playback-clock :is(.time-total,#duration) { font-size:clamp(11px,3.1cqw,17px); line-height:1; }
+  #player-card .player-main .playback-meta #playback-state {
+    grid-area:2/2/3/3; justify-self:end; align-self:center; max-width:min(31cqw,164px); margin:0;
+    line-height:1.3; font-size:11px; text-align:right; overflow-wrap:anywhere; white-space:normal;
+  }
+  #player-card .clock-caption-slot { grid-area:2/1/3/-1; align-self:end; justify-self:end; width:auto; min-height:0; height:0; position:relative; z-index:3; }
+  #player-card .clock-caption-slot .clock-caption, #player-card #active-week-tag { display:none; }
+  #player-card .shortcut-feedback[data-phase] { position:absolute; bottom:0; right:0; max-width:none; width:max-content; }
+  #player-card .player-main .playback-meta .wave-track-level { grid-area:3/1/4/2; max-width:100%; margin:2px 0 4px; }
+  #player-card .player-main #wave-trim-open { grid-area:3/2/4/-1; justify-self:end; margin:2px 0 4px; }
+  #player-card .player-main .waveform-wrap { grid-area:4/1/5/-1; height:clamp(27px,5.5vw,56px); margin:3px 0 5px; border-radius:5px; }
+  #player-card.wave-trim-active .player-main .waveform-wrap { height:80px; }
+  #player-card .player-main #wave-trim-form { grid-area:5/1/6/-1; margin:3px 0; }
+  #player-card .player-main .week-range-tools {
+    grid-area:7/1/8/-1; justify-content:flex-start; flex-wrap:wrap; gap:4px 7px; margin:3px 0;
+  }
+  #player-card .timeline-labels .range-summary { min-height:0; font-size:12px; }
+  #player-card .week-range-tools .week-stop-control { min-height:27px; padding:2px 6px; font-size:11px; }
+  #player-card #player-deck .transport {grid-area:6/1/7/-1; min-width:0; padding:4px 0; margin:0;}
+  #player-card #player-deck .transport-tools button { display:inline-flex; align-items:center; flex-flow:row nowrap; gap:3px; min-height:29px; padding:3px 6px; font-size:12px; }
+  #player-card #player-deck .transport-tools button svg { width:13px; height:13px; }
+  #player-card #player-deck .play-button {
+    display:grid; place-items:center; gap:0; padding:0; flex:none;
+    width:var(--play-size); height:var(--play-size); min-width:0; min-height:0; border-radius:50%;
+    color:var(--album-on-accent,#281b20);
+  }
+  #player-card #player-deck .play-button svg { width:21px; height:21px; margin:0; }
+  #player-card .play-button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  #player-card .player-main .warmup-queue-controls { grid-area:8/1/9/-1; margin:5px 0; padding:7px; }
+  #player-card .player-main .fade-monitor { grid-area:9/1/10/-1; margin:5px 0; padding:7px 9px; }
+  #player-card .player-main .player-footer { grid-area:10/1/11/-1; flex-wrap:wrap; min-height:0; padding:5px 0 0; gap:4px; font-size:11px; }
+
+  /* Tiers use the actual pane after the sidebars take their space. An open
+     tools menu overrides these folds; an active trim editor always keeps its controls. */
+  @container playback-pane (max-width:900px) {
+    #player-card:not([data-tools-open=true]) .player-footer { display:none; }
+    #player-card:not([data-tools-open=true]) #player-deck .transport-tools :is(#seek-start,#seek-end) { display:none; }
+  }
+  @container playback-pane (max-width:780px) {
+    #player-card:not([data-tools-open=true]) .fade-monitor { display:none; }
+    #player-card:not([data-tools-open=true]):not(.wave-trim-active) .playback-meta :is(.wave-track-level,#wave-trim-open) { display:none; }
+  }
+  @container playback-pane (max-width:690px) {
+    #player-card:not([data-tools-open=true]) .player-main .week-range-tools { display:none; }
+  }
+  @container playback-pane (max-width:600px) {
+    #player-card:not([data-tools-open=true]) #player-deck .transport-tools #restart,
+    #player-card:not([data-tools-open=true]) .warmup-queue-controls { display:none; }
+  }
+  @container playback-pane (max-width:324px) {
+    #player-card .player-main .playback-meta #playback-state { display:none; }
+    #player-card .player-main .playback-clock { grid-column:1/-1; }
+    #player-card .shortcut-readout { max-width:80cqw; }
+    #player-card[data-tools-open=true] .player-main .transport { row-gap:6px; }
+    #player-card .week-range-tools .week-stop-control kbd { display:none; }
+    #player-card .wave-track-level { width:min(100%,136px); }
+  }
+  /* Keep secondary controls folded beside a video call in a short window. */
+  @media (max-height:370px) {
+    #player-card:not([data-tools-open=true]) .player-main :is(.fade-monitor,.player-footer,.week-range-tools,.warmup-queue-controls),
+    #player-card:not([data-tools-open=true]) #player-deck .transport-tools :is(#seek-start,#seek-end,#restart),
+    #player-card:not([data-tools-open=true]):not(.wave-trim-active) .playback-meta :is(.wave-track-level,#wave-trim-open) { display:none; }
+    #player-card:not([data-tools-open=true]) .player-main .playback-clock #current-time { font-size:clamp(39px,13.7cqw,60px); }
+    #player-card:not([data-tools-open=true]):not(.wave-trim-active) .player-main .waveform-wrap { height:clamp(27px,5.5vw,38px); }
+    #player-card:not(.is-empty-player) .player-top .record-art { --sleeve:clamp(38px,5.8vw,48px); }
+  }
+  @media (pointer:coarse) {
+    #player-card .week-entry-heading { top:calc(50% - 28px); }
+    #player-card .player-weeksrail .week-entry .week-card { min-height:56px; }
+    #player-card .week-attendance-field { min-height:26px; }
+    #player-card .week-attendance-field input { font-size:16px; }
+    #player-card #player-deck .transport { --play-size:44px; }
+    #player-card #player-deck :is(#pause-playback,.segmented button) { min-height:42px; }
+  }
+}
+
+/* The strip and the compact deck use the same album-derived materials. Keep
+   paint separate from sizing so switching playback modes never moves a control. */
+.compact-session {
+  --deck-ink:var(--album-text,var(--text));
+  --deck-muted:var(--album-muted,var(--muted));
+  --deck-accent:var(--album-accent,var(--accent));
+  --deck-base:var(--album-bg,var(--bg));
+  --deck-surface:var(--album-surface,var(--surface));
+  --deck-line:color-mix(in srgb,var(--deck-ink) 13%,transparent);
+  --deck-well:color-mix(in srgb,var(--deck-base) 75%,transparent);
+  --deck-tint:color-mix(in srgb,var(--deck-accent) 20%,var(--deck-well));
+  --deck-glow:radial-gradient(ellipse at 24% -12%,color-mix(in srgb,var(--deck-accent) 22%,transparent),transparent 65%);
+}
+.compact-session .sidebar-heading #compact-clock { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.compact-session #compact-clock .clock-seconds { font-size:.8em; font-weight:600; color:var(--deck-muted); }
+.compact-session ~ #toast:not(.error) {
+  bottom:max(4px,env(safe-area-inset-bottom)); max-width:calc(100vw - 12px);
+  padding:3px 10px; border-radius:12px; font-size:12px; line-height:16px; overflow-wrap:anywhere;
+}
+@container playback-pane (max-width:496px) {
+  .compact-session #player-card .clock-caption-slot { align-self:center; }
+  .compact-session #player-card .shortcut-feedback[data-phase] { top:50%; bottom:auto; translate:0 -50%; }
+  .compact-session #player-card .shortcut-readout { gap:4px; padding:2px 5px; font-size:12px; line-height:16px; }
+  .compact-session #player-card .shortcut-readout strong { font-size:12px; }
+  .compact-session #player-card .shortcut-readout .shortcut-phase { font-size:10px; }
+  .compact-session #player-card .player-main:has(.shortcut-feedback[data-phase]) #playback-state { visibility:hidden; }
+}
+@container playback-pane (max-width:324px) {
+  /* The selected range stays visible in the week rail. Keep the live-region
+     detail accessible while making room for the short confirmation. */
+  .compact-session #player-card .shortcut-readout .shortcut-detail {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+}
+@container playback-pane (max-width:225px) {
+  .compact-session #player-card .timeline-labels:has(.shortcut-feedback[data-phase]) .time-total { visibility:hidden; }
+  .compact-session #player-card .shortcut-readout { max-width:calc(100cqw - 105px); justify-content:start; }
+}
+@media (forced-colors:none) {
+  .compact-session ~ #toast:not(.error) {
+    background:color-mix(in srgb,var(--album-surface,var(--surface)) 94%,var(--album-accent,var(--accent)));
+    border-color:var(--hairline); color:var(--album-text,var(--text)); box-shadow:0 2px 8px #0004;
+  }
+  .compact-session #player-card .shortcut-readout { color:var(--deck-ink); background:var(--deck-base); border-color:var(--deck-line); }
+  .compact-session #player-card .shortcut-detail { color:var(--deck-muted); }
+  .compact-session .sidebar {
+    border-bottom-color:var(--deck-line);
+    background:linear-gradient(110deg,color-mix(in srgb,var(--deck-accent) 9%,transparent),transparent 80%),var(--deck-base);
+  }
+  .compact-session .sidebar-heading :is(#toggle-sidebar,#compact-return-lesson,#warmup-nav,#compact-tools) { border-radius:999px; }
+  .compact-session:not(.compact-warmup) .sidebar-heading #toggle-sidebar,
+  .compact-session .sidebar-heading :is(#warmup-nav[aria-pressed=true],#compact-tools[aria-expanded=true]) {
+    color:var(--deck-ink); background:var(--deck-tint); border-color:var(--deck-line);
+  }
+  .compact-session #player-card:not(.is-empty-player) {
+    background:var(--deck-glow),linear-gradient(150deg,var(--deck-surface),transparent),var(--deck-base);
+    border-color:var(--deck-line);
+    box-shadow:inset 0 1px rgb(255 255 255 / 6%),0 12px 28px -21px #000b;
+  }
+  .compact-session #player-card .player-art-background::after {
+    background:var(--deck-glow),linear-gradient(140deg,color-mix(in srgb,var(--deck-base) 55%,transparent),
+      color-mix(in srgb,var(--deck-base) 88%,transparent) 80%);
+  }
+  .compact-session #player-card #player-deck .player-weeksrail {
+    background:color-mix(in srgb,var(--deck-base) 61%,transparent);
+    border-right-color:var(--deck-line);
+  }
+  .compact-session #player-card .player-weeksrail :is(.section-heading h2,#compact-warmup-heading) { color:var(--deck-muted); }
+  .compact-session #player-card .player-weeksrail :is(.week-entry .week-card,#compact-warmup-list button) { border-radius:9px; }
+  .compact-session #player-card .player-weeksrail :is(.week-card.active,#compact-warmup-list button[aria-pressed=true]) {
+    background:var(--deck-tint); border-color:var(--deck-line);
+    box-shadow:inset 2px 0 var(--deck-accent),inset 0 1px rgb(255 255 255 / 5%);
+  }
+  .compact-session #player-card #week-grid .week-edit-shortcut { background:transparent; color:var(--deck-muted); }
+  .compact-session #player-card .week-attendance-field {
+    background:color-mix(in srgb,var(--deck-base) 45%,transparent); border-color:var(--deck-line); border-radius:5px;
+  }
+  .compact-session #player-card .record-art .album-cover { box-shadow:0 2px 7px rgb(0 0 0 / 35%); }
+  .compact-session #player-card .song-heading #track-artist,
+  .compact-session #player-card .playback-clock :is(.time-total,#duration),
+  .compact-session #player-card .playback-meta #playback-state { color:var(--deck-muted); }
+  .compact-session #player-card .player-main .waveform-wrap {
+    border-color:var(--deck-line); border-radius:8px; background:var(--deck-well);
+    box-shadow:inset 0 1px 3px rgb(0 0 0 / 18%);
+  }
+  .compact-session #player-card .player-main .play-button {
+    border-radius:999px; background:linear-gradient(to bottom,rgb(255 255 255 / 13%),transparent 70%),var(--deck-accent);
+    color:var(--album-on-accent,#281b20);
+    box-shadow:inset 0 1px rgb(255 255 255 / 26%),0 2px 5px rgb(0 0 0 / 20%);
+  }
+  .compact-session #player-card #player-deck .speed-control .segmented {
+    position:relative; isolation:isolate; border-radius:10px; background:var(--deck-well);
+    box-shadow:inset 0 0 0 1px var(--deck-line);
+  }
+  /* Equal grid cells let a single thumb follow the real playback rate. */
+  .compact-session #player-card .speed-control .segmented::before {
+    content:""; position:absolute; z-index:-1; top:2px; bottom:2px; left:2px; width:calc(50% - 3px);
+    border-radius:8px; pointer-events:none; background:color-mix(in srgb,var(--deck-ink) 89%,var(--deck-accent));
+    box-shadow:inset 0 1px rgb(255 255 255 / 38%),0 1px 3px #0004;
+  }
+  .compact-session #player-card .segmented:not(:has([aria-pressed=true]))::before { opacity:0; }
+  .compact-session #player-card .segmented:has([data-rate="0.8"][aria-pressed=true])::before { transform:translateX(calc(100% + 2px)); }
+  .compact-session #player-card #player-deck .speed-control [data-rate] {
+    color:var(--deck-muted); background:transparent; border-color:transparent; border-radius:8px; box-shadow:none;
+  }
+  .compact-session #player-card #player-deck .speed-control [aria-pressed=true] { color:var(--deck-base); font-weight:750; }
+  @media (hover:hover) {
+    .compact-session #player-card .player-weeksrail :is(.week-card:not(.active),#compact-warmup-list button[aria-pressed=false]):hover:enabled,
+    .compact-session #player-card #week-grid .week-edit-shortcut:hover:enabled,
+    .compact-session .sidebar-heading :is(#toggle-sidebar,#compact-tools,#warmup-nav):hover:enabled {
+      background:color-mix(in srgb,var(--deck-ink) 10%,transparent); color:var(--deck-ink);
+    }
+    .compact-session #player-card .player-main .play-button:hover:enabled { background:color-mix(in srgb,var(--deck-accent) 88%,white); }
+  }
+  .compact-session :is(.sidebar-heading,#player-deck) :is(button,input):focus-visible {
+    outline:2px solid var(--deck-accent); outline-offset:-2px;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .compact-session #player-card .record-art .vinyl { animation:spin 9s linear infinite paused; }
+  .compact-session #player-card.is-playing .record-art .vinyl { animation-play-state:running; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .compact-session #player-card .record-art .vinyl { animation:none; }
+  .compact-session ~ #toast:not(.error) { transition:none; }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .compact-session .sidebar, .compact-session #player-card:not(.is-empty-player),
+  .compact-session #player-card #player-deck .player-weeksrail,
+  .compact-session #player-card .player-main .waveform-wrap {
+    transition:background-color 180ms ease-out,border-color 180ms ease-out;
+  }
+  .compact-session #player-card .speed-control .segmented::before {
+    transition:transform 165ms cubic-bezier(.22,.72,.26,1);
+  }
+  .compact-session #player-card .player-weeksrail :is(.week-card,#compact-warmup-list button) {
+    transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease;
+  }
+  .compact-session #player-deck .transport button:enabled { transition:scale 115ms ease-out,background-color 150ms ease,color 130ms ease; }
+  .compact-session #player-deck .transport button:enabled:active { scale:.96; }
+}
+@media (forced-colors:active) {
+  .compact-session #player-card .player-weeksrail [aria-pressed=true],
+  .compact-session #player-card .speed-control [aria-pressed=true],
+  .compact-session #player-card #loop[aria-pressed=true] {
+    outline:2px solid Highlight; outline-offset:-2px;
+  }
+}

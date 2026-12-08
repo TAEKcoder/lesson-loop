@@ -1,5 +1,5 @@
 {
-  "version": "1.7.60",
-  "url": "/releases/1.7.60/index.html",
-  "summary": "구간 끝 슬라이더를 제거했습니다. 주차만 재생과 1주차부터 복습은 주차 카드에 저장한 끝 시간까지 재생합니다."
+  "version": "1.7.61",
+  "url": "/releases/1.7.61/index.html",
+  "summary": "본창의 주차 카드를 플레이어 맨 아래로 옮겼습니다."
 }
