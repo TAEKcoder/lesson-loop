@@ -32,7 +32,8 @@ def main():
     if agent_pid() is not None:
         raise RuntimeError('Another MP3 helper is already registered in the test session.')
     opener = request.build_opener(request.ProxyHandler({}))
-    with tempfile.TemporaryDirectory(prefix='Lesson Loop Mac ') as workspace:
+    # Put the disposable login home on the same kind of volume as an installed user's home.
+    with tempfile.TemporaryDirectory(dir=Path.home(), prefix='Lesson Loop Mac ') as workspace:
         base = Path(workspace)
         home = base / '테스트 계정'
         home.mkdir()
@@ -93,6 +94,16 @@ def main():
             assert agent_pid() is None and not plist.exists()
             assert (bins / 'yt-dlp').exists()
             print('macOS installer registered, reused, relaunched, and removed the isolated login item.')
+        except Exception:
+            # Cleanup removes the service log. Preserve startup diagnostics in the CI job first.
+            state = subprocess.run(['/bin/launchctl', 'print', JOB], capture_output=True, text=True)
+            for line in state.stdout.splitlines():
+                if line.strip().startswith(('state =', 'pid =', 'last exit code =', 'last terminating signal =')):
+                    print(line.strip(), flush=True)
+            service_log = support / 'service/helper.log'
+            if service_log.is_file():
+                print(service_log.read_text(errors='replace')[-4000:], flush=True)
+            raise
         finally:
             if plist.exists():
                 fallback = support / 'service/Remove-macOS.command'
