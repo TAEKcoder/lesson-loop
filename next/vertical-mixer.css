@@ -152,11 +152,8 @@
 @media (max-width:440px) {
   #player-card:not(.is-empty-player) .player-main .player-top {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;grid-template-areas:"sleeve mix" "title mix" "artist mix"; column-gap:4px;}
   #player-card:not(.is-empty-player) .player-top .record-art {--sleeve:27px; justify-self:start; margin-bottom:2px;}
-  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .track-toolbar {grid-row:4;}
-  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .quality-row {grid-row:5;}
-  #player-card[data-tools-open=true]:not(.is-empty-player) .player-top .song-actions {grid-row:6;}
 }
 @media (max-width:1100px) and (max-height:370px) and (pointer:fine) {
-  #player-card:not([data-tools-open=true]) #compact-mixer-dock {min-height:0;}
+  #player-card:not(.is-empty-player) #compact-mixer-dock {min-height:0;}
   #player-card #compact-mixer-dock #sound-mixer:not([data-expanded=true]) {--mixer-travel:30px;}
 }

@@ -11,7 +11,7 @@
 .sidebar-toggle:hover { background:var(--album-hover,#38353b); color:var(--album-text,var(--text)); }
 .sidebar-toggle svg { width:21px; height:21px; }
 .sidebar-toggle-direction { transform-origin:15px 12px; }
-.sidebar-toggle-label,#player-card #compact-tools,#compact-class-owner { display:none; }
+.sidebar-toggle-label,#compact-class-owner { display:none; }
 .sidebar-collapsed .sidebar-toggle-direction { transform:rotate(180deg); }
 @media (min-width:601px) and (max-width:1230px) {
   .sidebar .sidebar-heading .brand { gap:5px; }
@@ -109,10 +109,6 @@
 @media (max-width:1000px) {
   #player-card #back-to-class { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
   .app-shell:has(.sidebar-collapsed) #compact-class-owner { display:inline; }
-  #player-card #compact-tools { display:inline-flex; }
-  #player-card #compact-tools::after { content:""; width:5px; height:5px; margin-inline:3px 1px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg); }
-  #player-card #compact-tools[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg); }
-  #track-toolbar:has(#compact-tools[aria-expanded=false]) :is(#edit-teacher,#review-cover) { display:none; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .sidebar-motion .sidebar-toggle-direction { transition:transform 170ms ease; }
@@ -143,7 +139,7 @@
 }
 .compact-session .sidebar-heading .brand .brand-mark {transform:scale(.82);transform-origin:left center;margin-right:-4px}
 .compact-session .sidebar-heading .brand small,.compact-session .sidebar-toggle-label {display:none}
-.compact-session .sidebar-heading :is(#toggle-sidebar,#compact-return-lesson,#warmup-nav,#compact-tools) {
+.compact-session .sidebar-heading :is(#toggle-sidebar,#compact-return-lesson,#warmup-nav) {
   display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;height:32px;
   padding:3px 8px;margin:0;min-width:0;width:auto;border:1px solid transparent;
   border-radius:7px;color:var(--album-muted,var(--muted));font-size:13px;line-height:1;
@@ -158,7 +154,7 @@
   content:"";flex:none;width:6px;height:6px;margin:0 2px 3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
 }
 .compact-session #toggle-sidebar[aria-expanded=true]::before {transform:rotate(225deg);margin:3px 2px 0}
-.compact-session .sidebar-heading :is(#warmup-nav[aria-pressed=true],#compact-tools[aria-expanded=true]),
+.compact-session .sidebar-heading #warmup-nav[aria-pressed=true],
 .compact-session:not(.compact-warmup) .sidebar-heading #toggle-sidebar {
   background:var(--album-selected,var(--surface-2));color:var(--album-text,var(--text));border-color:var(--hairline)
 }
@@ -170,8 +166,6 @@
 .compact-session .sidebar-heading #compact-clock {
   display:block;flex:none;margin-left:auto;color:var(--album-text,var(--text));font-variant-numeric:tabular-nums;font-size:16px;line-height:1;font-weight:600
 }
-.compact-session .sidebar-heading #compact-tools {display:flex;flex:none;padding:0 5px}
-.compact-session #compact-tools .tools-ellipsis {display:block;color:var(--album-text,var(--text));font:600 15px/1 system-ui;letter-spacing:1px;}
 .compact-session .sidebar-navigation {
   position:absolute;top:100%;left:clamp(5px,1vw,16px);width:min(320px,calc(100% - 10px));
   max-height:calc(100dvh - 46px);overflow:auto;overscroll-behavior:contain;display:block;
@@ -200,7 +194,7 @@
   .compact-session .sidebar-heading .brand > :not(.brand-mark) {display:none}
 }
 @media (max-height:510px) {
-  .compact-session:has(#compact-tools[aria-expanded=false]) #lesson-week-record {display:none}
+  .compact-session #lesson-week-record {display:none}
 }
 
 /* Edit a class from the pencil at the top right of its teacher's name: audio, songs and week times. */

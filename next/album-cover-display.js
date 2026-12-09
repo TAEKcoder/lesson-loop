@@ -72,7 +72,6 @@ function createSleeveExchange(container) {
 export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onAppearanceChange, onReviewChange) {
   const exchange=createSleeveExchange(container);
   const image=container.querySelector('img');
-  const button=container.querySelector('#refresh-cover');
   const card=container.closest('#player-card');
   const background=card.querySelector('.player-art-background img');
   const themeMeta=document.querySelector('meta[name="theme-color"]');
@@ -86,12 +85,6 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
   let pendingTrackId=null;
   let reveals=[];
 
-  function setCoverButton(manual) {
-    const label=manual?'커버 관리':'커버 새로고침';
-    button.querySelector('span').textContent=label;
-    button.title='앨범 '+label;
-    button.setAttribute('aria-label',button.title);
-  }
   function clear(notify=true, nextTrackId=null, exchanging=false) {
     if (!exchanging) exchange.reset();
     current?.controller.abort();
@@ -103,9 +96,6 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     container.classList.remove('has-cover');
     container.removeAttribute('data-cover-source');
     container.removeAttribute('title');
-    button.disabled=true;
-    setCoverButton(false);
-    button.removeAttribute('aria-busy');
     image.removeAttribute('src');
     background.removeAttribute('src');
     card.classList.remove('has-album-backdrop');
@@ -220,19 +210,14 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
     clear(!sameSource,exchanging ? song.id : null,exchanging);
     current={id:song.id,blob,filename,teacherName,identity,manualCover,title:identity.title || '음원',
       controller:new AbortController(),status:manualCover?'manual-loading':'searching',source:null,credit:null};
-    setCoverButton(Boolean(manualCover));
-    button.disabled=false;
     onReviewChange?.(current);
     void load(current);
   }
   async function refresh() {
-    if (!current || button.disabled) return;
-    if (current.manualCover) return;
+    if (!current || current.manualCover || current.status==='refreshing') return;
     current.controller.abort();
     const request={...current,status:'refreshing',controller:new AbortController()};
     current=request;
-    button.disabled=true;
-    button.setAttribute('aria-busy','true');
     onReviewChange?.(request);
     const embedded=objectUrl ? null : readEmbedded(request.blob,request.identity)
       .then(cover=>show(cover,'file',request)).catch(()=>false);
@@ -256,7 +241,7 @@ export function createAlbumCoverDisplay(container, readEmbedded, findOnline, onA
       }
     } finally {
       if (current===request) {
-        button.disabled=false;button.removeAttribute('aria-busy');onReviewChange?.(request);
+        onReviewChange?.(request);
         if (pendingTrackId===request.id) void Promise.resolve(embedded).then(()=>finishLookup(request));
       }
     }

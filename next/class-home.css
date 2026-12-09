@@ -98,7 +98,7 @@ button.brand:focus-visible { border-radius:8px; }
  justify-content:flex-start;
  padding:0 clamp(12px,2vw,14px) clamp(12px,2vw,14px);
 }
-#player-card .empty-player-actions #open-playlist { order:1; }
+#player-card .empty-player-actions #open-warmup-list { order:1; }
 #player-card .empty-player-actions #back-to-class { order:2; }
 
 /* Faded add buttons: a card closing each weekday and a full-width row below all days. */

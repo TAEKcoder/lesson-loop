@@ -12,6 +12,5 @@
   z-index:1;
 }
 #player-card [data-mode-exit].player-weeksrail,
-#player-card [data-mode-exit].player-weeksrail .weeks-section,
-#player-card #warmup-queue-controls[data-mode-exit] { display:block !important; }
+#player-card [data-mode-exit].player-weeksrail .weeks-section { display:block !important; }
 #player-card #empty-upload-panel[data-mode-exit] { display:grid !important; }

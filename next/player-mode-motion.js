@@ -29,8 +29,8 @@ export function createPlayerModeMotion(card) {
   });
   const deck = card.querySelector('#player-deck');
   const main = card.querySelector('.player-main');
-  const panels = ['.player-weeksrail', '#warmup-queue-controls', '#empty-upload-panel'].map(selector => card.querySelector(selector));
-  const [rail, , empty] = panels;
+  const panels = ['.player-weeksrail', '#empty-upload-panel'].map(selector => card.querySelector(selector));
+  const [rail, empty] = panels;
   const songLabels = card.querySelectorAll('#track-title, #track-artist');
   const songDetails = card.querySelectorAll('#waveform, #week-grid, #range-summary, #warmup-next-label');
   const running = new Set();

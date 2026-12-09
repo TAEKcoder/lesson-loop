@@ -1,0 +1,250 @@
+/* The transport measures its own space, after the week rail and mixer. */
+#player-card #player-deck .mixer-deck-content .transport {
+  container: playback-controls / inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+}
+#player-deck .playback-strip {
+  --primary-size: 56px;
+  --skip-size: 38px;
+  --rate-width: 108px;
+  --control-height: 35px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "rate play pause";
+  align-items: center;
+  column-gap: clamp(8px, 3cqi, 22px);
+  margin-inline: auto;
+  width: 100%;
+}
+#player-card #player-deck .playback-strip .speed-control {
+  grid-area: rate;
+  justify-self: end;
+  width: var(--rate-width);
+  max-width: 100%;
+  margin: 0;
+}
+#player-card #player-deck .playback-strip .segmented {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--album-bg,var(--bg)) 76%, transparent);
+  box-shadow: inset 0 0 0 1px var(--album-line,var(--hairline));
+}
+#player-card #player-deck .playback-strip [data-rate] {
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 2px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (forced-colors:none) {
+  #player-card #player-deck .playback-strip [data-rate] {
+    background: transparent;
+    color: var(--album-muted,var(--muted));
+    box-shadow: none;
+  }
+  /* The compact player already animates a thumb behind the selected speed. */
+  #player-card #player-deck .playback-strip [data-rate][aria-pressed=true] {
+    color: var(--album-bg,var(--bg));
+    font-weight: 750;
+  }
+  .app-shell:not(.compact-session) #player-card #player-deck .playback-strip [data-rate][aria-pressed=true] {
+    background: color-mix(in srgb, var(--album-text,var(--text)) 89%, var(--album-accent,var(--accent)));
+  }
+}
+#player-card #player-deck .playback-strip .transport-main {
+  grid-area: play;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: auto;
+  margin: 0;
+}
+#player-card #player-deck .playback-strip #play {
+  width: var(--primary-size);
+  height: var(--primary-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+#player-card #player-deck .playback-strip .track-skip {
+  display: grid;
+  width: var(--skip-size);
+  height: var(--skip-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  place-items: center;
+}
+#player-card .playback-strip .track-skip svg { width: 18px; height: 18px; }
+#player-card #pause-playback {
+  grid-area: pause;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--control-height);
+  padding: 0 9px;
+  border: 1px solid var(--album-line,var(--hairline));
+  border-radius: 9px;
+  background: var(--album-button,var(--theme-button));
+  color: var(--album-text,var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#player-card #pause-playback svg { width: 13px; height: 13px; }
+#player-card #pause-playback:disabled { opacity: .46; }
+/* Both players use the same slot for their playback modes. */
+#player-card .lesson-practice[hidden] { display:none; }
+.lesson-practice {
+  --pr-text:var(--album-text,var(--text));
+  --pr-muted:var(--album-muted,var(--muted));
+  --pr-accent:var(--album-accent,var(--accent));
+  --pr-edge:color-mix(in srgb,var(--pr-text) 20%,transparent);
+  min-width:0;
+}
+.lesson-practice .practice-modes {
+  display:flex; align-items:stretch; gap:1px; padding:2px;
+  border:1px solid var(--pr-edge); border-radius:9px;
+  background:color-mix(in srgb,var(--pr-text) 4%,transparent);
+}
+.lesson-practice button {
+  min-width:0; margin:0; padding:4px 8px; border:1px solid transparent; border-radius:6px;
+  background:transparent; color:var(--pr-muted); font:inherit; font-size:12px;
+  line-height:1.25; font-weight:600; cursor:pointer;
+}
+#player-card .lesson-practice button[aria-pressed=true] {
+  background:var(--pr-accent); color:var(--album-on-accent,var(--on-accent));
+}
+.lesson-practice button:disabled { opacity:.52; cursor:default; }
+.lesson-practice button:focus-visible { outline:2px solid var(--pr-accent); outline-offset:2px; }
+#warmup-mode-summary { display:none; }
+#warmup-library .queue-next-preview { justify-content:flex-start; margin-block:6px 10px; color:var(--muted); }
+#warmup-library .queue-next-preview>span:first-child { color:var(--muted); border-color:var(--hairline); }
+#warmup-library #warmup-next-label { color:var(--text); }
+#player-deck .playback-strip:has(.lesson-practice:not([hidden])) {
+  grid-template-columns: var(--rate-width) auto auto auto;
+  grid-template-areas: "rate play practice pause";
+  justify-content: center;
+  column-gap: clamp(5px, 1.5cqi, 16px);
+}
+#player-deck .lesson-practice {
+  grid-area: practice;
+  container-type: normal;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+}
+.lesson-practice .practice-modes { flex-wrap: nowrap; }
+.lesson-practice .practice-modes button {
+  min-height: var(--control-height);
+  padding-inline: clamp(5px, 1cqi, 10px);
+  white-space: nowrap;
+}
+#player-card #player-deck .transport > .transport-tools {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+@container playback-controls (max-width: 410px) {
+  #player-deck .playback-strip {
+    --primary-size: 42px;
+    --skip-size: 30px;
+    --rate-width: 84px;
+    --control-height: 30px;
+    column-gap: 7px;
+  }
+  #player-card #player-deck .playback-strip .track-skip svg { width: 15px; height: 15px; }
+}
+@container playback-controls (max-width: 283px) {
+  #player-deck .playback-strip {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "play play" "rate pause";
+    gap: 3px 8px;
+  }
+}
+@container playback-controls (max-width: 600px) {
+  #player-deck .playback-strip:has(.lesson-practice:not([hidden])) {
+    --primary-size: 44px;
+    --skip-size: 28px;
+    --rate-width: 80px;
+    --control-height: 30px;
+    column-gap: 6px;
+  }
+  .lesson-practice .practice-modes button { font-size: 11px; padding-inline: 5px; }
+}
+@container playback-controls (max-width: 475px) {
+  #player-deck .playback-strip:has(.lesson-practice:not([hidden])) #pause-playback {
+    width: 34px; padding: 0;
+  }
+  #player-deck .playback-strip:has(.lesson-practice:not([hidden])) #pause-playback span { display: none; }
+}
+@container playback-controls (max-width: 435px) {
+  .lesson-practice .practice-modes { display: grid; }
+  .lesson-practice .practice-modes button { min-height: 24px; }
+}
+@container playback-controls (max-width: 325px) {
+  #player-deck .playback-strip:has(.lesson-practice:not([hidden])) {
+    grid-template-columns: auto auto auto;
+    grid-template-areas: "play practice pause" "rate practice pause";
+    gap: 4px 8px;
+  }
+  #player-card #player-deck .playback-strip:has(.lesson-practice:not([hidden])) .speed-control {
+    justify-self: center;
+  }
+}
+@media (pointer:coarse) {
+  #player-deck .playback-strip { --control-height: 42px; --skip-size: 40px; --primary-size: 46px; }
+}
+@media (forced-colors:active) {
+  #player-deck .playback-strip [data-rate][aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -3px; }
+}
+
+@container playback-controls (max-width: 510px) {
+  #player-deck #warmup-queue-controls:not([hidden]) { display:contents; }
+  #warmup-mode-summary {
+    grid-area:practice; display:inline-flex; align-items:center; justify-content:center; gap:3px;
+    min-height:var(--control-height); padding:3px 6px; border:1px solid var(--pr-edge);
+    border-radius:8px; color:var(--pr-text); white-space:nowrap; font-size:11px;
+  }
+  #warmup-mode-summary svg { width:12px; height:12px; }
+  #warmup-mode-summary[aria-expanded=true] svg { transform:rotate(180deg); }
+  #warmup-mode-summary[aria-expanded=false] + #warmup-mode-options { display:none; }
+  #player-deck #warmup-mode-options {
+    grid-column:1/-1; justify-self:center; display:flex; flex-wrap:wrap;
+    justify-content:center; max-width:100%; margin-top:4px;
+  }
+}
+@container playback-controls (max-width: 325px) {
+  #player-deck .playback-strip:has(#warmup-queue-controls:not([hidden])) {
+    grid-template-areas:"play practice pause" "rate rate rate";
+  }
+}
+@container playback-controls (max-width: 245px) {
+  #player-deck .playback-strip:has(#warmup-queue-controls:not([hidden])) {
+    grid-template-columns:auto auto auto;
+    grid-template-areas:"play practice pause" "prev rate next";
+    gap:4px 3px;
+  }
+  #player-card #player-deck .playback-strip:has(#warmup-queue-controls:not([hidden])) .transport-main { display:contents; }
+  #player-deck .playback-strip:has(#warmup-queue-controls:not([hidden])) #play { grid-area:play; justify-self:center; }
+  #player-deck .playback-strip:has(#warmup-queue-controls:not([hidden])) #previous-track { grid-area:prev; justify-self:center; }
+  #player-deck .playback-strip:has(#warmup-queue-controls:not([hidden])) #next-track { grid-area:next; justify-self:center; }
+}
+@media (forced-colors:active) {
+  .lesson-practice button[aria-pressed=true] { outline:2px solid Highlight; outline-offset:-2px; }
+}

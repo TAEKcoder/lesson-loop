@@ -32,6 +32,8 @@
   #player-card .song-heading #quality-badge {font-size:10px;line-height:1.3;}
   #player-card .song-heading #track-toolbar {order:3;flex-basis:100%;margin:8px 0 0;gap:6px;}
   #player-card .song-heading #track-label {display:none;}
+  #player-card:has(#weeks-section:not(.hidden)) #track-toolbar {display:none;}
+  #player-card:not(.is-empty-player) :is(#review-cover,#wave-trim-open) {display:none;}
   #player-card .mixer-layout {
     grid-template-columns:minmax(0,1fr) var(--desktop-side);align-items:start;gap:var(--desktop-gap);
     padding:16px var(--edge) 0;

@@ -66,18 +66,10 @@
   #player-card:not(.is-empty-player) .song-heading #track-title { grid-area:title; align-self:end; font-size:clamp(17px,3.35vw,30px); }
   #player-card:not(.is-empty-player) .song-heading #track-artist { grid-area:artist; align-self:start; font-size:clamp(11px,1.8vw,15px); }
   #player-card #compact-class-owner, #player-card .player-main .player-divider, #player-card .track-toolbar .mini-label { display:none; }
-  #player-card .record-art #refresh-cover { font-size:11px; min-height:22px; bottom:-5px; left:0; }
-  #player-card:not([data-tools-open=true]) .record-art #refresh-cover { display:none; }
   #player-card:not(.is-empty-player) .player-top .song-actions,
   #player-card:not(.is-empty-player) .player-top .quality-row,
   #player-card:not(.is-empty-player) .player-top .track-toolbar { display:none; }
-  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .track-toolbar {
-    grid-area:3/1/4/-1; display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:6px 0 2px;
-  }
   #player-card .track-toolbar .open-playlist { min-height:30px; padding:3px 7px; font-size:12px; }
-  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading .quality-row { display:flex; flex-wrap:wrap; grid-area:4/1/5/-1; margin:5px 0; }
-  #player-card[data-tools-open=true]:not(.is-empty-player) .song-heading #file-meta { display:inline; }
-  #player-card[data-tools-open=true]:not(.is-empty-player) .player-top .song-actions { display:flex; grid-area:5/1/6/-1; margin:4px 0; justify-self:start; }
   #player-deck #speaker-status { display:flex; align-items:center; max-width:100%; width:fit-content; border-radius:8px; }
   #player-deck .speaker-clock { gap:1px; padding:4px 6px; }
   #player-deck .speaker-clock-label { font-size:10px; }
@@ -124,38 +116,32 @@
   #player-card .player-main .fade-monitor { grid-area:9/1/10/-1; margin:5px 0; padding:7px 9px; }
   #player-card .player-main .player-footer { grid-area:10/1/11/-1; flex-wrap:wrap; min-height:0; padding:5px 0 0; gap:4px; font-size:11px; }
 
-  /* Tiers use the actual pane after the sidebars take their space. An open
-     tools menu overrides these folds; an active trim editor always keeps its controls. */
+  /* An active trim editor keeps its controls at every pane size. */
   @container playback-pane (max-width:900px) {
-    #player-card:not([data-tools-open=true]) .player-footer { display:none; }
-    #player-card:not([data-tools-open=true]) #player-deck .transport-tools :is(#seek-start,#seek-end) { display:none; }
+    #player-card .player-footer { display:none; }
+    #player-card #player-deck .transport-tools :is(#seek-start,#seek-end) { display:none; }
   }
   @container playback-pane (max-width:780px) {
-    #player-card:not([data-tools-open=true]) .fade-monitor { display:none; }
-    #player-card:not([data-tools-open=true]):not(.wave-trim-active) .playback-meta :is(.wave-track-level,#wave-trim-open) { display:none; }
-  }
-  @container playback-pane (max-width:690px) {
-    #player-card:not([data-tools-open=true]) .player-main .week-range-tools { display:none; }
+    #player-card .fade-monitor { display:none; }
+    #player-card:not(.wave-trim-active) .playback-meta :is(.wave-track-level,#wave-trim-open) { display:none; }
   }
   @container playback-pane (max-width:600px) {
-    #player-card:not([data-tools-open=true]) #player-deck .transport-tools #restart,
-    #player-card:not([data-tools-open=true]) .warmup-queue-controls { display:none; }
+    #player-card #player-deck .transport-tools #restart { display:none; }
   }
   @container playback-pane (max-width:324px) {
     #player-card .player-main .playback-meta #playback-state { display:none; }
     #player-card .player-main .playback-clock { grid-column:1/-1; }
     #player-card .shortcut-readout { max-width:80cqw; }
-    #player-card[data-tools-open=true] .player-main .transport { row-gap:6px; }
     #player-card .week-range-tools .week-stop-control kbd { display:none; }
     #player-card .wave-track-level { width:min(100%,136px); }
   }
   /* Keep secondary controls folded beside a video call in a short window. */
   @media (max-height:370px) {
-    #player-card:not([data-tools-open=true]) .player-main :is(.fade-monitor,.player-footer,.week-range-tools,.warmup-queue-controls),
-    #player-card:not([data-tools-open=true]) #player-deck .transport-tools :is(#seek-start,#seek-end,#restart),
-    #player-card:not([data-tools-open=true]):not(.wave-trim-active) .playback-meta :is(.wave-track-level,#wave-trim-open) { display:none; }
-    #player-card:not([data-tools-open=true]) .player-main .playback-clock #current-time { font-size:clamp(39px,13.7cqw,60px); }
-    #player-card:not([data-tools-open=true]):not(.wave-trim-active) .player-main .waveform-wrap { height:clamp(27px,5.5vw,38px); }
+    #player-card .player-main :is(.fade-monitor,.player-footer),
+    #player-card #player-deck .transport-tools :is(#seek-start,#seek-end,#restart),
+    #player-card:not(.wave-trim-active) .playback-meta :is(.wave-track-level,#wave-trim-open) { display:none; }
+    #player-card .player-main .playback-clock #current-time { font-size:clamp(39px,13.7cqw,60px); }
+    #player-card:not(.wave-trim-active) .player-main .waveform-wrap { height:clamp(27px,5.5vw,38px); }
     #player-card:not(.is-empty-player) .player-top .record-art { --sleeve:clamp(38px,5.8vw,48px); }
   }
   @media (pointer:coarse) {
@@ -220,9 +206,9 @@
     border-bottom-color:var(--deck-line);
     background:linear-gradient(110deg,color-mix(in srgb,var(--deck-accent) 9%,transparent),transparent 80%),var(--deck-base);
   }
-  .compact-session .sidebar-heading :is(#toggle-sidebar,#compact-return-lesson,#warmup-nav,#compact-tools) { border-radius:999px; }
+  .compact-session .sidebar-heading :is(#toggle-sidebar,#compact-return-lesson,#warmup-nav) { border-radius:999px; }
   .compact-session:not(.compact-warmup) .sidebar-heading #toggle-sidebar,
-  .compact-session .sidebar-heading :is(#warmup-nav[aria-pressed=true],#compact-tools[aria-expanded=true]) {
+  .compact-session .sidebar-heading #warmup-nav[aria-pressed=true] {
     color:var(--deck-ink); background:var(--deck-tint); border-color:var(--deck-line);
   }
   .compact-session #player-card:not(.is-empty-player) {
@@ -280,7 +266,7 @@
   @media (hover:hover) {
     .compact-session #player-card .player-weeksrail :is(.week-card:not(.active),#compact-warmup-list button[aria-pressed=false]):hover:enabled,
     .compact-session #player-card #week-grid .week-edit-shortcut:hover:enabled,
-    .compact-session .sidebar-heading :is(#toggle-sidebar,#compact-tools,#warmup-nav):hover:enabled {
+    .compact-session .sidebar-heading :is(#toggle-sidebar,#warmup-nav):hover:enabled {
       background:color-mix(in srgb,var(--deck-ink) 10%,transparent); color:var(--deck-ink);
     }
     .compact-session #player-card .player-main .play-button:hover:enabled { background:color-mix(in srgb,var(--deck-accent) 88%,white); }
