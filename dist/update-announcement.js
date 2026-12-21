@@ -1,0 +1,205 @@
+// What's new in a published release, shown once when an outdated player opens.
+// Each highlight names an illustration below; release.json supplies the words.
+const SCENE_SECONDS = 5.6;
+const WEEKS = ['00:00–00:24', '00:24–00:45', '00:45–01:08', '01:08–01:30'];
+
+const weekCards = lit => WEEKS.map((time, index) =>
+  `<span class="ua-week${lit.includes(index) ? ' is-lit' : ''}" style="--i:${index}"><b>${index + 1}주차</b><i>${time}</i></span>`).join('');
+const waveBars = () => Array.from({length:48}, (_, index) => {
+  const height = 26 + Math.round(58 * Math.abs(Math.sin(index * .82) * Math.cos(index * .31 + .6)));
+  return `<i style="height:${height}%"></i>`;
+}).join('');
+
+const SCENES = {
+  // Tap week 3, tap week 4, and playback crosses both before returning to the first.
+  'week-span': () => `<div class="ua-weeks">${weekCards([2, 3])}<span class="ua-tap"></span></div>
+    <div class="ua-track"><span class="ua-span"></span><span class="ua-fill"></span><span class="ua-head"></span></div>
+    <span class="ua-chip">3~4주차 이어 재생</span>`,
+  // The old marker lifts away and the playhead continues past the week to the end of the song.
+  'free-play': () => `<div class="ua-wave"><span class="ua-region"><b>3주차</b></span>
+    <div class="ua-bars">${waveBars()}</div><div class="ua-bars is-played">${waveBars()}</div>
+    <span class="ua-marker"></span><span class="ua-playhead"></span></div>
+    <div class="ua-ends"><span>곡 시작</span><span class="ua-end">곡 끝까지</span></div>`,
+  // The mini window gains an outline around every week.
+  'week-cards': () => `<div class="ua-window"><span class="ua-dots"></span><div class="ua-weeks">${weekCards([2])}</div></div>`,
+};
+
+const STYLE = `
+#update-announcement { --ua-accent:#f0a8bd; --ua-ink:#f6f2f5; --ua-muted:#b9b1ba; --ua-line:rgb(255 255 255 / 12%);
+  width:min(480px,calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:0; overflow:auto; box-sizing:border-box;
+  border:1px solid var(--ua-line); border-radius:20px; color:var(--ua-ink); background:#242227; font:inherit; word-break:keep-all; box-shadow:0 24px 64px #000a; }
+#update-announcement * { box-sizing:border-box; }
+#update-announcement .ua-body { display:grid; gap:16px; padding:22px; }
+#update-announcement header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#update-announcement h2 { margin:0; font-size:21px; line-height:1.3; font-weight:700; color:var(--ua-ink); }
+#update-announcement .ua-version { flex:none; font-size:13px; font-variant-numeric:tabular-nums; color:var(--ua-muted); white-space:nowrap; }
+#update-announcement .ua-version b { color:var(--ua-accent); font-weight:650; }
+#update-announcement .ua-stage { position:relative; height:176px; overflow:hidden; border-radius:14px; background:#18161a; }
+#update-announcement .ua-scene { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; gap:14px; padding:18px; }
+#update-announcement .ua-weeks { position:relative; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%; }
+#update-announcement .ua-week { display:grid; gap:3px; padding:9px 8px; border:1px solid var(--ua-line); border-radius:9px; background:rgb(255 255 255 / 4%); min-width:0; }
+#update-announcement .ua-week b { font-size:13px; font-weight:650; }
+#update-announcement .ua-week i { font-size:10px; font-style:normal; color:var(--ua-muted); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; }
+#update-announcement .ua-week.is-lit { border-color:rgb(240 168 189 / 70%); background:rgb(240 168 189 / 22%); }
+#update-announcement .ua-tap { position:absolute; left:62.5%; top:50%; width:26px; height:26px; margin:-13px; border-radius:50%; background:rgb(255 255 255 / 55%); opacity:0; }
+#update-announcement .ua-track { position:relative; height:6px; border-radius:3px; background:rgb(255 255 255 / 10%); }
+#update-announcement .ua-track>span { position:absolute; top:0; height:100%; border-radius:3px; }
+#update-announcement .ua-span { left:50%; width:50%; background:rgb(240 168 189 / 32%); }
+#update-announcement .ua-fill { left:50%; width:50%; background:var(--ua-accent); transform:scaleX(0); transform-origin:left; }
+#update-announcement .ua-track>.ua-head { left:50%; width:3px; height:18px; top:-6px; margin-left:-1px; background:#fff; }
+#update-announcement .ua-chip { align-self:center; padding:5px 12px; border-radius:999px; font-size:13px; font-weight:650; color:#2a1a20; background:var(--ua-accent); }
+#update-announcement .ua-wave { position:relative; height:88px; }
+#update-announcement .ua-bars { position:absolute; inset:0; display:flex; align-items:center; gap:3px; }
+#update-announcement .ua-bars i { flex:1; border-radius:2px; background:rgb(255 255 255 / 20%); }
+#update-announcement .ua-bars.is-played { clip-path:inset(0 0 0 45%); }
+#update-announcement .ua-bars.is-played i { background:var(--ua-accent); }
+#update-announcement .ua-region { position:absolute; left:45%; width:20%; top:-8px; bottom:-8px; border-inline:1px dashed rgb(240 168 189 / 60%); background:rgb(240 168 189 / 10%); }
+#update-announcement .ua-region b { position:absolute; left:6px; top:2px; font-size:11px; font-weight:650; color:#ffd8e1; }
+#update-announcement .ua-marker { position:absolute; left:57%; top:-8px; bottom:-8px; width:2px; background:#ffd479; opacity:0; }
+#update-announcement .ua-marker::before { content:""; position:absolute; left:-5px; top:-3px; width:12px; height:12px; border-radius:3px 3px 50% 50%; background:#ffd479; }
+#update-announcement .ua-playhead { position:absolute; left:100%; top:-8px; bottom:-8px; width:2px; margin-left:-2px; background:#fff; }
+#update-announcement .ua-ends { display:flex; justify-content:space-between; font-size:12px; color:var(--ua-muted); }
+#update-announcement .ua-end { color:var(--ua-accent); font-weight:650; }
+#update-announcement .ua-window { width:min(270px,100%); margin:auto; padding:10px; border:1px solid var(--ua-line); border-radius:12px; background:#2a272d; }
+#update-announcement .ua-window .ua-weeks { grid-template-columns:1fr 1fr; }
+#update-announcement .ua-window .ua-week { padding:7px 9px; }
+#update-announcement .ua-dots { display:block; width:34px; height:6px; margin-bottom:9px; background:radial-gradient(circle 3px,rgb(255 255 255 / 30%) 98%,#0000) 0 0/12px 6px; }
+#update-announcement ul { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
+#update-announcement .ua-item { display:grid; grid-template-columns:3px 1fr; gap:11px; width:100%; padding:9px 10px; border:0; border-radius:10px; font:inherit; text-align:left; color:var(--ua-ink); background:transparent; cursor:pointer; }
+#update-announcement .ua-item::before { content:""; border-radius:2px; background:rgb(255 255 255 / 14%); }
+#update-announcement .ua-item[aria-current=true] { background:rgb(255 255 255 / 6%); }
+#update-announcement .ua-item[aria-current=true]::before { background:var(--ua-accent); }
+#update-announcement div.ua-item { cursor:default; }
+#update-announcement .ua-item strong { display:block; font-size:15px; font-weight:650; line-height:1.4; }
+#update-announcement .ua-item span span { display:block; font-size:13px; line-height:1.45; color:var(--ua-muted); }
+#update-announcement .ua-summary { margin:0; font-size:15px; line-height:1.6; }
+#update-announcement footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#update-announcement .ua-hint { margin:0; font-size:12px; line-height:1.45; color:var(--ua-muted); }
+#update-announcement .ua-actions { display:flex; flex:none; gap:8px; }
+#update-announcement .ua-actions button { min-height:42px; padding:0 17px; border-radius:999px; font:inherit; font-size:14px; white-space:nowrap; cursor:pointer; }
+#update-announcement .ua-later { border:1px solid var(--ua-line); color:inherit; background:transparent; }
+#update-announcement .ua-update { border:0; font-weight:700; color:#2a1a20; background:var(--ua-accent); }
+#update-announcement button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media (max-height:600px) and (min-width:500px) {
+  #update-announcement { width:min(700px,calc(100% - 24px)); }
+  #update-announcement .ua-body { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px 14px; padding:16px; }
+  #update-announcement :is(header,footer,.ua-summary) { grid-column:1/-1; }
+  #update-announcement .ua-stage { height:100%; min-height:176px; }
+  #update-announcement .ua-scene { padding:12px; }
+  #update-announcement .ua-week { padding:8px 5px; }
+  #update-announcement .ua-scene>.ua-weeks .ua-week i { display:none; }
+}
+@media (max-width:460px) {
+  #update-announcement footer { flex-direction:column; align-items:stretch; }
+  #update-announcement .ua-actions button { flex:1; }
+  #update-announcement .ua-scene>.ua-weeks .ua-week i { display:none; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #update-announcement .ua-scene { animation:ua-in .35s ease-out; }
+  #update-announcement .ua-scene :is(.ua-week,.ua-tap,.ua-chip,.ua-fill,.ua-head,.ua-span,.is-played,.ua-marker,.ua-playhead,.ua-end) { animation-duration:${SCENE_SECONDS - .4}s; animation-timing-function:linear; animation-fill-mode:both; }
+  #update-announcement [data-scene=week-span] .ua-week:nth-child(3) { animation-name:ua-light-3; }
+  #update-announcement [data-scene=week-span] .ua-week:nth-child(4) { animation-name:ua-light-4; }
+  #update-announcement .ua-tap { animation-name:ua-tap; }
+  #update-announcement .ua-chip { animation-name:ua-chip; }
+  #update-announcement .ua-span { animation-name:ua-chip; }
+  #update-announcement .ua-fill { animation-name:ua-fill; }
+  #update-announcement .ua-head { animation-name:ua-head; }
+  #update-announcement .is-played { animation-name:ua-played; }
+  #update-announcement .ua-playhead { animation-name:ua-playhead; }
+  #update-announcement .ua-marker { animation-name:ua-marker; }
+  #update-announcement .ua-end { animation-name:ua-end; }
+  #update-announcement [data-scene=week-cards] .ua-week:not(.is-lit) { animation:ua-outline .55s ease-out calc(.8s + var(--i) * .35s) both; }
+}
+@keyframes ua-in { from { opacity:0; } }
+@keyframes ua-light-3 { 0%,13% { border-color:rgb(255 255 255 / 12%); background:rgb(255 255 255 / 4%); } 17%,100% { border-color:rgb(240 168 189 / 70%); background:rgb(240 168 189 / 22%); } }
+@keyframes ua-light-4 { 0%,29% { border-color:rgb(255 255 255 / 12%); background:rgb(255 255 255 / 4%); } 33%,100% { border-color:rgb(240 168 189 / 70%); background:rgb(240 168 189 / 22%); } }
+@keyframes ua-tap { 0% { opacity:0; left:50%; top:130%; transform:none; } 10% { opacity:1; left:62.5%; top:50%; transform:none; } 14% { transform:scale(.68); } 18% { left:62.5%; transform:none; } 26% { left:87.5%; transform:none; } 30% { transform:scale(.68); } 34% { opacity:1; left:87.5%; top:50%; transform:none; } 39%,100% { opacity:0; left:87.5%; top:50%; transform:none; } }
+@keyframes ua-chip { 0%,34% { opacity:0; } 40%,100% { opacity:1; } }
+@keyframes ua-fill { 0%,44% { transform:scaleX(0); opacity:1; } 88% { transform:scaleX(1); opacity:1; } 93% { transform:scaleX(1); opacity:0; } 94%,100% { transform:scaleX(0); opacity:0; } }
+@keyframes ua-head { 0%,44% { left:50%; opacity:1; } 88% { left:100%; opacity:1; } 91% { left:100%; opacity:0; } 92% { left:50%; opacity:0; } 96%,100% { left:50%; opacity:1; } }
+@keyframes ua-played { 0%,24% { clip-path:inset(0 55% 0 45%); } 92%,100% { clip-path:inset(0 0 0 45%); } }
+@keyframes ua-playhead { 0%,24% { left:45%; } 92%,100% { left:100%; } }
+@keyframes ua-marker { 0%,9% { opacity:1; transform:none; } 21%,100% { opacity:0; transform:translateY(-22px); } }
+@keyframes ua-end { 0%,84% { color:#b9b1ba; } 92%,100% { color:#f0a8bd; } }
+@keyframes ua-outline { from { border-color:#0000; background:#0000; } }
+`;
+
+export function readHighlights(value) {
+  if (!Array.isArray(value)) return [];
+  const words = text => typeof text === 'string' ? text.trim() : '';
+  return value.map(item => ({scene:words(item?.scene), title:words(item?.title), text:words(item?.text)}))
+    .filter(item => item.title).slice(0, 4);
+}
+
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+
+export function showUpdateAnnouncement({release, currentVersion, onUpdate, onClose}) {
+  const highlights = readHighlights(release.highlights);
+  // Pictures appear only when every highlight has one, so the list and the stage always agree.
+  const illustrated = highlights.length > 0 && highlights.every(item => Object.hasOwn(SCENES, item.scene));
+  const dialog = node('dialog');
+  dialog.id = 'update-announcement';
+  dialog.setAttribute('aria-labelledby', 'update-announcement-title');
+  const body = node('div', 'ua-body'), header = node('header'), heading = node('h2', '', '새 버전이 나왔어요');
+  heading.id = 'update-announcement-title';
+  const versions = node('span', 'ua-version', `${currentVersion} → `);
+  versions.append(node('b', '', release.version));
+  header.append(heading, versions);
+  body.append(header);
+
+  let timer = 0;
+  const items = [];
+  const stage = node('div', 'ua-stage');
+  stage.setAttribute('aria-hidden', 'true');
+  function show(index) {
+    clearTimeout(timer);
+    const scene = node('div', 'ua-scene');
+    scene.dataset.scene = highlights[index].scene;
+    scene.innerHTML = SCENES[highlights[index].scene]();
+    stage.replaceChildren(scene);
+    items.forEach((item, position) => item.setAttribute('aria-current', String(position === index)));
+  }
+  // Play each picture once, then rest. Choosing an item replays it and ends the tour.
+  function tour(index) {
+    show(index);
+    if (index + 1 < highlights.length) timer = setTimeout(() => tour(index + 1), SCENE_SECONDS * 1000);
+  }
+  if (illustrated) body.append(stage);
+  if (highlights.length) {
+    const list = node('ul');
+    highlights.forEach((highlight, index) => {
+      const row = node('li'), item = node(illustrated ? 'button' : 'div', 'ua-item'), copy = node('span');
+      copy.append(node('strong', '', highlight.title));
+      if (highlight.text) copy.append(node('span', '', highlight.text));
+      item.append(copy);
+      if (illustrated) {item.type = 'button'; item.addEventListener('click', () => show(index)); items.push(item);}
+      row.append(item);
+      list.append(row);
+    });
+    body.append(list);
+  } else body.append(node('p', 'ua-summary', release.summary || '새 기능과 수정 사항이 포함되어 있습니다.'));
+
+  const footer = node('footer'), actions = node('div', 'ua-actions');
+  const later = node('button', 'ua-later', '나중에'), update = node('button', 'ua-update', '지금 업데이트');
+  later.type = update.type = 'button';
+  later.addEventListener('click', () => dialog.close());
+  update.addEventListener('click', () => {dialog.close(); onUpdate();});
+  actions.append(later, update);
+  footer.append(node('p', 'ua-hint', '곡과 주차 설정은 그대로 유지돼요.'), actions);
+  body.append(footer);
+  dialog.append(node('style', '', STYLE), body);
+  dialog.addEventListener('close', () => {clearTimeout(timer); onClose(); dialog.remove();});
+  document.body.append(dialog);
+  dialog.showModal();
+  update.focus();
+  if (illustrated) {
+    if (globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches) show(0);
+    else tour(0);
+  }
+  return dialog;
+}

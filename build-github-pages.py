@@ -92,6 +92,7 @@ shutil.copy2(previous_zip, OUTPUT / previous_helper)
 shutil.copy2(check_archive(), OUTPUT / helper_asset)
 
 shutil.copy2(ROOT / 'github-pages' / 'release-manager.js', OUTPUT / 'release-manager.js')
+shutil.copy2(SOURCE / 'update-announcement.js', OUTPUT / 'update-announcement.js')
 # Earlier published versions check this file when their download dialog opens.
 shutil.copy2(SOURCE / 'mp3-service.json', OUTPUT / 'mp3-service.json')
 shutil.copy2(SOURCE / 'update.html', OUTPUT / 'update.html')
