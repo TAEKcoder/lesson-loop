@@ -21,12 +21,12 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.68';
+import AudioEngine from './audio-engine.js?v=1.7.69';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
 import { renderWeekGrid } from './week-attendance.js';
 import { bindMarkerGestures } from './marker-gestures.js';
-import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, nextWarmup, rangesBeyondDuration } from './playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange,nextWeekSpan, nextWarmup, rangesBeyondDuration } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
 import { WarmupQueue } from './warmup-controller.js';
 import { loadTestTrack, TEST_TRACK_FILE_NAMES } from './test-track.js';
@@ -227,16 +227,31 @@ const lessonTrack = () => teacher()?.tracks.find(t => t.id === library.selectedT
 const track = () => isWarmup() ? library.warmupTracks.find(t=>t.id===library.selectedWarmupTrack)||library.warmupTracks[0] : lessonTrack();
 const sourceDuration = (song=track()) => activeTrackId===song?.id&&engine.duration ? engine.duration : song?.duration||0;
 const lessonPracticeMode = () => !isWarmup() && lessonPractice.trackId===lessonTrack()?.id ? lessonPractice.mode : 'normal';
+// Several weeks play as one span that ends at the selected week. Other modes span that week alone.
+const practiceSpan = () => {
+ const to=library.selectedWeek,multi=lessonPracticeMode()==='review'&&Number.isInteger(lessonPractice.from);
+ return {from:multi?Math.min(Math.max(0,lessonPractice.from),to):to,to};
+};
+const spanLabel = ({from,to}) => from===to?`${to+1}주차`:`${from+1}~${to+1}주차`;
+function applyWeekChoice(choice){
+ selectLessonWeek(choice.index);
+ if(!choice.span)return;
+ if(lessonPracticeMode()!=='review')++practiceRevision;
+ lessonPractice={trackId:lessonTrack()?.id??null,mode:'review',from:choice.span.from};
+}
 const lessonPracticeActive = () => !isWarmup() && lessonPracticeMode()!=='free';
 const plannedRange = () => isWarmup()?effectivePlaybackRange(track(),'warmup',library.selectedWeek,sourceDuration()):
-  effectiveLessonPracticeRange(track(),library.selectedWeek,sourceDuration(),lessonPracticeMode());
+  effectiveLessonPracticeRange(track(),library.selectedWeek,sourceDuration(),lessonPracticeMode(),practiceSpan().from);
 const week = () => {const p=plannedRange();return p.valid?{start:p.start,end:p.end}:isWarmup()?{start:track()?.trim?.start||0,end:track()?.trim?.end??null}:track()?.weeks[library.selectedWeek]||{start:0,end:null};};
 // Practice stops at the selected week's end. Free playback can use a saved stop marker.
 // Moving an existing cue behind a running playhead can defer that edit until the next pass.
 let deferredMarker=false;
 let markerMenuTarget=null;
 const weekOnlyEnabled = () => !isWarmup() && lessonPracticeMode()==='normal';
-const currentLessonStop = () => isWarmup()||lessonPracticeMode()!=='free'?null:effectiveLessonStop(lessonTrack(),library.selectedWeek,sourceDuration());
+// Stop markers are retired: free playback always runs to the end of the song. Saved marker
+// values stay in the library untouched, but nothing shows, adds or stops at them.
+const STOP_MARKERS=false;
+const currentLessonStop = () => !STOP_MARKERS||isWarmup()||lessonPracticeMode()!=='free'?null:effectiveLessonStop(lessonTrack(),library.selectedWeek,sourceDuration());
 const warmupRepeatEnabled = () => isWarmup() && library.settings.warmupRepeat && !library.settings.warmupAutoNext;
 const timeText = (s) => formatTime(s, Number(s) % 1 !== 0);
 function resetLessonPractice(mode='normal'){
@@ -277,13 +292,13 @@ function finishPracticeSelection(job){
 async function selectLessonPractice(mode){
  if(!['normal','review','free'].includes(mode)||!practiceIsAvailable())return false;
  const song=lessonTrack(),duration=sourceDuration(song);
- const range=effectiveLessonPracticeRange(song,library.selectedWeek,duration,mode);
+ const range=effectiveLessonPracticeRange(song,library.selectedWeek,duration,mode,library.selectedWeek);
  if(!range.valid){toast(range.warning,true);return false;}
  if(lessonPracticeMode()===mode)return true;
  const job=beginPracticeSelection();
  try{
    if(!await engine.pause()||!practiceSelectionIsCurrent(job))return false;
-   lessonPractice={trackId:song.id,mode};
+   lessonPractice={trackId:song.id,mode,from:library.selectedWeek};
    deferredMarker=false;
    applyLoop();
    const positioned=await engine.preparePosition(range.start);
@@ -510,7 +525,7 @@ function renderWeeks(){
   $('range-summary').textContent=p.valid?`${timeText(p.start)} – ${timeText(p.end)} · ${warmupRepeatEnabled()?'한 곡 반복':library.settings.warmupAutoNext?'다음 곡으로 이어 재생':'한 곡 재생'}`:'음원을 연결해 주세요';
   return;
  }
- const owner=teacher(),records=displayedWeekRecords(owner),duration=sourceDuration(song);
+ const owner=teacher(),records=displayedWeekRecords(owner),duration=sourceDuration(song),span=practiceSpan();
  // Keep a time draft open while its original range is still current.
  const editor=$('week-time-form');
  if(editor && editor.getAttribute('aria-busy')!=='true'){
@@ -521,12 +536,12 @@ function renderWeeks(){
  renderLessonRecord(selected,records[selected]);
  renderWeekGrid($('week-grid'),owner.id,records.map((record,index)=>{
   const range=duration && effectivePlaybackRange(song,'lesson',index,duration);
-  return {index,selected:index===selected,item:song?.weeks?.[index]||{start:0,end:null},record,
+  return {index,selected:index>=span.from&&index<=span.to,item:song?.weeks?.[index]||{start:0,end:null},record,
    selectable:Boolean(song&&!sourceSwitching&&range?.valid!==false),editableTime:canEditWeekTime(),
    warning:range?.valid===false?range.warning:'',timeText,icon,esc};
  }));
  const practiceMode=lessonPracticeMode();
- const practiceLabel=practiceMode==='review'?`1~${selected+1}주차 누적 복습`:practiceMode==='normal'?'주차만 재생':'자유 재생';
+ const practiceLabel=practiceMode==='review'?`${spanLabel(span)} 이어 재생`:practiceMode==='normal'?'주차만 재생':'자유 재생';
  $('active-week-tag').innerHTML=`WEEK 0${selected+1} <span>${practiceLabel||`${selected+1}주차 구간`}</span>`;
  $('range-summary').textContent=`${practiceLabel} ${timeText(w.start)} – ${w.end===null?'곡 끝':timeText(w.end)}`;
  practiceUI.sync();
@@ -579,7 +594,7 @@ function renderControls(){
  modeButton.classList.toggle('active',warm&&warmupRepeatEnabled());
  modeButton.setAttribute('aria-pressed',String(warm&&warmupRepeatEnabled()));
  const rangeStatus=warm?(warmupRepeatEnabled()?'한 곡 반복':library.settings.warmupAutoNext?'연속 재생':'한 곡 재생')
-   :practice?(practiceMode==='normal'?'구간 끝에서 정지 · 시작점 복귀':'구간 끝에서 정지 · 1주차로 복귀')
+   :practice?(practiceMode==='normal'?'구간 끝에서 정지 · 시작점 복귀':`구간 끝에서 정지 · ${practiceSpan().from+1}주차로 복귀`)
    :stopAt!==null?(deferredMarker?'다음 재생 · ':'')+stopClock(stopAt)+' 마커부터 잔향 정지':'자유 재생 · 곡 끝까지';
  $('loop-note').innerHTML=icon(warm?'loop':'cue-end')+' '+rangeStatus;
  $('fade-shortcut').textContent=`${library.settings.fade.toFixed(1)}초`;
@@ -948,18 +963,24 @@ function drawWaveform(){
   c.fillStyle=colors.cursor;c.beginPath();c.moveTo(x-4*dpr,0);c.lineTo(x+4*dpr,0);c.lineTo(x,5*dpr);c.fill();
  }
 }
-async function selectWeek(index){
+async function selectWeek(index,{extend=false}={}){
  const song=lessonTrack();
  if(homeOpen||isWarmup()||!song||sourceSwitching||restoring||isImporting||practiceSelection)return;
  closeWeekTimeEditor();
  waveTrim.cancel();
- const range=effectivePlaybackRange(song,'lesson',index,sourceDuration(song));
+ // In several-weeks playback a card adds or removes its week. Shift+click starts a span from any mode.
+ const pending=weekSelection?.navigation===navigationId&&weekSelection.song===song?weekSelection.choice:null;
+ const span=extend||lessonPracticeMode()==='review'||pending?.span?
+   nextWeekSpan(pending?.span||(pending?{from:pending.index,to:pending.index}:practiceSpan()),index,extend):null;
+ if(span)index=span.to;
+ const range=span?effectiveLessonPracticeRange(song,span.to,sourceDuration(song),'review',span.from):
+   effectivePlaybackRange(song,'lesson',index,sourceDuration(song));
  if(activeBlob&&!range.valid){toast(range.warning,true);return;}
- const {start,end}=range.valid?range:song.weeks[index];
- const choice={index,revision:++shortcutRevision,title:(index+1)+'주차',detail:timeText(start)+' – '+(end===null?'곡 끝':timeText(end))};
+ const {start,end}=range.valid?range:{start:song.weeks[span?span.from:index].start,end:song.weeks[index].end};
+ const choice={index,span,revision:++shortcutRevision,title:span?spanLabel(span):(index+1)+'주차',detail:timeText(start)+' – '+(end===null?'곡 끝':timeText(end))};
  showShortcut(choice.title,choice.detail,true);
  if(!activeBlob){
-   selectLessonWeek(index);
+   applyWeekChoice(choice);
    const request=switching+1;
    await loadCurrent({resetRate:false});
    if(request!==switching||homeOpen)return;
@@ -984,7 +1005,7 @@ async function selectWeek(index){
    if(interruptedRate===rateChoice)engine.setRate(library.settings.rate);
    let target;
    do{
-     target=job.choice;deferredMarker=false;selectLessonWeek(target.index);
+     target=job.choice;deferredMarker=false;applyWeekChoice(target);
      applyLoop();
      const positioned=await engine.preparePosition(week().start);
      if(!current()||!positioned)return;
@@ -1203,7 +1224,7 @@ function liveMarkerPosition(song,index){
 }
 function renderMarkerPins(song,index){
  const layer=$('stop-marker-layer'),duration=sourceDuration(song),item=song?.weeks[index];
- const visible=!isWarmup() && item && activeTrackId===song.id && activeBlob && duration>0;
+ const visible=STOP_MARKERS && !isWarmup() && item && activeTrackId===song.id && activeBlob && duration>0;
  const points=visible?getWeekStopMarkers(item).filter(value=>inStopBounds(value,stopBounds(song,index))):[];
  const signature=JSON.stringify([song?.id,index,duration,points,item?.stopAt,item?.stopEnabled,weekOnlyEnabled(),lessonPracticeMode()]);
  if(signature===layer.dataset.signature)return;
@@ -1225,7 +1246,7 @@ function saveMarkerChange(defer=false){
  return persist();
 }
 function captureMarker(){
- if($('add-stop-marker').disabled)return;
+ if(!STOP_MARKERS||$('add-stop-marker').disabled)return;
  const song=lessonTrack(),index=library.selectedWeek;
  const seconds=liveMarkerPosition(song,index);
  if(seconds===null){
@@ -1340,7 +1361,7 @@ function renderWeekStop(song,index){
  const item=song?.weeks[index];
  const enabled=item?.stopEnabled===true;
  const active=enabled && !lessonPracticeActive() && !weekOnlyEnabled() && inStopBounds(item.stopAt,stopBounds(song,index));
- const status=lessonPracticeActive()?(lessonPracticeMode()==='normal'?'주차만 재생 중':'누적 복습 중'):active?(deferredMarker?'다음 재생 · ':'')+stopClock(item.stopAt):enabled?'시간 확인':'꺼짐';
+ const status=lessonPracticeActive()?(lessonPracticeMode()==='normal'?'주차만 재생 중':'여러 주차 재생 중'):active?(deferredMarker?'다음 재생 · ':'')+stopClock(item.stopAt):enabled?'시간 확인':'꺼짐';
  button.disabled=!item;
  button.dataset.active=String(active);
  button.setAttribute('aria-label',`${index+1}주차 자동 정지 설정 · ${status}`);
@@ -1827,7 +1848,7 @@ function confirmReplacement(song,owner,file,inspected,identity){
   ${late.length?`<p class="replace-warning">${esc(late.join(', '))} 시간이 새 음원(${durationText(inspected.duration)})보다 길어요. 비우고 새로 정하거나, 바꾼 뒤 수업 관리에서 고쳐 주세요.</p>`:''}
   <fieldset class="replace-ranges"><legend>${warmup?'앞뒤 자르기':'주차 시간'}</legend>
    <label><input type="radio" name="replace-ranges" value="keep" ${late.length?'':'checked'}> 그대로 두기</label>
-   <label><input type="radio" name="replace-ranges" value="reset" ${late.length?'checked':''}> ${warmup?'앞뒤 자르기':'주차 시간·마커·앞뒤 자르기'} 비우고 새로 정하기</label></fieldset>
+   <label><input type="radio" name="replace-ranges" value="reset" ${late.length?'checked':''}> ${warmup?'앞뒤 자르기':'주차 시간·앞뒤 자르기'} 비우고 새로 정하기</label></fieldset>
   <p class="modal-note">${warmup?'':'수업 기록은 그대로 남아요. '}곡명과 가수는 새 파일 기준으로 바뀌어요. 재생 중이면 페이드아웃한 뒤 바꿔요.</p>
   <div class="modal-actions"><button type="button" class="secondary-button" id="replace-cancel">취소</button><button type="button" class="primary-button" id="replace-confirm">음원 바꾸기</button></div>`);
  $('replace-cancel').onclick=closeModal;
@@ -2062,7 +2083,7 @@ function showGuidedHelp(){
      steps.push(
        guideStep('#open-album-audio','앨범 커버로 수업곡 바꾸기','앨범 커버를 눌러 새 수업곡을 추가하거나 현재 음원을 교체하세요. 이전 곡과 다음 곡은 재생 버튼 양옆에서 고를 수 있어요.'),
        guideStep('#week-grid .week-card.active','주차 선택하기','1~4주차 버튼이나 숫자 키로 연습할 구간의 시작점을 고르세요. 카드에 시작 시간과 끝 시간이 표시돼요.'),
-       guideStep('#lesson-practice','주차 구간 재생하기','‘주차만 재생’은 선택한 구간 끝에서 잔향과 함께 멈추고 주차 시작점으로 돌아가요. ‘1주차부터 복습’은 선택한 주차 끝에서 멈추고 1주차 시작점으로 돌아가요. ‘자유 재생’은 주차 끝을 지나서도 재생할 수 있어요.'),
+       guideStep('#lesson-practice','주차 구간 재생하기','‘주차만 재생’은 선택한 구간 끝에서 잔향과 함께 멈추고 주차 시작점으로 돌아가요. ‘여러 주차 재생’을 켜고 주차 카드를 누르면 고른 주차들을 이어서 재생하고 첫 주차 시작점으로 돌아가요. ‘자유 재생’은 주차 끝을 지나서도 재생할 수 있어요.'),
        guideStep('#week-grid .week-entry:has(.active) [data-edit-week]','주차 시간 수정하기','연필을 누르면 카드 안에서 시작과 끝을 바로 고칠 수 있어요. 1분 3초는 103으로 입력하고 Enter로 저장하세요.'),
        guideStep('#teacher-list .teacher-entry.active .teacher-edit','수업 수정하기','선생님 이름 오른쪽 위의 연필을 누르면 수업 관리가 열려요. 음원과 곡 정보, 주차별 시간을 고칠 수 있어요.'));
    }
@@ -2076,7 +2097,7 @@ function showGuidedHelp(){
  startGuidedTour({steps,trigger,onReference:showHelp});
 }
 function showHelp(){
- showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장하세요. 기본 ‘주차만 재생’은 구간 끝부터 약 2초에 걸쳐 멈추고 주차 시작점에서 기다립니다. ‘1주차부터 복습’은 1주차 시작부터 선택한 주차 끝까지 한 번 재생한 뒤 1주차 시작점에서 기다립니다. 주차 카드의 연필을 눌러 시작과 끝 시간을 수정할 수 있어요.</div></li><li><div><strong>정지 마커는 자유 재생에서 사용하세요</strong>음악을 들으며 M 또는 ‘마커 추가’를 누르면 그 지점에 마커가 찍히고, 음량이 서서히 줄어든 뒤 주차 시작점으로 돌아갑니다. 다시 재생해도 같은 마커부터 음량이 줄어듭니다. 정지 중에는 파형에서 위치를 고른 뒤 M으로 마커를 미리 넣을 수 있어요. 마커를 끌어서 옮기거나 클릭해서 시간을 수정하고, 우클릭해서 삭제할 수 있어요. 터치 화면에서는 ‘자동 정지’에서 마커를 관리하세요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 페이드 정지 후 시작점으로</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 ↔ 자유 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 곡 음량 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
+ showModal('수업과 준비운동을 한곳에서',`<ol class="guide-list"><li><div><strong>선생님과 주차를 선택하세요</strong>음원을 한 번 연결하고 1~4주차 구간을 저장하세요. 기본 ‘주차만 재생’은 구간 끝부터 약 2초에 걸쳐 멈추고 주차 시작점에서 기다립니다. ‘여러 주차 재생’을 켜고 주차 카드를 누르면 고른 주차들을 처음부터 끝까지 한 번 이어 재생한 뒤 첫 주차 시작점에서 기다립니다. 주차 카드를 Shift+클릭해도 됩니다. 주차 카드의 연필을 눌러 시작과 끝 시간을 수정할 수 있어요.</div></li><li><div><strong>준비운동곡을 순서대로 이어 재생하세요</strong>여러 파일을 한 번에 추가하고 ‘위로·아래로’로 순서를 정하세요. ‘다음 곡 자동재생’은 곡 끝에서 페이드로 다음 곡을 이어 줍니다. ‘목록 반복’은 마지막 곡 뒤 처음으로, ‘한 곡 반복’은 현재 곡만 반복합니다.</div></li><li><div><strong>앞뒤 무음을 다듬으세요</strong>‘앞뒤 자르기’에서 파형 양 끝을 움직이거나 시간을 입력하세요. ‘앞뒤 무음 찾기’는 후보를 제안합니다. 저장해야 적용되며 원본 음원과 주차 시간은 그대로 유지됩니다.</div></li><li><div><strong>재생과 정지는 직접 조작하세요</strong>정지하면 볼륨이 서서히 줄고 선택한 시작점으로 돌아갑니다. 기본 재생은 1배속이며 0.8배속에서도 음정을 유지합니다. 배속을 바꾸면 잠깐 페이드한 뒤 현재 위치에서 이어갑니다.</div></li></ol><div class="help-keys"><span><kbd>Space</kbd> 재생 / 페이드 정지 후 시작점으로</span><span><kbd>Enter</kbd> 선택한 버튼 실행</span><span><kbd>1</kbd>–<kbd>4</kbd> 주차 선택</span><span><kbd>R</kbd> 선택한 시작점에서 재생</span><span><kbd>L</kbd> 주차만 재생 ↔ 자유 재생 / 준비운동 한 곡 반복</span><span><kbd>Tab</kbd> 1배속 / 0.8배속</span><span><kbd>↑</kbd><kbd>↓</kbd> 곡 음량 ±5%p · 길게 눌러 연속 조절</span><span><kbd>Shift</kbd>+<kbd>Tab</kbd> 이전 항목으로 이동</span><span><kbd>←</kbd><kbd>→</kbd> 5초 이동</span></div><p class="modal-note">음원과 설정은 현재 브라우저에 저장됩니다. 온라인 표지는 연결한 파일명의 가수와 곡명으로 찾습니다. 다른 기기로 옮길 때는 ‘설정 · 백업’에서 음원 포함 백업을 내려받으세요.</p>`,'QUICK GUIDE');
  const restart=document.createElement('button');
  restart.type='button';restart.id='restart-guided-tour';restart.className='secondary-button';
  restart.textContent='단계별 안내 다시 보기';
@@ -2289,7 +2310,7 @@ $('week-grid').onclick=e=>{
  const edit=e.target.closest('[data-edit-week]');
  if(edit){editWeekRange(edit);return;}
  const button=e.target.closest('[data-week]');
- if(button)selectWeek(Number(button.dataset.week)).catch(fail);
+ if(button)selectWeek(Number(button.dataset.week),{extend:e.shiftKey}).catch(fail);
 };
 async function saveManualCover(target,record){
  const song=track();
@@ -2781,7 +2802,7 @@ window.addEventListener('keydown',e=>{
  if(homeOpen||document.querySelector('dialog[open]')||!$('empty-upload-panel').hidden||markerMenuTarget||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||document.activeElement?.isContentEditable)return;
  const focus=document.activeElement;
  if((e.code==='KeyM'||e.key.toLowerCase()==='m') && (!/INPUT|TEXTAREA|SELECT/.test(focus?.tagName)||focus===$('seek'))){
-   if(!isWarmup()&&!e.repeat){e.preventDefault();captureMarker();}return;
+   if(STOP_MARKERS&&!isWarmup()&&!e.repeat){e.preventDefault();captureMarker();}return;
  }
  if(/INPUT|TEXTAREA|SELECT/.test(focus?.tagName))return;
  if(e.key.toLowerCase()==='r'){e.preventDefault();if(!$('restart').disabled)$('restart').click();}

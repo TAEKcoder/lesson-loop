@@ -1049,3 +1049,6 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 .replace-ranges { display:grid; gap:6px; margin:0 0 10px; padding:0; border:0; }
 .replace-ranges legend { margin-bottom:6px; font-size:13px; font-weight:600; }
 .replace-ranges label { display:flex; align-items:center; gap:8px; font-size:13px; }
+
+/* Stop markers are retired; keep their controls out of every layout. */
+#add-stop-marker,#edit-week-stop,#stop-marker-layer,#stop-marker-menu { display:none !important; }
