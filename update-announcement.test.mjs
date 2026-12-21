@@ -34,27 +34,29 @@ function element(tag) {
   };
 }
 
-function scenario(t, manager, {current = '1.3.0', player = true, dismissed = null, openDialog = false, release = {}} = {}) {
+function scenario(t, manager, {current = '1.3.0', player = true, dismissed = null, openDialog = false, release = {}, live = null, playing = false} = {}) {
+  const state = {playing, now:1e12, fetches:0}, listeners = {};
   const events = [], session = new Map(dismissed ? [[manager.dismissKey, dismissed]] : []);
   const newest = {version:'1.4.0', url:`${manager.base}releases/1.4.0/index.html`, summary:'여러 주차를 이어서 재생합니다.', highlights, ...release};
   const body = element('body'), button = {disabled:false, addEventListener() {}};
-  const known = {'apply-update':button, 'update-status':{dataset:{}}, 'player-card':player ? {} : null};
-  const document = {documentElement:{dataset:{release:current}}, body, createElement:element, getElementById:id => known[id] || null,
-    querySelector:selector => selector.startsWith('link') ? {} : openDialog ? {} : null};
+  const known = {'apply-update':button, 'update-status':{dataset:{}}, 'player-card':player ? {classList:{contains:() => state.playing}} : null};
+  const press = inside => listeners.click({target:{closest:() => ({closest:() => inside ? {} : null})}});
+  const document = {addEventListener:(type, listener) => {listeners[type] = listener;}, documentElement:{dataset:{release:current}}, body, createElement:element, getElementById:id => known[id] || null,
+    querySelector:selector => selector.startsWith('link') ? {} : openDialog || body.children.some(node => node.open) ? {} : null};
   globalThis.document = document;
   globalThis.matchMedia = () => ({matches:true});
   t.after(() => {delete globalThis.document; delete globalThis.matchMedia;});
-  const sandbox = {URL, window:{}, document,
+  const sandbox = {URL, window:{}, document, setTimeout:done => setTimeout(done, 0), Date:{now:() => state.now},
     location:{origin:'https://lesson.test', pathname:`${manager.base}releases/${current}/index.html`,
       replace:url => events.push(['replace', url]), assign:url => events.push(['assign', url])},
     localStorage:{getItem:() => null, setItem:(key, value) => events.push(['pin', value])},
     sessionStorage:{getItem:key => session.get(key) ?? null, setItem:(key, value) => session.set(key, value)},
-    fetch:async () => ({ok:true, json:async () => newest}),
+    fetch:async () => {state.fetches++; return {ok:true, json:async () => live?.() || newest};},
   };
   const source = fs.readFileSync(new URL(manager.file, import.meta.url), 'utf8')
     .replace(/\bimport\.meta\.url\b/g, JSON.stringify(`https://lesson.test${manager.base}release-manager.js`));
   vm.runInNewContext(source, sandbox, {filename:moduleHome, importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
-  return {events, session, target:newest.url, get dialog() {return body.children[0];}};
+  return {events, session, state, press, newest, target:newest.url, get dialog() {return body.children.findLast(node => node.open) || body.children[0];}};
 }
 
 for (const manager of managers) {
@@ -83,8 +85,8 @@ for (const manager of managers) {
     assert.equal(dialog.open, false);
     assert.equal(dialog.removed, true);
     assert.deepEqual(s.events, []);
-    assert.equal(s.session.get(manager.dismissKey), '1.4.0');
-    const again = scenario(t, manager, {dismissed:'1.4.0'});
+    assert.equal(s.session.get(manager.dismissKey), `1.4.0|${s.state.now}`);
+    const again = scenario(t, manager, {dismissed:`1.4.0|${s.state.now - 11 * 3600000}`});
     await settle(() => false);
     assert.equal(again.dialog, undefined);
   });
@@ -96,6 +98,51 @@ for (const manager of managers) {
       assert.equal(s.dialog, undefined);
       assert.deepEqual(s.events, []);
     }
+  });
+}
+
+for (const manager of managers) {
+  test(`${manager.file}: a tab left open announces a later release when a teacher is pressed`, async t => {
+    let published = false;
+    const old = {version:'1.3.0', url:`${manager.base}releases/1.3.0/index.html`};
+    const s = scenario(t, manager, {live:() => published ? null : old});
+    await settle(() => false);
+    assert.equal(s.dialog, undefined);
+    published = true;
+    s.press();
+    await settle(() => false);
+    assert.equal(s.state.fetches, 1, 'a press soon after the last check asks nothing');
+    s.state.now += 6 * 60000;
+    s.press(true);
+    await settle(() => false);
+    assert.equal(s.state.fetches, 1, 'player controls never check');
+    s.press();
+    await settle(() => s.dialog?.open);
+    assert.equal(s.dialog.open, true);
+    assert.equal(s.dialog.focused, true);
+    assert.deepEqual(s.events, []);
+    s.dialog.find('나중에').listeners.click();
+    s.state.now += 11 * 3600000;
+    s.press();
+    await settle(() => false);
+    assert.equal(s.dialog.open, false);
+    s.state.now += 2 * 3600000;
+    s.press();
+    await settle(() => s.dialog.open);
+    assert.equal(s.dialog.open, true);
+  });
+
+  test(`${manager.file}: nothing covers a playing song, and the fade after choosing a teacher is waited out`, async t => {
+    const s = scenario(t, manager, {playing:true});
+    await settle(() => false);
+    assert.equal(s.dialog, undefined);
+    s.press();
+    await settle(() => false);
+    assert.equal(s.dialog, undefined);
+    s.press();
+    s.state.playing = false;
+    await settle(() => s.dialog?.open);
+    assert.equal(s.dialog.open, true);
   });
 }
 

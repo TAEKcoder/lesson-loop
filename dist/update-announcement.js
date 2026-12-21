@@ -28,6 +28,7 @@ const STYLE = `
 #update-announcement { --ua-accent:#f0a8bd; --ua-ink:#f6f2f5; --ua-muted:#b9b1ba; --ua-line:rgb(255 255 255 / 12%);
   width:min(480px,calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:0; overflow:auto; box-sizing:border-box;
   border:1px solid var(--ua-line); border-radius:20px; color:var(--ua-ink); background:#242227; font:inherit; word-break:keep-all; box-shadow:0 24px 64px #000a; }
+#update-announcement:focus { outline:none; }
 #update-announcement * { box-sizing:border-box; }
 #update-announcement .ua-body { display:grid; gap:16px; padding:22px; }
 #update-announcement header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -145,6 +146,7 @@ export function showUpdateAnnouncement({release, currentVersion, onUpdate, onClo
   const dialog = node('dialog');
   dialog.id = 'update-announcement';
   dialog.setAttribute('aria-labelledby', 'update-announcement-title');
+  dialog.tabIndex = -1;
   const body = node('div', 'ua-body'), header = node('header'), heading = node('h2', '', '새 버전이 나왔어요');
   heading.id = 'update-announcement-title';
   const versions = node('span', 'ua-version', `${currentVersion} → `);
@@ -196,7 +198,8 @@ export function showUpdateAnnouncement({release, currentVersion, onUpdate, onClo
   dialog.addEventListener('close', () => {clearTimeout(timer); onClose(); dialog.remove();});
   document.body.append(dialog);
   dialog.showModal();
-  update.focus();
+  // Space plays and stops the class song. Resting focus on the dialog keeps that habit from pressing Update.
+  dialog.focus();
   if (illustrated) {
     if (globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches) show(0);
     else tour(0);
