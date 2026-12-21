@@ -76,19 +76,59 @@ function showRelease(release) {
   else showStatus(`새 버전 ${release.version}이 준비되어 있습니다.`, 'available');
 }
 
-// The first check after opening a player may show what is new. It only invites the click:
-// applying still happens solely through applyUpdate from the user's own press.
-async function announceUpdate(release, dismissKey) {
-  const blocked = () => isCurrent(release) || !document.getElementById('player-card') || document.querySelector('dialog[open]');
-  if (blocked()) return;
-  try { if (sessionStorage.getItem(dismissKey) === release.version) return; } catch { /* Show it. */ }
+// Announcements only invite the click: applying still happens solely through applyUpdate
+// from the user's own press, and nothing ever covers a song that is playing.
+const DISMISS_KEY = `lessonloop.updateDismissed:${BASE_PATH}`;
+const DISMISS_HOURS = 12;
+const RECHECK_MINUTES = 5;
+let latest = null;
+let lastCheck = 0;
+let settling = false;
+
+function dismissed(release) {
+  try {
+    const [version, time] = (sessionStorage.getItem(DISMISS_KEY) || '').split('|');
+    return version === release.version && Date.now() - Number(time) < DISMISS_HOURS * 3600000;
+  } catch { return false; }
+}
+
+function announcementBlocked(release) {
+  const player = document.getElementById('player-card');
+  return applying || isCurrent(release) || !player || player.classList.contains('is-playing') ||
+    Boolean(document.querySelector('dialog[open]'));
+}
+
+async function announceUpdate(release) {
+  if (dismissed(release) || announcementBlocked(release)) return;
   try {
     const { showUpdateAnnouncement } = await import(`./update-announcement.js?v=${release.version}`);
-    if (applying || blocked()) return;
+    if (announcementBlocked(release)) return;
     showUpdateAnnouncement({ release, currentVersion, onUpdate: () => { void applyUpdate(); }, onClose: () => {
-      try { sessionStorage.setItem(dismissKey, release.version); } catch { /* It may show again. */ }
+      try { sessionStorage.setItem(DISMISS_KEY, `${release.version}|${Date.now()}`); } catch { /* It may show again. */ }
     } });
   } catch { /* The sidebar still announces the release. */ }
+}
+
+// A player left open for days checks again when a teacher or any button outside the player
+// controls is pressed. Choosing a teacher may still be fading the last song, so wait briefly.
+async function checkAfterPress(event) {
+  const button = event.target?.closest?.('button');
+  if (!button || button === applyButton || button.closest('#player-card, dialog') || settling || applying) return;
+  settling = true;
+  try {
+    if (Date.now() - lastCheck >= RECHECK_MINUTES * 60000) {
+      lastCheck = Date.now();
+      try {
+        latest = await fetchRelease();
+        if (!applying) showRelease(latest);
+      } catch { /* Keep the last known release; the next press tries again later. */ }
+    }
+    if (!latest || isCurrent(latest) || dismissed(latest)) return;
+    for (let wait = 0; wait < 12 && document.getElementById('player-card')?.classList.contains('is-playing'); wait++) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    await announceUpdate(latest);
+  } finally { settling = false; }
 }
 
 async function applyUpdate() {
@@ -157,9 +197,12 @@ function initialize() {
     applyButton.addEventListener('click', applyUpdate);
   }
   showStatus('업데이트를 확인하고 있습니다.');
+  lastCheck = Date.now();
+  if (document.getElementById('player-card')) document.addEventListener('click', event => { void checkAfterPress(event); }, true);
   fetchRelease().then(release => {
+    latest = release;
     showRelease(release);
-    void announceUpdate(release, `lessonloop.updateDismissed:${BASE_PATH}`);
+    void announceUpdate(release);
   }).catch(error => {
     showStatus(error?.message || '업데이트 정보를 확인하지 못했습니다. 다시 눌러 주세요.', 'error');
   }).finally(() => {
