@@ -21,3 +21,4 @@
 - Trimming is non-destructive absolute source time; never rewrite original audio or shift week timestamps. Automatic silence detection only suggests a draft, and Save applies it. Keep single-track repeat separate from auto-next/list repeat.
 
 - Stop markers are retired (STOP_MARKERS=false): no marker controls, M shortcut or marker stops; saved marker values stay untouched. "여러 주차 재생" plays one continuous span of weeks chosen on the week cards and returns to the span's first week.
+- The shared release manager may show one what-is-new dialog when an outdated player is opened. It only invites the click: never pin, navigate or call the transport hook from it, never show it later in a session, and keep “나중에” silent for that tab session.
