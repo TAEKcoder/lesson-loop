@@ -19,7 +19,9 @@
   #player-card .player-weeksrail .week-entry .week-card {
     display:grid; align-content:center; justify-content:stretch; gap:1px; height:auto;
     min-height:clamp(50px,6.8vh,61px); padding:3px var(--week-head-x); border-radius:7px;
-    background:transparent;
+    /* Every week keeps a faint card outline so unselected weeks stay separate at a glance. */
+    border:1px solid var(--deck-line,var(--album-line,var(--hairline)));
+    background:rgb(255 255 255 / 3%);
   }
   #player-card .player-weeksrail .week-entry .week-card.active {
     background:var(--album-selected,rgba(214,129,153,.16));

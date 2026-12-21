@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, nextWarmup, rangesBeyondDuration } from './next/playback-plan.js';
+import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange, nextWeekSpan, nextWarmup, rangesBeyondDuration } from './next/playback-plan.js';
 
 const song = () => ({id:'song',trim:{start:2,end:88},weeks:[{start:0,end:20},{start:20,end:40},{start:40,end:60},{start:60,end:null}]});
 
@@ -130,4 +130,22 @@ test('a shorter replacement lists the week ranges and trim it would not reach',(
 test('warmup songs are checked only for their trim when the audio is replaced',()=>{
  assert.deepEqual(rangesBeyondDuration({trim:{start:5,end:80}},60,{warmup:true}),['앞뒤 자르기']);
  assert.deepEqual(rangesBeyondDuration({trim:{start:0,end:null}},60,{warmup:true}),[]);
+});
+
+test('several-weeks playback spans from a chosen start week to the selected week',()=>{
+ const s={weeks:[{start:0,end:10},{start:10,end:20},{start:20,end:30},{start:30,end:40}]};
+ const bounds=(index,from)=>{const r=effectiveLessonPracticeRange(s,index,50,'review',from);return [r.start,r.end];};
+ assert.deepEqual(bounds(3,2),[20,40]);assert.deepEqual(bounds(1,0),[0,20]);assert.deepEqual(bounds(3),[0,40]);
+ assert.deepEqual(bounds(2,2),[20,30]);
+ // A start after the selected week, or a damaged one, never widens or inverts the span.
+ assert.deepEqual(bounds(1,3),[10,20]);assert.deepEqual(bounds(2,-4),[0,30]);assert.deepEqual(bounds(2,null),[0,30]);
+ s.trim={start:25,end:36};assert.deepEqual(bounds(3,2),[25,36]);
+ assert.deepEqual([effectiveLessonPracticeRange(s,3,50,'normal',2)].map(r=>[r.start,r.end]),[[30,36]]);
+});
+
+test('week cards extend, shrink and re-end one continuous span',()=>{
+ const next=(from,to,clicked,extend)=>{const r=nextWeekSpan({from,to},clicked,extend);return [r.from,r.to];};
+ assert.deepEqual(next(2,2,3),[2,3]);assert.deepEqual(next(2,2,0),[0,2]);assert.deepEqual(next(2,2,2),[2,2]);
+ assert.deepEqual(next(0,3,0),[1,3]);assert.deepEqual(next(0,3,3),[0,2]);assert.deepEqual(next(0,3,1),[0,1]);
+ assert.deepEqual(next(1,2,1,true),[1,2]);assert.deepEqual(next(1,2,3,true),[1,3]);assert.deepEqual(next(2,2,0,true),[0,2]);
 });

@@ -19,3 +19,5 @@
 
 - Warmup auto-next uses sequential fades and one prepared successor, never overlapping native Safari elements. Manual stop, source selection, restore, or edits must cancel pending automatic play. Invalidate prepared audio on source replacement/removal/restore.
 - Trimming is non-destructive absolute source time; never rewrite original audio or shift week timestamps. Automatic silence detection only suggests a draft, and Save applies it. Keep single-track repeat separate from auto-next/list repeat.
+
+- Stop markers are retired (STOP_MARKERS=false): no marker controls, M shortcut or marker stops; saved marker values stay untouched. "여러 주차 재생" plays one continuous span of weeks chosen on the week cards and returns to the span's first week.

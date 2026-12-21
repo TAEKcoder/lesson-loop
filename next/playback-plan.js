@@ -55,16 +55,31 @@ export function usablePracticeCuts(cuts, start, end) {
   return usable;
 }
 
-/** Review begins at the first week and ends at the selected week's own end. */
-export function effectiveLessonPracticeRange(song, index, duration, mode = 'normal') {
+/** Review spans from the start week (the first week by default) to the selected week's own end. */
+export function effectiveLessonPracticeRange(song, index, duration, mode = 'normal', from = 0) {
   if (!['normal', 'review', 'free'].includes(mode)) return invalid('invalid-mode', '재생 방식을 다시 선택해 주세요.');
   const week = effectivePlaybackRange(song, 'lesson', index, duration);
-  if (mode !== 'review' || (!week.valid && week.reason !== 'outside-trim')) return week;
+  const startWeek = Number.isInteger(from) ? Math.min(Math.max(0, from), index) : 0;
+  if (mode !== 'review' || startWeek === index || (!week.valid && week.reason !== 'outside-trim')) return week;
   // Intersect the continuous review span with the trim once. Its first or last week can be outside the trim.
-  const first = readRange(song.weeks[0], duration);
-  if (!first) return invalid('invalid-week', '1주차 시간을 확인해 주세요.');
+  const first = readRange(song.weeks[startWeek], duration);
+  if (!first) return invalid('invalid-week', `${startWeek + 1}주차 시간을 확인해 주세요.`);
   const review = {start:first.start, end:song.weeks[index].end};
   return effectivePlaybackRange({...song, weeks:[review]}, 'lesson', 0, duration);
+}
+
+/**
+ * Week cards pick one continuous span of weeks. A week outside the span extends it, an edge week
+ * leaves it, and a week in the middle becomes the new end. `extend` (Shift) only ever widens.
+ */
+export function nextWeekSpan(span, clicked, extend = false) {
+  const {from, to} = span;
+  if (clicked < from) return {from:clicked, to};
+  if (clicked > to) return {from, to:clicked};
+  if (extend || from === to) return {from, to};
+  if (clicked === from) return {from:from + 1, to};
+  if (clicked === to) return {from, to:to - 1};
+  return {from, to:clicked};
 }
 
 /** Return a usable, explicitly enabled source-time stop for this week. */
