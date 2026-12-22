@@ -6,6 +6,8 @@ const applyButton = document.getElementById('apply-update');
 const status = document.getElementById('update-status');
 const summary = document.getElementById('update-summary');
 let applying = false;
+// The Pages build replaces "dev" with a hash of the module, so a changed module is never read from cache.
+const ANNOUNCEMENT_MODULE = './update-announcement.js?v=dev';
 
 function showStatus(message, state = '') {
   if (status) {
@@ -50,6 +52,16 @@ function showRelease(release) {
   if (summary) summary.textContent = release.summary;
   if (isCurrent(release)) showStatus('최신 버전입니다.', 'current');
   else showStatus(`새 버전 ${release.version}이 준비되어 있습니다.`, 'available');
+  void markRelease(release);
+}
+
+// Only a player page has the sidebar and top bar that this emphasis decorates.
+async function markRelease(release) {
+  if (!document.getElementById('player-card')) return;
+  try {
+    const { markUpdateAvailable } = await import(ANNOUNCEMENT_MODULE);
+    markUpdateAvailable({ release, available: !isCurrent(release), onUpdate: () => { void applyUpdate(); } });
+  } catch { /* The status line still names the release. */ }
 }
 
 // Announcements only invite the click: applying still happens solely through applyUpdate
@@ -77,7 +89,7 @@ function announcementBlocked(release) {
 async function announceUpdate(release) {
   if (dismissed(release) || announcementBlocked(release)) return;
   try {
-    const { showUpdateAnnouncement } = await import(`./update-announcement.js?v=${release.version}`);
+    const { showUpdateAnnouncement } = await import(ANNOUNCEMENT_MODULE);
     if (announcementBlocked(release)) return;
     showUpdateAnnouncement({ release, currentVersion, onUpdate: () => { void applyUpdate(); }, onClose: () => {
       try { sessionStorage.setItem(DISMISS_KEY, `${release.version}|${Date.now()}`); } catch { /* It may show again. */ }

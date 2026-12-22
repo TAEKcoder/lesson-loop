@@ -206,3 +206,78 @@ export function showUpdateAnnouncement({release, currentVersion, onUpdate, onClo
   }
   return dialog;
 }
+
+// While a newer release waits, the sidebar button turns into a filled pill. Small windows fold
+// that button into the class menu, so a matching pill joins the top bar beside "수업 메뉴".
+const MARK_STYLE = `
+html .sidebar #apply-update[data-update-available] { color:#2a1a20 !important; background:#f0a8bd !important;
+  border:1px solid #f0a8bd !important; font-weight:700 !important; }
+html .sidebar #apply-update[data-update-available]:hover:not(:disabled) { background:#ffc1d1 !important; }
+html .sidebar #apply-update[data-update-available] svg { color:currentColor !important; }
+html .sidebar #update-status[data-state=available] { color:#ffc1d1 !important; font-weight:600; }
+#update-pill { display:none; align-items:center; gap:6px; min-height:30px; padding:0 12px; border:0; border-radius:999px;
+  font:inherit; font-size:13px; font-weight:700; white-space:nowrap; color:#2a1a20; background:#f0a8bd; cursor:pointer; }
+#update-pill::before { content:""; width:7px; height:7px; border-radius:50%; background:#2a1a20; }
+#update-pill:hover { background:#ffc1d1; }
+#update-pill:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+/* The sidebar button sits inside the folded class menu; the pill stands in for it until the menu opens. */
+.sidebar:has(.sidebar-navigation[inert]) #update-pill:not([hidden]) { display:inline-flex; }
+@media (max-width:440px) {
+  .sidebar:has(.sidebar-navigation[inert] ~ * #update-pill:not([hidden]), #update-pill:not([hidden])) .brand > :not(.brand-mark) { display:none; }
+  #update-pill { padding:0 10px; }
+}
+/* A calm call to action: every few seconds a ring spreads, light sweeps across, the arrow turns once
+   and the dot breathes. It rests while a song plays, and reduced motion keeps the button still. */
+html .sidebar #apply-update[data-update-available], #update-pill { position:relative; overflow:hidden; isolation:isolate; }
+html .sidebar #apply-update[data-update-available]::after, #update-pill::after {
+  content:"" !important; position:absolute !important; inset:0 !important; width:auto !important; height:auto !important;
+  border-radius:inherit !important; z-index:-1; pointer-events:none;
+  background:linear-gradient(105deg,transparent 35%,rgb(255 255 255 / 55%) 50%,transparent 65%) !important;
+  transform:translateX(-110%); }
+@media (prefers-reduced-motion:no-preference) {
+  html .sidebar #apply-update[data-update-available], #update-pill { animation:ll-update-ring 4s ease-out infinite; }
+  html .sidebar #apply-update[data-update-available]::after, #update-pill::after { animation:ll-update-sweep 4s ease-in-out infinite; }
+  html .sidebar #apply-update[data-update-available] svg { animation:ll-update-turn 4s ease-in-out infinite; }
+  #update-pill::before { animation:ll-update-dot 4s ease-in-out infinite; }
+  body:has(#player-card.is-playing) #apply-update[data-update-available],
+  body:has(#player-card.is-playing) #apply-update[data-update-available]::after,
+  body:has(#player-card.is-playing) #apply-update[data-update-available] svg,
+  body:has(#player-card.is-playing) #update-pill,
+  body:has(#player-card.is-playing) #update-pill::before,
+  body:has(#player-card.is-playing) #update-pill::after { animation:none; }
+}
+@keyframes ll-update-ring {
+  0% { box-shadow:0 0 0 0 rgb(240 168 189 / 70%); } 35% { box-shadow:0 0 0 12px rgb(240 168 189 / 0%); }
+  100% { box-shadow:0 0 0 12px rgb(240 168 189 / 0%); } }
+@keyframes ll-update-sweep { 0%,15% { transform:translateX(-110%); } 45%,100% { transform:translateX(110%); } }
+@keyframes ll-update-turn { 0%,10% { transform:rotate(0); } 40%,100% { transform:rotate(-360deg); } }
+@keyframes ll-update-dot { 0%,100% { transform:scale(1); opacity:1; } 20% { transform:scale(1.6); opacity:.65; } 40% { transform:scale(1); opacity:1; } }
+`;
+
+export function markUpdateAvailable({release, available, onUpdate}) {
+  const button = document.getElementById('apply-update');
+  if (!document.getElementById('update-mark-style')) {
+    const style = node('style', '', MARK_STYLE);
+    style.id = 'update-mark-style';
+    document.head.append(style);
+  }
+  let pill = document.getElementById('update-pill');
+  const menu = document.getElementById('toggle-sidebar');
+  if (!pill && menu?.parentElement) {
+    pill = node('button', '', '업데이트');
+    pill.id = 'update-pill';
+    pill.type = 'button';
+    pill.addEventListener('click', onUpdate);
+    menu.before(pill);
+  }
+  if (button) {
+    if (available) button.dataset.updateAvailable = '';
+    else delete button.dataset.updateAvailable;
+    button.setAttribute('aria-label', available ? `새 버전 ${release.version}으로 업데이트` : '업데이트');
+  }
+  if (pill) {
+    pill.hidden = !available;
+    pill.title = `새 버전 ${release.version}으로 업데이트`;
+    pill.setAttribute('aria-label', pill.title);
+  }
+}

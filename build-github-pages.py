@@ -91,8 +91,12 @@ shutil.copy2(previous_zip, OUTPUT / previous_helper)
 (OUTPUT / helper_asset).parent.mkdir(parents=True, exist_ok=True)
 shutil.copy2(check_archive(), OUTPUT / helper_asset)
 
-shutil.copy2(ROOT / 'github-pages' / 'release-manager.js', OUTPUT / 'release-manager.js')
 shutil.copy2(SOURCE / 'update-announcement.js', OUTPUT / 'update-announcement.js')
+announcement_revision = hashlib.sha256((OUTPUT / 'update-announcement.js').read_bytes()).hexdigest()[:12]
+manager = (ROOT / 'github-pages' / 'release-manager.js').read_text(encoding='utf-8')
+if manager.count("update-announcement.js?v=dev'") != 1:
+    raise ValueError('The release manager must name the announcement module once')
+write_utf8(OUTPUT / 'release-manager.js', manager.replace("update-announcement.js?v=dev'", f"update-announcement.js?v={announcement_revision}'"))
 # Earlier published versions check this file when their download dialog opens.
 shutil.copy2(SOURCE / 'mp3-service.json', OUTPUT / 'mp3-service.json')
 shutil.copy2(SOURCE / 'update.html', OUTPUT / 'update.html')
