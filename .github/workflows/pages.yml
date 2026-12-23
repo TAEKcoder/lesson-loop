@@ -54,7 +54,9 @@ jobs:
         run: python3 tools/check_mp3_mac_installer.py
 
   deploy:
-    needs: [build, windows-helper, macos-helper]
+    # The Mac helper check still runs, but deploys do not wait for it: hosted Intel Mac
+    # runners went unavailable on 2026-12-23 and the link MP3 helper is hidden in the player.
+    needs: [build, windows-helper]
     runs-on: ubuntu-latest
     permissions:
       pages: write
