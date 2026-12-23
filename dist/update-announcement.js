@@ -22,6 +22,15 @@ const SCENES = {
     <div class="ua-ends"><span>곡 시작</span><span class="ua-end">곡 끝까지</span></div>`,
   // The mini window gains an outline around every week.
   'week-cards': () => `<div class="ua-window"><span class="ua-dots"></span><div class="ua-weeks">${weekCards([2])}</div></div>`,
+  // Tap the end time on a card, type 103, press Enter: the card now reads 01:03.
+  'week-time': () => `<div class="ua-edit"><span class="ua-edit-card"><b>2주차</b>
+    <span class="ua-times"><span>00:24</span><i>–</i><span class="ua-cell">${
+      ['00:45', '1', '10', '103', '01:03'].map((value, index) => `<span class="ua-val ua-v${index}">${value}</span>`).join('')
+    }<span class="ua-caret"></span><span class="ua-tap ua-edit-tap"></span></span></span><kbd class="ua-key">Enter</kbd></span></div>
+    <span class="ua-chip">103 → 1분 3초로 저장</span>`,
+  // The link download button fades away; teachers connect files they already have.
+  'download-hidden': () => `<div class="ua-gone"><span class="ua-gone-button">＋ 링크로 MP3 다운로드</span><span class="ua-strike"></span></div>
+    <span class="ua-chip">가진 음원 파일을 연결해 주세요</span>`,
 };
 
 const STYLE = `
@@ -65,6 +74,20 @@ const STYLE = `
 #update-announcement .ua-window .ua-weeks { grid-template-columns:1fr 1fr; }
 #update-announcement .ua-window .ua-week { padding:7px 9px; }
 #update-announcement .ua-dots { display:block; width:34px; height:6px; margin-bottom:9px; background:radial-gradient(circle 3px,rgb(255 255 255 / 30%) 98%,#0000) 0 0/12px 6px; }
+#update-announcement .ua-edit { position:relative; display:flex; align-items:center; justify-content:center; gap:12px; }
+#update-announcement .ua-edit-card { position:relative; display:grid; gap:6px; padding:12px 16px; border:1px solid rgb(240 168 189 / 70%); border-radius:12px; background:rgb(240 168 189 / 18%); }
+#update-announcement .ua-edit-card b { font-size:14px; font-weight:650; }
+#update-announcement .ua-times { display:flex; align-items:center; gap:6px; font-size:24px; font-weight:650; font-variant-numeric:tabular-nums; letter-spacing:-.03em; }
+#update-announcement .ua-times i { font-style:normal; color:var(--ua-muted); }
+#update-announcement .ua-cell { position:relative; display:grid; justify-items:start; min-width:3.4em; padding:0 4px; border:1px solid #0000; border-radius:6px; }
+#update-announcement .ua-cell>.ua-val { grid-area:1/1; opacity:0; }
+#update-announcement .ua-cell>.ua-v4 { opacity:1; }
+#update-announcement .ua-caret { position:absolute; top:15%; bottom:15%; left:4px; width:2px; background:#fff; opacity:0; }
+#update-announcement .ua-edit-tap { left:50%; top:62%; }
+#update-announcement .ua-key { position:absolute; left:calc(100% + 12px); top:50%; margin-top:-15px; padding:4px 9px; border:1px solid var(--ua-line); border-bottom-width:3px; border-radius:7px; font:inherit; font-size:13px; font-weight:650; color:var(--ua-ink); background:#2f2c33; opacity:0; }
+#update-announcement .ua-gone { position:relative; align-self:center; }
+#update-announcement .ua-gone-button { display:block; padding:9px 16px; border:1px solid var(--ua-line); border-radius:999px; font-size:15px; font-weight:600; color:var(--ua-muted); background:rgb(255 255 255 / 6%); opacity:.35; }
+#update-announcement .ua-strike { position:absolute; left:6%; right:6%; top:50%; height:2px; border-radius:1px; background:var(--ua-accent); }
 #update-announcement ul { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
 #update-announcement .ua-item { display:grid; grid-template-columns:3px 1fr; gap:11px; width:100%; padding:9px 10px; border:0; border-radius:10px; font:inherit; text-align:left; color:var(--ua-ink); background:transparent; cursor:pointer; }
 #update-announcement .ua-item::before { content:""; border-radius:2px; background:rgb(255 255 255 / 14%); }
@@ -109,6 +132,21 @@ const STYLE = `
   #update-announcement .ua-playhead { animation-name:ua-playhead; }
   #update-announcement .ua-marker { animation-name:ua-marker; }
   #update-announcement .ua-end { animation-name:ua-end; }
+  #update-announcement [data-scene=week-time] :is(.ua-cell,.ua-val,.ua-caret,.ua-key) { animation-duration:${SCENE_SECONDS - .4}s; animation-timing-function:linear; animation-fill-mode:both; }
+  #update-announcement [data-scene=week-time] .ua-tap { animation-name:ua-edit-tap; }
+  #update-announcement .ua-cell { animation-name:ua-cell; }
+  #update-announcement .ua-v0 { animation-name:ua-v0; }
+  #update-announcement .ua-v1 { animation-name:ua-v1; }
+  #update-announcement .ua-v2 { animation-name:ua-v2; }
+  #update-announcement .ua-v3 { animation-name:ua-v3; }
+  #update-announcement .ua-v4 { animation-name:ua-v4; }
+  #update-announcement .ua-caret { animation-name:ua-caret; }
+  #update-announcement .ua-key { animation-name:ua-key; }
+  #update-announcement [data-scene=week-time] .ua-chip { animation-name:ua-saved; }
+  #update-announcement [data-scene=download-hidden] :is(.ua-gone-button,.ua-strike) { animation-duration:${SCENE_SECONDS - .4}s; animation-timing-function:linear; animation-fill-mode:both; }
+  #update-announcement .ua-gone-button { animation-name:ua-gone; }
+  #update-announcement .ua-strike { animation-name:ua-strike; }
+  #update-announcement [data-scene=download-hidden] .ua-chip { animation-name:ua-saved; }
   #update-announcement [data-scene=week-cards] .ua-week:not(.is-lit) { animation:ua-outline .55s ease-out calc(.8s + var(--i) * .35s) both; }
 }
 @keyframes ua-in { from { opacity:0; } }
@@ -123,6 +161,18 @@ const STYLE = `
 @keyframes ua-marker { 0%,9% { opacity:1; transform:none; } 21%,100% { opacity:0; transform:translateY(-22px); } }
 @keyframes ua-end { 0%,84% { color:#b9b1ba; } 92%,100% { color:#f0a8bd; } }
 @keyframes ua-outline { from { border-color:#0000; background:#0000; } }
+@keyframes ua-edit-tap { 0% { opacity:0; top:140%; transform:none; } 9% { opacity:1; top:62%; transform:none; } 13% { transform:scale(.68); } 17% { opacity:1; top:62%; transform:none; } 22%,100% { opacity:0; top:62%; transform:none; } }
+@keyframes ua-cell { 0%,13% { border-color:#0000; background:#0000; } 15%,60% { border-color:#f0a8bd; background:#18161a; } 64%,100% { border-color:#0000; background:#0000; } }
+@keyframes ua-v0 { 0%,15% { opacity:1; } 16%,100% { opacity:0; } }
+@keyframes ua-v1 { 0%,23% { opacity:0; } 24%,32% { opacity:1; } 33%,100% { opacity:0; } }
+@keyframes ua-v2 { 0%,32% { opacity:0; } 33%,41% { opacity:1; } 42%,100% { opacity:0; } }
+@keyframes ua-v3 { 0%,41% { opacity:0; } 42%,60% { opacity:1; } 61%,100% { opacity:0; } }
+@keyframes ua-v4 { 0%,60% { opacity:0; } 61%,100% { opacity:1; } }
+@keyframes ua-caret { 0%,15% { opacity:0; left:4px; } 16%,23% { opacity:1; left:4px; } 24%,32% { opacity:1; left:calc(4px + .62em); } 33%,41% { opacity:1; left:calc(4px + 1.24em); } 42%,60% { opacity:1; left:calc(4px + 1.86em); } 61%,100% { opacity:0; } }
+@keyframes ua-key { 0%,44% { opacity:0; transform:translateY(6px); } 49% { opacity:1; transform:none; } 53% { transform:translateY(2px); border-bottom-width:1px; } 57% { transform:none; border-bottom-width:3px; opacity:1; } 66%,100% { opacity:0; } }
+@keyframes ua-gone { 0%,22% { opacity:1; color:#f6f2f5; } 40% { opacity:1; } 58%,100% { opacity:.35; color:#b9b1ba; } }
+@keyframes ua-strike { 0%,22% { transform:scaleX(0); } 40%,100% { transform:scaleX(1); } }
+@keyframes ua-saved { 0%,62% { opacity:0; } 68%,100% { opacity:1; } }
 `;
 
 export function readHighlights(value) {

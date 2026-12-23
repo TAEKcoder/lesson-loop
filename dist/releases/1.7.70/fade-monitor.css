@@ -1,0 +1,32 @@
+/* The carriage travels its own width, exactly the length of the rail at each breakpoint. */
+#player-card .fade-monitor { overflow:clip; }
+#player-card .fade-envelope-rail { margin-inline:10px; height:8px; }
+#player-card .fade-rail-bed {
+  border-radius:4px; background:linear-gradient(#111014,#26242a);
+  box-shadow:inset 0 1px 3px #000c,0 1px 0 #ffffff15;
+}
+#player-card .fade-envelope-fill {
+  width:100%; height:4px; top:2px; right:0; border-radius:2px;
+  transform-origin:left center; transform:scaleX(var(--fade-level));
+  mask-image:none; -webkit-mask-image:none;
+  background:linear-gradient(90deg,var(--fade-accent),color-mix(in srgb,var(--fade-accent),white 24%));
+  will-change:auto; pointer-events:none;
+}
+#player-card .fade-fader-carriage {
+  position:absolute; inset:0; z-index:2; pointer-events:none;
+  transform:translate3d(calc(var(--fade-level) * 100%),0,0);
+}
+#player-card .fade-fader {
+  left:0; top:50%; width:16px; height:23px; border:1px solid #837e86; border-radius:4px;
+  transform:translate(-50%,-50%); will-change:auto;
+  background:linear-gradient(90deg,#26262c 0%,#595860 14%,#77747a 37%,#434148 51%,#55525a 80%,#29282e 100%);
+  box-shadow:inset 0 1px 0 #ffffff57,inset 0 -2px 2px #17161abb,0 1px 3px #000b;
+}
+#player-card .fade-fader i {
+  top:3px; bottom:3px; left:50%; width:2px; margin-left:-1px; border-radius:1px;
+  opacity:1; background:#f0ece9; box-shadow:-1px 0 0 #242125;
+}
+#player-card .fade-rail-ticks {
+  top:12px; height:3px; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 10%);
+  color:var(--muted,#a9a2aa); opacity:.53;
+}

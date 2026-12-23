@@ -237,3 +237,12 @@ test('clearly named MP4 files, video responses, and MP4 bytes disguised as an MP
     assert.deepEqual(x.added,[]);assert.deepEqual(x.opened,[]);assert.equal(x.get('youtube-status').dataset.kind,'error');
   }
 });
+
+test('link MP3 downloads stay hidden in every entry point',()=>{
+ const html=readFileSync(new URL('./next/index.html',import.meta.url),'utf8');
+ const app=readFileSync(new URL('./next/app.js',import.meta.url),'utf8');
+ for(const id of ['empty-youtube-import','playlist-youtube-import'])
+   assert.match(html,new RegExp(`id="${id}" hidden`),id);
+ assert.match(app,/const LINK_DOWNLOAD=false;/);
+ assert.match(app,/const downloadSection=!LINK_DOWNLOAD\?'':/);
+});
