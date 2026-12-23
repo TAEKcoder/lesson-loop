@@ -63,9 +63,7 @@
   #player-card #player-track-header > .player-weeksrail .week-card .week-times i {
     display:inline;flex:none;height:auto;font-size:.8em;line-height:inherit;margin:0;color:var(--album-muted,var(--muted));
   }
-  #player-card #player-track-header > .player-weeksrail .week-entry.is-editing-time {padding:6px var(--week-head-x) 8px;border-radius:10px;}
   /* The edit form owns the same card. Its pencil and selection target stay out of the way. */
-  #player-card #player-track-header > .player-weeksrail #week-grid .week-entry.is-editing-time > :is(.week-card,.week-edit-shortcut) {display:none;}
   #player-card #player-track-header > .player-weeksrail .week-card[data-range-warning] {height:auto;min-height:89px;}
   #player-card #player-track-header > .player-weeksrail .week-card[data-range-warning] .week-card-bottom {
     display:block;margin:4px 0 0;font-size:11px;line-height:1.2;color:var(--album-muted,var(--muted));

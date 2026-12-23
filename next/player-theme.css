@@ -716,6 +716,7 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
 }
 #player-card .empty-player-actions > :is(button,#speaker-status) { pointer-events:auto; }
 #player-card .empty-player-actions .open-playlist { min-height:34px; }
+:is(#empty-youtube-import,#playlist-youtube-import)[hidden] { display:none !important; }
 #player-card #back-to-class.hidden { display:none; }
 .save-warning:not([hidden]) {
   margin:0 0 12px; padding:10px 14px; color:#ffe0c2; background:#332a28;
@@ -903,36 +904,28 @@ dialog .form-error,.toast.error { color:#ffb1bc; }
   #player-card #volume-label { grid-column:2; grid-row:2; }
 }
 #modal:has(.volume-guide-list) { max-width:min(380px,calc(100% - 20px)); }
-#player-card .week-entry.is-editing-time {
-  display:grid; gap:6px; align-content:start; padding:var(--week-head-y) var(--week-head-x);
-  background:var(--album-panel,var(--surface)); border-radius:12px;
-  box-shadow:inset 0 0 0 1px var(--album-border,var(--hairline));
+/* Week times are edited in place, over the card, like the attendance count. */
+#player-card #week-grid .week-card[data-time-editable]:enabled .week-times > span {
+  border-radius:4px; cursor:text; transition:background-color .12s, box-shadow .12s;
 }
-#player-card #week-grid .week-entry.is-editing-time > :is(.week-card,.week-edit-shortcut) { display:none; }
-#player-card .week-entry.is-editing-time .week-entry-heading { position:static; justify-content:flex-start; }
-.week-time-inline { display:grid; min-width:0; gap:7px; margin:0; }
-.week-time-fields { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:end; gap:3px; }
-.week-time-fields label { display:grid; min-width:0; gap:2px; font-size:11px; color:var(--album-muted,var(--muted)); }
-.week-time-fields > i { align-self:end; line-height:30px; color:var(--album-muted,var(--muted)); font-style:normal; }
-.week-time-inline input {
-  display:block; width:100%; min-width:0; height:30px; padding:2px; text-align:center;
-  border:1px solid var(--album-border,var(--hairline)); border-radius:6px;
+@media (hover:hover) {
+  #player-card #week-grid .week-card[data-time-editable]:enabled .week-times > span:hover {
+    background:rgb(255 255 255 / .13); box-shadow:0 0 0 2px rgb(255 255 255 / .13);
+  }
+}
+#player-card .week-entry.is-editing-times .week-times > span { visibility:hidden; }
+.week-time-cells { position:absolute; inset:0; z-index:3; margin:0; pointer-events:none; }
+.week-time-cells input[type=text] {
+  position:absolute; min-width:0; height:auto; margin:0; padding:1px 2px; box-sizing:border-box;
+  pointer-events:auto; line-height:1.25;
+  border:1px solid var(--album-accent,var(--accent)); border-radius:5px;
   background:var(--album-bg,var(--bg)); color:var(--album-text,var(--text));
-  font:600 14px/1.2 var(--font); font-variant-numeric:tabular-nums;
+  outline:none;
 }
-.week-time-inline [aria-invalid="true"] { border-color:#ffb1bc; }
-.week-time-inline .week-time-error { margin:0; font-size:12px; line-height:1.35; color:#ffb1bc; overflow-wrap:anywhere; }
-.week-time-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
-.week-time-actions button {
-  min-width:0; min-height:28px; padding:2px; border:0; border-radius:6px; cursor:pointer;
-  font:600 12px/1.2 var(--font); color:var(--album-text,var(--text)); background:var(--album-button,var(--theme-button));
-}
-.week-time-actions [type=submit] { color:var(--album-on-accent,#281b20); background:var(--album-accent,var(--accent)); }
-.week-time-inline :is(input,button):focus-visible { outline:2px solid var(--album-accent,var(--accent)); outline-offset:1px; }
-@container (max-width:130px) {
-  .week-time-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
-  .week-time-fields > i { display:none; }
-}
+/* Touch browsers zoom the page into fields under 16px. */
+@media (pointer:coarse) { .week-time-cells input[type=text] { font-size:16px !important; } }
+.week-time-cells input::placeholder { color:var(--album-muted,var(--muted)); }
+.week-time-cells input[aria-invalid="true"] { border-color:#ffb1bc; box-shadow:0 0 0 2px #ffb1bc55; }
 .volume-guide-list { margin:0; }
 .volume-guide-list div { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:11px 0; }
 .volume-guide-list div+div { border-top:1px solid var(--hairline); }

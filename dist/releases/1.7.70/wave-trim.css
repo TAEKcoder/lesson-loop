@@ -1,0 +1,77 @@
+/* Both lesson and warmup tracks edit the original time scale, directly on the deck. */
+#player-card :is(#wave-trim-open,#wave-trim-form) {
+  --cut-ink:var(--album-text,var(--text,#f7f5f7));
+  --cut-accent:var(--album-accent,var(--accent,#f198aa));
+  --cut-line:var(--album-border,#655a65);
+  --cut-base:var(--album-panel,#302d34);
+}
+#player-card #wave-trim-open {
+  min-height:29px; padding:3px 10px; margin:0; border:1px solid var(--cut-line);
+  border-radius:99px; background:color-mix(in srgb,var(--cut-base) 86%,transparent);
+  color:var(--cut-ink); font:600 11px/1.3 var(--font); white-space:nowrap;
+}
+#player-card .playback-meta #playback-state { margin-left:auto; }
+#player-card #wave-trim-open:not(:disabled):hover,
+#player-card #wave-trim-open[aria-expanded=true] { color:var(--cut-accent); border-color:var(--cut-accent); }
+#player-card #wave-trim-open:disabled { opacity:.55; }
+#player-card #wave-trim-open[aria-expanded=true] { opacity:1; }
+#player-card .waveform-wrap:has(#wave-trim-layer:not([hidden])) {
+  border-color:var(--album-border,#796673); overflow:hidden;
+}
+#player-card.wave-trim-active .waveform-wrap :is(#seek,#stop-marker-layer,.loop-labels) { display:none; }
+#player-card.wave-trim-active .transport { opacity:.58; }
+#wave-trim-layer {
+  --cut-accent:var(--album-accent,var(--accent,#f198aa));
+  --cut-dark:var(--album-on-accent,#302029);
+  position:absolute; z-index:5; inset:0; isolation:isolate; overflow:hidden;
+}
+#wave-trim-layer[hidden],#wave-trim-form[hidden],#wave-trim-error[hidden] { display:none !important; }
+.wave-trim-region {
+  position:absolute; inset-block:0; left:var(--cut-start); right:calc(100% - var(--cut-end));
+  border-inline:2px solid var(--cut-accent); background:color-mix(in srgb,var(--cut-accent) 9%,transparent);
+  box-shadow:0 0 0 100vmax rgba(6,6,9,.63); pointer-events:none;
+}
+#wave-trim-layer .wave-trim-handle {
+  position:absolute; display:grid; place-items:center;
+  width:44px; height:50%; min-width:0; min-height:24px; padding:0; margin:0; border:0; border-radius:0;
+  color:var(--cut-dark); background:transparent; cursor:ew-resize;
+  touch-action:none; user-select:none; -webkit-user-select:none; outline-offset:-3px;
+}
+#wave-trim-start-handle { top:0; left:clamp(0px,calc(var(--cut-start) - 22px),calc(100% - 44px)); }
+#wave-trim-end-handle { bottom:0; left:clamp(0px,calc(var(--cut-end) - 22px),calc(100% - 44px)); }
+#wave-trim-layer .wave-trim-handle span {
+  display:flex; align-items:center; justify-content:center; min-width:30px; min-height:20px; padding:2px 4px;
+  border-radius:5px; background:var(--cut-accent); color:inherit;
+  font:700 10px/1.2 var(--font); box-shadow:0 1px 5px #0007;
+}
+#wave-trim-layer .wave-trim-handle:focus-visible { outline:2px solid var(--cut-accent); border-radius:7px; }
+#player-card #wave-trim-form {
+  margin:7px var(--edge,20px) 3px; padding:8px 10px; border:1px solid var(--cut-line);
+  border-radius:11px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px;
+  background:color-mix(in srgb,var(--cut-base) 90%,transparent); color:var(--cut-ink);
+}
+#wave-trim-form .wave-trim-times,#wave-trim-form .wave-trim-actions { display:flex; align-items:center; gap:6px; }
+#wave-trim-form .wave-trim-times { flex-wrap:wrap; }
+#wave-trim-form .wave-trim-times label {
+  display:flex; gap:5px; align-items:center; color:var(--album-muted,var(--muted,#b9b5bf));
+  font:600 11px/1.2 var(--font);
+}
+#wave-trim-form .wave-trim-times input {
+  width:8.6ch; min-width:0; min-height:30px; padding:4px 6px; border-radius:6px; border:1px solid var(--cut-line);
+  background:var(--album-bg,#1d1a20); color:var(--cut-ink); font:550 12px/1.2 var(--font); font-variant-numeric:tabular-nums;
+}
+#wave-trim-form .wave-trim-times input[aria-invalid=true] { border-color:#f3a8ae; }
+#wave-trim-form .wave-trim-actions { margin-left:auto; }
+#wave-trim-form .wave-trim-actions button {
+  min-height:32px; border:1px solid var(--cut-line); border-radius:7px; padding:4px 9px;
+  background:var(--album-surface,#39353d); color:var(--cut-ink); font:600 12px/1.2 var(--font);
+}
+#wave-trim-form #wave-trim-reset { color:var(--cut-accent); background:transparent; border-color:transparent; }
+#wave-trim-form #wave-trim-save { color:var(--album-on-accent,#302029); border-color:transparent; background:var(--cut-accent); }
+#wave-trim-error { flex-basis:100%; color:#ffb8bc; margin:0; font-size:12px; }
+@media(max-width:480px) {
+  #player-card #wave-trim-form { padding:7px; gap:6px; }
+  #wave-trim-form .wave-trim-times input { font-size:16px; width:8ch; min-height:35px; }
+  #wave-trim-form .wave-trim-actions button { min-height:35px; }
+  #player-card #wave-trim-open { padding-inline:7px; min-height:29px; }
+}

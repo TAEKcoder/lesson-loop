@@ -1,0 +1,26 @@
+#teacher-list .teacher-button:not(.active) > svg { opacity:0; }
+
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes dialog-backdrop-appear { from { opacity:0; } to { opacity:1; } }
+  @keyframes dialog-backdrop-exit { from { opacity:var(--dialog-exit-opacity,1); } to { opacity:0; } }
+  @keyframes panel-appear { from { opacity:.4; translate:0 3px; } to { opacity:1; translate:0 0; } }
+
+  dialog[open]::backdrop { animation:dialog-backdrop-appear 175ms ease-out; }
+  dialog[data-dialog-exit]:not([open]) {
+    display:block; position:fixed; inset:0; margin:auto; pointer-events:none; z-index:10001;
+  }
+  body:has(dialog[data-dialog-exit]):not(:has(dialog[open]))::after {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:10000;
+    background:rgba(6,6,10,.6); background:color-mix(in srgb,var(--album-bg,#08080c) 65%,transparent);
+    -webkit-backdrop-filter:blur(7px); backdrop-filter:blur(7px);
+    animation:dialog-backdrop-exit 135ms ease-in both;
+  }
+
+  #teacher-list .teacher-button > svg { transition:opacity 160ms ease; }
+  :where(button:enabled:not([data-stop-marker], [role="slider"])):active { scale:.977; }
+  :where(button, .teacher-avatar) {
+    transition:scale 110ms ease-out, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  #class-manager .manage-leave:not([hidden]), #wave-trim-form:not([hidden]),
+  #stop-marker-menu:not([hidden]) { animation:panel-appear 160ms ease-out; }
+}

@@ -17,6 +17,14 @@ function weekEntryMarkup({index, icon}) {
   </div>`;
 }
 
+// Times on a card open in place for editing; the hint follows whether that is possible.
+export function markWeekTimeEditable(button, editable) {
+  const [start, , end] = button.querySelector('.week-times').children;
+  button.toggleAttribute('data-time-editable', Boolean(editable));
+  start.title = editable ? '눌러서 시작 시간 수정' : '';
+  end.title = editable ? '눌러서 끝 시간 수정' : '';
+}
+
 export function renderWeekGrid(grid, teacherId, entries) {
   const owner = teacherId ?? '';
   if (grid.dataset.teacherId !== owner || grid.children.length !== entries.length) {
@@ -41,6 +49,7 @@ export function renderWeekGrid(grid, teacherId, entries) {
     button.setAttribute('aria-label', `${index + 1}주차 ${start} – ${end}${warning ? ' · 다듬기 범위 밖' : ''}`);
     button.disabled = !selectable;
     button.title = warning || '주차 선택';
+    markWeekTimeEditable(button, editableTime);
     entry.querySelector('[data-edit-week]').disabled = !editableTime;
     const input = entry.querySelector('[data-week-attendance]');
     input.dataset.teacherId = owner;

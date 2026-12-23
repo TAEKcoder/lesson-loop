@@ -1,0 +1,17 @@
+#class-home, #player-card { scroll-margin-block-start: 20px; }
+
+/* Only the outgoing, inert view paints above its replacement during a navigation. */
+#class-home[hidden][data-view-exit],
+#player-card[hidden][data-view-exit] {
+  display: block !important;
+  position: fixed;
+  left: var(--view-left);
+  top: var(--view-top);
+  width: var(--view-width);
+  max-width: none;
+  height: var(--view-height);
+  margin: 0;
+  overflow: clip;
+  pointer-events: none;
+  z-index: 2;
+}

@@ -21,10 +21,10 @@ import { findOnlineCover } from './online-cover.js';
 import { createAlbumCoverDisplay } from './album-cover-display.js';
 import { createCoverLinkEditor } from './cover-link-editor.js';
 import { commitMaterialImport } from './material-import-store.js';
-import AudioEngine from './audio-engine.js?v=1.7.69';
+import AudioEngine from './audio-engine.js?v=1.7.70';
 import { prepareAudioForPlayback } from './audio-source.js';
 import { getWeekStopMarkers, selectWeekStopMarker, moveWeekStopMarker, removeWeekStopMarker } from './week-markers.js';
-import { renderWeekGrid } from './week-attendance.js';
+import { renderWeekGrid, markWeekTimeEditable } from './week-attendance.js';
 import { bindMarkerGestures } from './marker-gestures.js';
 import { effectivePlaybackRange, effectiveLessonStop, effectiveLessonPracticeRange,nextWeekSpan, nextWarmup, rangesBeyondDuration } from './playback-plan.js';
 import { analyzeSilence } from './silence-analysis.js';
@@ -251,6 +251,8 @@ const weekOnlyEnabled = () => !isWarmup() && lessonPracticeMode()==='normal';
 // Stop markers are retired: free playback always runs to the end of the song. Saved marker
 // values stay in the library untouched, but nothing shows, adds or stops at them.
 const STOP_MARKERS=false;
+// Link downloads are hidden for now: converter sites can carry malware. Flip to bring them back.
+const LINK_DOWNLOAD=false;
 const currentLessonStop = () => !STOP_MARKERS||isWarmup()||lessonPracticeMode()!=='free'?null:effectiveLessonStop(lessonTrack(),library.selectedWeek,sourceDuration());
 const warmupRepeatEnabled = () => isWarmup() && library.settings.warmupRepeat && !library.settings.warmupAutoNext;
 const timeText = (s) => formatTime(s, Number(s) % 1 !== 0);
@@ -566,6 +568,7 @@ function renderControls(){
  const ready=!!activeBlob&&activeTrackId===track()?.id&&engine.duration>0;
  const editableTime=canEditWeekTime();
  for(const pencil of $('week-grid').querySelectorAll('[data-edit-week]'))pencil.disabled=!editableTime;
+ for(const card of $('week-grid').querySelectorAll('[data-week]'))markWeekTimeEditable(card,editableTime);
  waveTrim.sync(ready&&!sourceSwitching?track():null,ready?engine.duration:0);
  const busy=['loading','positioning'].includes(engine.state)||sourceSwitching||!!practiceSelection,stopping=!previewingSelection&&engine.state==='stopping';
  const openingSong=homePlayRequest?.navigation===navigationId;
@@ -1653,65 +1656,95 @@ function closeWeekTimeEditor(restoreFocus=false){
  const form=$('week-time-form');
  if(!form)return;
  const entry=form.parentElement;
- entry.classList.remove('is-editing-time');
+ entry.classList.remove('is-editing-times');
  form.remove();
- if(restoreFocus)entry.querySelector('[data-edit-week]').focus({preventScroll:true});
+ if(restoreFocus)entry.querySelector('[data-edit-week]')?.focus({preventScroll:true});
 }
-function editWeekRange(pencil){
- const index=Number(pencil.dataset.editWeek),song=lessonTrack(),range=song?.weeks?.[index];
- if(!range||!canEditWeekTime())return;
+// Edit a week's times in place, over the times shown on its card, like the attendance count.
+function placeWeekTimeCells(form){
+ const entry=form.parentElement,times=entry?.querySelector('.week-times');
+ if(!times)return;
+ const box=entry.getBoundingClientRect();
+ for(const [input,span] of [[form.elements.start,times.firstElementChild],[form.elements.end,times.lastElementChild]]){
+   const rect=span.getBoundingClientRect(),style=getComputedStyle(span);
+   for(const key of ['fontFamily','fontSize','fontWeight','letterSpacing','fontVariantNumeric'])input.style[key]=style[key];
+   // Keep the text where it was: the start grows to the left of the dash, the end to the right.
+   const isStart=input.name==='start';
+   input.style.textAlign=isStart?'right':'left';
+   input.style.left=((isStart?rect.right+3:rect.left-3)-box.left)+'px';
+   input.style.top=(rect.top+rect.height/2-box.top)+'px';
+   input.style.transform=isStart?'translate(-100%,-50%)':'translateY(-50%)';
+   input.style.width=Math.ceil(Math.max(rect.width,weekTimeTextWidth(input.value||input.placeholder,getComputedStyle(input)))+10)+'px';
+ }
+}
+let weekTimeMeasure;
+function weekTimeTextWidth(text,style){
+ weekTimeMeasure??=document.createElement('canvas').getContext('2d');
+ weekTimeMeasure.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+ const spacing=parseFloat(style.letterSpacing)||0;
+ return weekTimeMeasure.measureText(text).width+spacing*text.length;
+}
+function editWeekTimes(entry,field='start',fromPencil=false){
+ const index=Number(entry?.querySelector('[data-week]')?.dataset.week),song=lessonTrack(),range=song?.weeks?.[index];
+ if(!range||!canEditWeekTime())return false;
+ const open=$('week-time-form');
+ if(open?.parentElement===entry){const input=open.elements[field];input.focus();input.select();return true;}
  closeWeekTimeEditor();
- const ownerId=teacher().id,trackId=song.id,entry=pencil.closest('.week-entry');
+ const ownerId=teacher().id,trackId=song.id,week=`${index+1}주차`;
  const form=document.createElement('form');
- form.id='week-time-form';form.className='week-time-inline';form.noValidate=true;
+ form.id='week-time-form';form.className='week-time-cells';form.noValidate=true;
  form.dataset.owner=ownerId;form.dataset.track=trackId;form.dataset.weekIndex=String(index);
  form.dataset.originalStart=String(range.start);form.dataset.originalEnd=String(range.end);
- form.setAttribute('aria-label',`${index+1}주차 시간 수정`);
- form.innerHTML=`<div class="week-time-fields">
-   <label><span>시작</span><input name="start" type="text" inputmode="decimal" placeholder="0:00" autocomplete="off" spellcheck="false" title="시작 시간 · 103은 1분 3초입니다"></label>
-   <i aria-hidden="true">–</i>
-   <label><span>끝</span><input name="end" type="text" inputmode="decimal" placeholder="곡 끝" autocomplete="off" spellcheck="false" title="끝 시간 · 비우면 곡 끝까지 재생합니다"></label>
-  </div><p class="week-time-error" id="week-time-error" role="alert" hidden></p>
-  <div class="week-time-actions"><button type="button" data-week-time-cancel>취소</button><button type="submit">저장</button></div>`;
- entry.classList.add('is-editing-time');entry.append(form);
- const {start,end}=form.elements,errorText=form.querySelector('[role=alert]');
+ form.setAttribute('aria-label',`${week} 시간 수정`);
+ form.innerHTML=`<input name="start" type="text" inputmode="decimal" placeholder="0:00" autocomplete="off" spellcheck="false" aria-label="${week} 시작 시간" title="시작 시간 · 103은 1분 3초 · Enter 또는 다른 곳을 눌러 저장">`+
+  `<input name="end" type="text" inputmode="decimal" placeholder="끝까지" autocomplete="off" spellcheck="false" aria-label="${week} 끝 시간" title="끝 시간 · 비우면 곡 끝까지 · Enter 또는 다른 곳을 눌러 저장">`;
+ const {start,end}=form.elements;
  start.value=formatWeekField(range.start);end.value=formatWeekField(range.end);
+ entry.classList.add('is-editing-times');entry.append(form);
+ placeWeekTimeCells(form);
  enableWeekTimeShortcuts(form);
- start.focus();start.select();
- form.querySelector('[data-week-time-cancel]').onclick=()=>closeWeekTimeEditor(true);
- form.onkeydown=event=>{
-   if(event.key==='Escape'&&!event.isComposing){
-     event.preventDefault();event.stopPropagation();
-     if(form.getAttribute('aria-busy')!=='true')closeWeekTimeEditor(true);
+ const input=form.elements[field]||start;
+ input.focus({preventScroll:true});input.select();
+ const commit=async fromEnter=>{
+   if(form.getAttribute('aria-busy')==='true'||!form.isConnected)return;
+   if(start.value.trim()===formatWeekField(range.start)&&end.value.trim()===formatWeekField(range.end)){
+     closeWeekTimeEditor(fromEnter&&fromPencil);return;
+   }
+   form.setAttribute('aria-busy','true');start.readOnly=end.readOnly=true;
+   try{
+     await saveWeekRange(ownerId,trackId,index,start.value,end.value);
+     if(form.isConnected)closeWeekTimeEditor(fromPencil&&(fromEnter||form.contains(document.activeElement)));
+   }catch(error){
+     if(!form.isConnected)return;
+     toast(error.message||'주차 시간을 저장하지 못했어요.',true);
+     if(!fromEnter){closeWeekTimeEditor();return;}
+     const invalid=form.elements.namedItem(error.weekField)||start;
+     invalid.setAttribute('aria-invalid','true');
+     invalid.focus();invalid.select();
+   }finally{
+     form.removeAttribute('aria-busy');start.readOnly=end.readOnly=false;
    }
  };
  form.oninput=()=>{
-   errorText.hidden=true;
-   for(const field of [start,end]){field.removeAttribute('aria-invalid');field.removeAttribute('aria-describedby');}
+   for(const cell of [start,end])cell.removeAttribute('aria-invalid');
+   placeWeekTimeCells(form);
  };
- form.onsubmit=async event=>{
-   event.preventDefault();
-   if(form.getAttribute('aria-busy')==='true')return;
-   form.setAttribute('aria-busy','true');
-   start.readOnly=end.readOnly=true;
-   const cancel=form.querySelector('[data-week-time-cancel]');
-   cancel.disabled=true;
-   try{
-     await saveWeekRange(ownerId,trackId,index,start.value,end.value);
-     if(form.isConnected)closeWeekTimeEditor(form.contains(document.activeElement));
-   }catch(error){
-     if(!form.isConnected)return;
-     errorText.textContent=error.message||'주차 시간을 저장하지 못했어요.';
-     errorText.hidden=false;
-     const field=form.elements.namedItem(error.weekField);
-     if(field){
-       field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby',errorText.id);
-       field.focus();field.select();
-     }
-   }finally{
-     form.removeAttribute('aria-busy');start.readOnly=end.readOnly=false;cancel.disabled=false;
+ form.onkeydown=event=>{
+   if(event.isComposing)return;
+   if(event.key==='Escape'){
+     event.preventDefault();event.stopPropagation();
+     if(form.getAttribute('aria-busy')!=='true')closeWeekTimeEditor(fromPencil);
+   }else if(event.key==='Enter'){
+     event.preventDefault();event.stopPropagation();
+     void commit(true);
    }
  };
+ form.addEventListener('focusout',event=>{
+   if(form.contains(event.relatedTarget))return;
+   void commit(false);
+ });
+ form.onsubmit=event=>event.preventDefault();
+ return true;
 }
 function manageClass({creating=false,warmup=isWarmup(),songId,teacherId,tab,focusWeek,focusRecord=false,schedule=''}={}){
  closeWeekTimeEditor();
@@ -2019,7 +2052,7 @@ function showSettings(){
   </div>
   <p class="modal-note" id="aux-preview-hint" role="status"></p>
  </section>`;
- const downloadSection=`<section class="settings-section" aria-labelledby="settings-mp3-title">
+ const downloadSection=!LINK_DOWNLOAD?'':`<section class="settings-section" aria-labelledby="settings-mp3-title">
   <h3 id="settings-mp3-title">링크로 음원 받기</h3>
   <p class="modal-note">YouTube 링크를 넣으면 YTMP3가 새 탭에서 MP3 형식으로 열려요. MP3 파일 주소는 이 창에서 바로 받을 수 있어요.</p>
   <div class="button-row">
@@ -2041,7 +2074,7 @@ function showSettings(){
   }
  };
  refreshAuxPreview();
- $('settings-mp3-download').onclick=event=>{
+ if(LINK_DOWNLOAD)$('settings-mp3-download').onclick=event=>{
   // Safari restores focus to the button when the download dialog closes.
   event.currentTarget.focus({preventScroll:true});
   openYouTubeImport();
@@ -2084,7 +2117,7 @@ function showGuidedHelp(){
        guideStep('#open-album-audio','앨범 커버로 수업곡 바꾸기','앨범 커버를 눌러 새 수업곡을 추가하거나 현재 음원을 교체하세요. 이전 곡과 다음 곡은 재생 버튼 양옆에서 고를 수 있어요.'),
        guideStep('#week-grid .week-card.active','주차 선택하기','1~4주차 버튼이나 숫자 키로 연습할 구간의 시작점을 고르세요. 카드에 시작 시간과 끝 시간이 표시돼요.'),
        guideStep('#lesson-practice','주차 구간 재생하기','‘주차만 재생’은 선택한 구간 끝에서 잔향과 함께 멈추고 주차 시작점으로 돌아가요. ‘여러 주차 재생’을 켜고 주차 카드를 누르면 고른 주차들을 이어서 재생하고 첫 주차 시작점으로 돌아가요. ‘자유 재생’은 주차 끝을 지나서도 재생할 수 있어요.'),
-       guideStep('#week-grid .week-entry:has(.active) [data-edit-week]','주차 시간 수정하기','연필을 누르면 카드 안에서 시작과 끝을 바로 고칠 수 있어요. 1분 3초는 103으로 입력하고 Enter로 저장하세요.'),
+       guideStep('#week-grid .week-card.active .week-times','주차 시간 수정하기','카드의 시작이나 끝 시간을 누르면 그 자리에서 바로 고칠 수 있어요. 1분 3초는 103으로 입력하고 Enter나 다른 곳을 눌러 저장하세요.'),
        guideStep('#teacher-list .teacher-entry.active .teacher-edit','수업 수정하기','선생님 이름 오른쪽 위의 연필을 누르면 수업 관리가 열려요. 음원과 곡 정보, 주차별 시간을 고칠 수 있어요.'));
    }
    steps.push(
@@ -2217,8 +2250,10 @@ const openYouTubeImport=createYouTubeImport({
  },
  add:(file,{destination,sourceUrl,sourceCredit},canCommit)=>addPlayerAudio([file],destination,{sourceUrl,sourceCredit,canCommit,throwOnError:true})
 });
-$('empty-youtube-import').onclick=openYouTubeImport;
-$('playlist-youtube-import').onclick=openYouTubeImport;
+for(const id of ['empty-youtube-import','playlist-youtube-import']){
+ $(id).hidden=!LINK_DOWNLOAD;
+ if(LINK_DOWNLOAD)$(id).onclick=openYouTubeImport;
+}
 $('open-warmup-list').onclick=openPlaylist;
 $('compact-warmup-manage').onclick=openPlaylist;
 $('compact-warmup-list').onclick=event=>{
@@ -2308,7 +2343,9 @@ $('lesson-record-week').onchange=event=>{
 };
 $('week-grid').onclick=e=>{
  const edit=e.target.closest('[data-edit-week]');
- if(edit){editWeekRange(edit);return;}
+ if(edit){editWeekTimes(edit.closest('.week-entry'),'start',true);return;}
+ const time=e.target.closest('.week-times > span');
+ if(time&&!e.shiftKey&&editWeekTimes(time.closest('.week-entry'),time.nextElementSibling?'start':'end'))return;
  const button=e.target.closest('[data-week]');
  if(button)selectWeek(Number(button.dataset.week),{extend:e.shiftKey}).catch(fail);
 };
@@ -2440,7 +2477,7 @@ $('play').onclick=()=>togglePlayback().catch(fail);
 bindPlaybackSpace(window,()=>{
  if(markerMenuTarget)closeMarkerMenu(true);
  void togglePlayback().catch(fail);
-},()=>!helpIsOpen()&&!mixerIsOpen()&&!document.activeElement?.closest('.week-time-inline'));
+},()=>!helpIsOpen()&&!mixerIsOpen()&&!document.activeElement?.closest('.week-time-cells'));
 $('previous-track').onclick=()=>skipTrack(-1).catch(fail);
 $('next-track').onclick=()=>skipTrack(1).catch(fail);
 $('pause-playback').onclick=()=>{warmupQueue.cancel();engine.pause().catch(fail);};
@@ -2783,13 +2820,14 @@ $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingC
 if(window.ResizeObserver){
  new ResizeObserver(()=>{if(!homeOpen)drawWaveform();}).observe($('waveform-wrap'));
 }else window.addEventListener('resize',drawWaveform);
+window.addEventListener('resize',()=>{const form=$('week-time-form');if(form)placeWeekTimeCells(form);});
 bindLessonShortcuts(window,{
- available:event=>!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!practiceSelection&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-inline')&&
+ available:event=>!mixerIsOpen()&&!homeOpen&&!restoring&&!isImporting&&!sourceSwitching&&!practiceSelection&&!waveTrim.active&&!markerMenuTarget&&!event.target?.closest?.('.week-time-cells')&&
    $('empty-upload-panel').hidden&&!document.querySelector('dialog[open]')&&(!isWarmup()||!/^[1-4]$/.test(event.key)),
  // Let focused ranges and other editors keep their own navigation, except the two channel faders.
  volumeAvailable:event=>{
    if(!shortcutVolumeSong()||helpIsOpen()||markerMenuTarget)return false;
-   const editor='.week-time-inline, #modal:has(.track-volume-editor), [role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume):not(#wave-track-volume), input[type="radio"]';
+   const editor='.week-time-cells, #modal:has(.track-volume-editor), [role="slider"], [role="spinbutton"], [role="listbox"], [role="combobox"], [data-trim-boundary], input[type="range"]:not(#seek):not(#volume):not(#wave-track-volume), input[type="radio"]';
    return !event.target?.closest?.(editor)&&!document.activeElement?.closest?.(editor);
  },
  volumeTarget:()=>activeTrackId,finishVolume:finishSongVolumeKeys,
@@ -2798,7 +2836,7 @@ bindLessonShortcuts(window,{
  toggleRate:()=>selectRate(library.settings.rate===1?.8:1,document.activeElement).catch(fail)
 });
 window.addEventListener('keydown',e=>{
- if(waveTrim.active||practiceSelection||mixerIsOpen()||e.target?.closest?.('.week-time-inline'))return;
+ if(waveTrim.active||practiceSelection||mixerIsOpen()||e.target?.closest?.('.week-time-cells'))return;
  if(homeOpen||document.querySelector('dialog[open]')||!$('empty-upload-panel').hidden||markerMenuTarget||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||document.activeElement?.isContentEditable)return;
  const focus=document.activeElement;
  if((e.code==='KeyM'||e.key.toLowerCase()==='m') && (!/INPUT|TEXTAREA|SELECT/.test(focus?.tagName)||focus===$('seek'))){
